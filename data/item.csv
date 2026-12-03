@@ -1,0 +1,45 @@
+﻿item;proddescr;baseuom;itemtype;itemgroup
+FK;Фанера берёзовая ФК;M3;FG;PLY
+FSF;Фанера берёзовая ФСФ;M3;FG;PLY
+FILM;Гладкая ламинированная фанера;M3;FG;PLY
+DECK350;SVEZA Deck 350;M3;FG;PLY
+TITAN;SVEZA Titan;M3;FG;PLY
+HEXA;SVEZA Hexa;M3;FG;PLY
+PAINT;SVEZA Paint;M3;FG;PLY
+COLOR;SVEZA Color;M3;FG;PLY
+UV;SVEZA UV;M3;FG;PLY
+UVLASER;SVEZA Laser UV Standard;M3;FG;PLY
+LASER;SVEZA Laser;M3;FG;PLY
+FLEX;SVEZA Flex;M3;FG;PLY
+PQSTD;SVEZA Parquet Standard;M3;FG;PLY
+PARQUET;SVEZA Parquet;M3;FG;PLY
+TOY;SVEZA Toy;M3;FG;PLY
+DRAWER;SVEZA Drawer;M3;FG;PLY
+OVERLAY;SVEZA Overlay;M3;FG;PLY
+DSP;ДСП шлифованная;M3;FG;CHIP
+LDSP;ЛДСП декоративная;M3;FG;CHIP
+BRIQ;Берёзовые топливные брикеты;T;FG;BIO
+FIRE;Дрова;T;FG;BIO
+BIOCHAR;Биоуголь;T;FG;BIO
+SOFT;Хвойная фанера;M3;FG;PLY
+LOG;Берёзовый фанкряж;M3;RM;MATERIAL
+LOGS;Хвойный фанкряж;M3;RM;MATERIAL
+PREP;Подготовленные берёзовые чураки;M3;WIP;MATERIAL
+PREPS;Подготовленные хвойные чураки;M3;WIP;MATERIAL
+WET;Сырой шпон;M3;WIP;MATERIAL
+WETS;Сырой хвойный шпон;M3;WIP;MATERIAL
+FACE;Сухой лицевой берёзовый шпон;M3;WIP;MATERIAL
+CORE;Сухой берёзовый шпон внутренних слоёв;M3;WIP;MATERIAL
+CORES;Сухой хвойный шпон;M3;WIP;MATERIAL
+GLUE_UF;Карбамидное связующее;KG;RM;MATERIAL
+GLUE_PF;Фенольное связующее;KG;RM;MATERIAL
+WAX;Гидрофобная добавка;KG;RM;MATERIAL
+FILM_RM;Фенольная плёнка/оверлей;M2;RM;MATERIAL
+MEL;Декоративная бумага с меламиновой пропиткой;M2;RM;MATERIAL
+LAC;УФ-лак;KG;RM;MATERIAL
+PACK_RM;Упаковка и маркировка;SET;RM;MATERIAL
+CHIP_RM;Щепа покупная;T;RM;MATERIAL
+CHIPS;Подготовленная сухая стружка;T;WIP;MATERIAL
+BOARD;Нешлифованная древесная плита;M3;WIP;MATERIAL
+WOODREST;Кусковые древесные остатки;T;WIP;MATERIAL
+SAWDUST;Опилки и мелкие древесные остатки;T;WIP;MATERIAL

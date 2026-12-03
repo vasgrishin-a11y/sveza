@@ -1,0 +1,658 @@
+﻿demo_table;demo_field;target_table;target_field;note
+plant_capacity;loc;prodqty_constraints;loc;По имени или проверяемому алиасу
+plant_capacity;public_ref;prodqty_constraints;;Нужно преобразовать или оставить в демо-слое
+plant_capacity;nameplate_plywood_m3_y;prodqty_constraints;;Нужно преобразовать или оставить в демо-слое
+plant_capacity;nameplate_particle_m3_y;prodqty_constraints;;Нужно преобразовать или оставить в демо-слое
+plant_capacity;base_plywood_cap_m3_y;prodqty_constraints;;Нужно преобразовать или оставить в демо-слое
+plant_capacity;base_particle_cap_m3_y;prodqty_constraints;;Нужно преобразовать или оставить в демо-слое
+plant_capacity;restart_plywood_cap_m3_y;prodqty_constraints;;Нужно преобразовать или оставить в демо-слое
+plant_capacity;base_status;prodqty_constraints;;Нужно преобразовать или оставить в демо-слое
+plant_capacity;;prodqty_constraints;date;Поле целевой схемы, заполнение проверить при подготовке импорта
+plant_capacity;;prodqty_constraints;maxprodqty;Поле целевой схемы, заполнение проверить при подготовке импорта
+plant_capacity;;prodqty_constraints;maxprodqtyviolcostrate;Поле целевой схемы, заполнение проверить при подготовке импорта
+plant_capacity;;prodqty_constraints;minprodqty;Поле целевой схемы, заполнение проверить при подготовке импорта
+plant_capacity;;prodqty_constraints;minprodqtyviolcostrate;Поле целевой схемы, заполнение проверить при подготовке импорта
+plant_capacity;;prodqty_constraints;periodid;Поле целевой схемы, заполнение проверить при подготовке импорта
+plant_capacity;;prodqty_constraints;periodtype;Поле целевой схемы, заполнение проверить при подготовке импорта
+plant_capacity;;prodqty_constraints;prodqtyconstr_priority;Поле целевой схемы, заполнение проверить при подготовке импорта
+loc;loc;loc;loc;По имени или проверяемому алиасу
+loc;locdescr;loc;locdescr;По имени или проверяемому алиасу
+loc;loc_type;loc;loctype;По имени или проверяемому алиасу
+loc;region;loc;;Нужно преобразовать или оставить в демо-слое
+loc;city;loc;;Нужно преобразовать или оставить в демо-слое
+loc;lon;loc;;Нужно преобразовать или оставить в демо-слое
+loc;lat;loc;;Нужно преобразовать или оставить в демо-слое
+loc;origin;loc;;Нужно преобразовать или оставить в демо-слое
+loc;;loc;arrivecal;Поле целевой схемы, заполнение проверить при подготовке импорта
+loc;;loc;delflag;Поле целевой схемы, заполнение проверить при подготовке импорта
+loc;;loc;loccountry;Поле целевой схемы, заполнение проверить при подготовке импорта
+loc;;loc;locgroup;Поле целевой схемы, заполнение проверить при подготовке импорта
+loc;;loc;locregion;Поле целевой схемы, заполнение проверить при подготовке импорта
+loc;;loc;prodcal;Поле целевой схемы, заполнение проверить при подготовке импорта
+loc;;loc;shipcal;Поле целевой схемы, заполнение проверить при подготовке импорта
+loc;;loc;sublocation;Поле целевой схемы, заполнение проверить при подготовке импорта
+sublocation;parent_loc;sublocation;;Нужно преобразовать или оставить в демо-слое
+sublocation;child_loc;sublocation;;Нужно преобразовать или оставить в демо-слое
+sublocation;function;sublocation;;Нужно преобразовать или оставить в демо-слое
+sublocation;;sublocation;dmdstream;Поле целевой схемы, заполнение проверить при подготовке импорта
+sublocation;;sublocation;sublocation;Поле целевой схемы, заполнение проверить при подготовке импорта
+sublocation;;sublocation;sublocationgroupdescr;Поле целевой схемы, заполнение проверить при подготовке импорта
+demand_stream;dmdstream;demand_stream;dmdstream;По имени или проверяемому алиасу
+demand_stream;descr;demand_stream;;Нужно преобразовать или оставить в демо-слое
+demand_stream;priority;demand_stream;;Нужно преобразовать или оставить в демо-слое
+demand_stream;market;demand_stream;;Нужно преобразовать или оставить в демо-слое
+demand_stream;;demand_stream;dmdstreamdescr;Поле целевой схемы, заполнение проверить при подготовке импорта
+demand_stream;;demand_stream;mrsl;Поле целевой схемы, заполнение проверить при подготовке импорта
+demand_stream;;demand_stream;mrsldays;Поле целевой схемы, заполнение проверить при подготовке импорта
+sp_cust_dmdstream;loc;sp_cust_dmdstream;;Нужно преобразовать или оставить в демо-слое
+sp_cust_dmdstream;dmdstream;sp_cust_dmdstream;dmdstream;По имени или проверяемому алиасу
+sp_cust_dmdstream;;sp_cust_dmdstream;cust;Поле целевой схемы, заполнение проверить при подготовке импорта
+item;item;item;item;По имени или проверяемому алиасу
+item;proddescr;item;proddescr;По имени или проверяемому алиасу
+item;baseuom;item;baseuom;По имени или проверяемому алиасу
+item;itemtype;item;;Нужно преобразовать или оставить в демо-слое
+item;itemgroup;item;itemgroup;По имени или проверяемому алиасу
+item;;item;delflag;Поле целевой схемы, заполнение проверить при подготовке импорта
+item;;item;grossweight;Поле целевой схемы, заполнение проверить при подготовке импорта
+item;;item;minshelflife;Поле целевой схемы, заполнение проверить при подготовке импорта
+item;;item;netweight;Поле целевой схемы, заполнение проверить при подготовке импорта
+item;;item;prodclassnum;Поле целевой схемы, заполнение проверить при подготовке импорта
+item;;item;prodhierarchy;Поле целевой схемы, заполнение проверить при подготовке импорта
+item;;item;prodtype;Поле целевой схемы, заполнение проверить при подготовке импорта
+item;;item;shelflifeptype;Поле целевой схемы, заполнение проверить при подготовке импорта
+item;;item;totalshelflife;Поле целевой схемы, заполнение проверить при подготовке импорта
+item;;item;volume;Поле целевой схемы, заполнение проверить при подготовке импорта
+item;;item;volume_uom;Поле целевой схемы, заполнение проверить при подготовке импорта
+item;;item;weight_uom;Поле целевой схемы, заполнение проверить при подготовке импорта
+item;;item;xplantstatus;Поле целевой схемы, заполнение проверить при подготовке импорта
+item_attributes;item;item_attributes;item;По имени или проверяемому алиасу
+item_attributes;brand_series;item_attributes;;Нужно преобразовать или оставить в демо-слое
+item_attributes;length_mm;item_attributes;;Нужно преобразовать или оставить в демо-слое
+item_attributes;width_mm;item_attributes;;Нужно преобразовать или оставить в демо-слое
+item_attributes;thickness_mm;item_attributes;;Нужно преобразовать или оставить в демо-слое
+item_attributes;grade;item_attributes;;Нужно преобразовать или оставить в демо-слое
+item_attributes;finish;item_attributes;;Нужно преобразовать или оставить в демо-слое
+item_attributes;source_id;item_attributes;;Нужно преобразовать или оставить в демо-слое
+item_attributes;availability_note;item_attributes;;Нужно преобразовать или оставить в демо-слое
+item_attributes;;item_attributes;alcohol_indicator;Поле целевой схемы, заполнение проверить при подготовке импорта
+item_attributes;;item_attributes;brand;Поле целевой схемы, заполнение проверить при подготовке импорта
+item_attributes;;item_attributes;branddescr;Поле целевой схемы, заполнение проверить при подготовке импорта
+item_attributes;;item_attributes;category;Поле целевой схемы, заполнение проверить при подготовке импорта
+item_attributes;;item_attributes;categorydescr;Поле целевой схемы, заполнение проверить при подготовке импорта
+item_attributes;;item_attributes;color;Поле целевой схемы, заполнение проверить при подготовке импорта
+item_attributes;;item_attributes;colorid;Поле целевой схемы, заполнение проверить при подготовке импорта
+item_attributes;;item_attributes;containergroup;Поле целевой схемы, заполнение проверить при подготовке импорта
+item_attributes;;item_attributes;containergroupdescr;Поле целевой схемы, заполнение проверить при подготовке импорта
+item_attributes;;item_attributes;containersize;Поле целевой схемы, заполнение проверить при подготовке импорта
+item_attributes;;item_attributes;containersizedescr;Поле целевой схемы, заполнение проверить при подготовке импорта
+item_attributes;;item_attributes;containertype1;Поле целевой схемы, заполнение проверить при подготовке импорта
+item_attributes;;item_attributes;containertype1descr;Поле целевой схемы, заполнение проверить при подготовке импорта
+item_attributes;;item_attributes;containertype2;Поле целевой схемы, заполнение проверить при подготовке импорта
+item_attributes;;item_attributes;containertype2descr;Поле целевой схемы, заполнение проверить при подготовке импорта
+item_attributes;;item_attributes;europallet;Поле целевой схемы, заполнение проверить при подготовке импорта
+item_attributes;;item_attributes;export_domestic;Поле целевой схемы, заполнение проверить при подготовке импорта
+item_attributes;;item_attributes;gtin;Поле целевой схемы, заполнение проверить при подготовке импорта
+item_attributes;;item_attributes;import_local;Поле целевой схемы, заполнение проверить при подготовке импорта
+item_attributes;;item_attributes;live_dead;Поле целевой схемы, заполнение проверить при подготовке импорта
+item_attributes;;item_attributes;marking_ind;Поле целевой схемы, заполнение проверить при подготовке импорта
+item_attributes;;item_attributes;mpack;Поле целевой схемы, заполнение проверить при подготовке импорта
+item_attributes;;item_attributes;multiplicity;Поле целевой схемы, заполнение проверить при подготовке импорта
+item_attributes;;item_attributes;outerpack;Поле целевой схемы, заполнение проверить при подготовке импорта
+item_attributes;;item_attributes;package_specific;Поле целевой схемы, заполнение проверить при подготовке импорта
+item_attributes;;item_attributes;packagesize1;Поле целевой схемы, заполнение проверить при подготовке импорта
+item_attributes;;item_attributes;packagesize1descr;Поле целевой схемы, заполнение проверить при подготовке импорта
+item_attributes;;item_attributes;packagesize2;Поле целевой схемы, заполнение проверить при подготовке импорта
+item_attributes;;item_attributes;packagesize2descr;Поле целевой схемы, заполнение проверить при подготовке импорта
+item_attributes;;item_attributes;planningproduct;Поле целевой схемы, заполнение проверить при подготовке импорта
+item_attributes;;item_attributes;planningproductdescr;Поле целевой схемы, заполнение проверить при подготовке импорта
+item_attributes;;item_attributes;pricesegment;Поле целевой схемы, заполнение проверить при подготовке импорта
+item_attributes;;item_attributes;pricesegmentdescr;Поле целевой схемы, заполнение проверить при подготовке импорта
+item_attributes;;item_attributes;returnable;Поле целевой схемы, заполнение проверить при подготовке импорта
+item_attributes;;item_attributes;returnabledescr;Поле целевой схемы, заполнение проверить при подготовке импорта
+item_attributes;;item_attributes;shape;Поле целевой схемы, заполнение проверить при подготовке импорта
+item_attributes;;item_attributes;shapeid;Поле целевой схемы, заполнение проверить при подготовке импорта
+item_attributes;;item_attributes;subbrand;Поле целевой схемы, заполнение проверить при подготовке импорта
+item_attributes;;item_attributes;subbranddescr;Поле целевой схемы, заполнение проверить при подготовке импорта
+sku;item;sku;item;По имени или проверяемому алиасу
+sku;loc;sku;loc;По имени или проверяемому алиасу
+sku;role;sku;;Нужно преобразовать или оставить в демо-слое
+sku;;sku;abc;Поле целевой схемы, заполнение проверить при подготовке импорта
+sku;;sku;arrivecal;Поле целевой схемы, заполнение проверить при подготовке импорта
+sku;;sku;delflag;Поле целевой схемы, заполнение проверить при подготовке импорта
+sku;;sku;fixhor;Поле целевой схемы, заполнение проверить при подготовке импорта
+sku;;sku;fixlotsize;Поле целевой схемы, заполнение проверить при подготовке импорта
+sku;;sku;gitime;Поле целевой схемы, заполнение проверить при подготовке импорта
+sku;;sku;grtime;Поле целевой схемы, заполнение проверить при подготовке импорта
+sku;;sku;handlinguom;Поле целевой схемы, заполнение проверить при подготовке импорта
+sku;;sku;inhouseprodtime;Поле целевой схемы, заполнение проверить при подготовке импорта
+sku;;sku;lotsizeprofile;Поле целевой схемы, заполнение проверить при подготовке импорта
+sku;;sku;maxlotsize;Поле целевой схемы, заполнение проверить при подготовке импорта
+sku;;sku;minlotsize;Поле целевой схемы, заполнение проверить при подготовке импорта
+sku;;sku;planner;Поле целевой схемы, заполнение проверить при подготовке импорта
+sku;;sku;plantstatus;Поле целевой схемы, заполнение проверить при подготовке импорта
+sku;;sku;proctype;Поле целевой схемы, заполнение проверить при подготовке импорта
+sku;;sku;reservetimehorcode;Поле целевой схемы, заполнение проверить при подготовке импорта
+sku;;sku;scrapfactor;Поле целевой схемы, заполнение проверить при подготовке импорта
+sku;;sku;shipcal;Поле целевой схемы, заполнение проверить при подготовке импорта
+sku;;sku;specproctype;Поле целевой схемы, заполнение проверить при подготовке импорта
+sku;;sku;xyz;Поле целевой схемы, заполнение проверить при подготовке импорта
+res;res;res;res;По имени или проверяемому алиасу
+res;loc;res;loc;По имени или проверяемому алиасу
+res;resdescr;res;resdescr;По имени или проверяемому алиасу
+res;resource_type;res;restype;По имени или проверяемому алиасу
+res;capacity_uom;res;;Нужно преобразовать или оставить в демо-слое
+res;standard_cost_rub_h;res;;Нужно преобразовать или оставить в демо-слое
+res;;res;calid_resequipnum;Поле целевой схемы, заполнение проверить при подготовке импорта
+res;;res;capuom;Поле целевой схемы, заполнение проверить при подготовке импорта
+res;;res;defaultbucketcapacity;Поле целевой схемы, заполнение проверить при подготовке импорта
+res;;res;delflag;Поле целевой схемы, заполнение проверить при подготовке импорта
+res;;res;numberofshifts;Поле целевой схемы, заполнение проверить при подготовке импорта
+res;;res;rescal;Поле целевой схемы, заполнение проверить при подготовке импорта
+res;;res;resequipnum;Поле целевой схемы, заполнение проверить при подготовке импорта
+res;;res;validfr;Поле целевой схемы, заполнение проверить при подготовке импорта
+res;;res;validto;Поле целевой схемы, заполнение проверить при подготовке импорта
+rescapacity;scenario;rescapacity;;Нужно преобразовать или оставить в демо-слое
+rescapacity;res;rescapacity;res;По имени или проверяемому алиасу
+rescapacity;loc;rescapacity;loc;По имени или проверяемому алиасу
+rescapacity;date;rescapacity;date;По имени или проверяемому алиасу
+rescapacity;period_grain;rescapacity;periodtype;По имени или проверяемому алиасу
+rescapacity;calendarcapacity;rescapacity;calendarcapacity;По имени или проверяемому алиасу
+rescapacity;plannedmaintenance;rescapacity;plannedmaintenance;По имени или проверяемому алиасу
+rescapacity;netavailbucketcapacity;rescapacity;netavailbucketcapacity;По имени или проверяемому алиасу
+rescapacity;uom;rescapacity;;Нужно преобразовать или оставить в демо-слое
+rescapacity;;rescapacity;adjoverridebucketcapacity;Поле целевой схемы, заполнение проверить при подготовке импорта
+rescapacity;;rescapacity;availbucketcapacity;Поле целевой схемы, заполнение проверить при подготовке импорта
+rescapacity;;rescapacity;calcavailablebucketcapacity;Поле целевой схемы, заполнение проверить при подготовке импорта
+rescapacity;;rescapacity;capaexpansion;Поле целевой схемы, заполнение проверить при подготовке импорта
+rescapacity;;rescapacity;capitalmaintenance;Поле целевой схемы, заполнение проверить при подготовке импорта
+rescapacity;;rescapacity;currentmaintenancepct;Поле целевой схемы, заполнение проверить при подготовке импорта
+rescapacity;;rescapacity;defaultbucketcapacity;Поле целевой схемы, заполнение проверить при подготовке импорта
+rescapacity;;rescapacity;firmedreceiptreserve;Поле целевой схемы, заполнение проверить при подготовке импорта
+rescapacity;;rescapacity;maintenance;Поле целевой схемы, заполнение проверить при подготовке импорта
+rescapacity;;rescapacity;mincapausage;Поле целевой схемы, заполнение проверить при подготовке импорта
+rescapacity;;rescapacity;nominalcapacity;Поле целевой схемы, заполнение проверить при подготовке импорта
+rescapacity;;rescapacity;oee;Поле целевой схемы, заполнение проверить при подготовке импорта
+rescapacity;;rescapacity;overridebucketcapacity;Поле целевой схемы, заполнение проверить при подготовке импорта
+rescapacity;;rescapacity;periodid;Поле целевой схемы, заполнение проверить при подготовке импорта
+production_version;loc;production_version;loc;По имени или проверяемому алиасу
+production_version;prodver;production_version;prodver;По имени или проверяемому алиасу
+production_version;item;production_version;item;По имени или проверяемому алиасу
+production_version;bom;production_version;bom;По имени или проверяемому алиасу
+production_version;routing;production_version;;Нужно преобразовать или оставить в демо-слое
+production_version;prodsource;production_version;prodsource;По имени или проверяемому алиасу
+production_version;validfr;production_version;validfr;По имени или проверяемому алиасу
+production_version;validto;production_version;validto;По имени или проверяемому алиасу
+production_version;outputqty;production_version;outputqty;По имени или проверяемому алиасу
+production_version;outputuom;production_version;outputuom;По имени или проверяемому алиасу
+production_version;prodverminlotsize;production_version;prodverminlotsize;По имени или проверяемому алиасу
+production_version;prodvermaxlotsize;production_version;prodvermaxlotsize;По имени или проверяемому алиасу
+production_version;prodverprio;production_version;prodverprio;По имени или проверяемому алиасу
+production_version;qty_increment;production_version;;Нужно преобразовать или оставить в демо-слое
+production_version;origin;production_version;;Нужно преобразовать или оставить в демо-слое
+production_version;;production_version;altnr;Поле целевой схемы, заполнение проверить при подготовке импорта
+production_version;;production_version;delflag;Поле целевой схемы, заполнение проверить при подготовке импорта
+production_version;;production_version;plnal;Поле целевой схемы, заполнение проверить при подготовке импорта
+production_version;;production_version;prodverdescr;Поле целевой схемы, заполнение проверить при подготовке импорта
+production_version;;production_version;prodverdiscrete;Поле целевой схемы, заполнение проверить при подготовке импорта
+production_version;;production_version;prodverduration;Поле целевой схемы, заполнение проверить при подготовке импорта
+production_version;;production_version;prodverquota;Поле целевой схемы, заполнение проверить при подготовке импорта
+production_version;;production_version;prodverrounding;Поле целевой схемы, заполнение проверить при подготовке импорта
+production_version;;production_version;prodverstatus;Поле целевой схемы, заполнение проверить при подготовке импорта
+production_version;;production_version;prodverusage;Поле целевой схемы, заполнение проверить при подготовке импорта
+prodsource_sp;prodsource;prodsource_sp;prodsource;По имени или проверяемому алиасу
+prodsource_sp;loc;prodsource_sp;loc;По имени или проверяемому алиасу
+prodsource_sp;item;prodsource_sp;item;По имени или проверяемому алиасу
+prodsource_sp;prodver;prodsource_sp;prodver;По имени или проверяемому алиасу
+prodsource_sp;default_output_loc;prodsource_sp;;Нужно преобразовать или оставить в демо-слое
+prodsource_sp;supply_type;prodsource_sp;;Нужно преобразовать или оставить в демо-слое
+prodsource_sp;;prodsource_sp;delflag;Поле целевой схемы, заполнение проверить при подготовке импорта
+prodsource_sp;;prodsource_sp;outputqty;Поле целевой схемы, заполнение проверить при подготовке импорта
+prodsource_sp;;prodsource_sp;outputuom;Поле целевой схемы, заполнение проверить при подготовке импорта
+prodsource_sp;;prodsource_sp;prodsourcedescr;Поле целевой схемы, заполнение проверить при подготовке импорта
+prodsource_sp;;prodsource_sp;prodsourcediscrete;Поле целевой схемы, заполнение проверить при подготовке импорта
+prodsource_sp;;prodsource_sp;prodsourceduration;Поле целевой схемы, заполнение проверить при подготовке импорта
+prodsource_sp;;prodsource_sp;prodsourcemaxlotsize;Поле целевой схемы, заполнение проверить при подготовке импорта
+prodsource_sp;;prodsource_sp;prodsourcemaxquota;Поле целевой схемы, заполнение проверить при подготовке импорта
+prodsource_sp;;prodsource_sp;prodsourceminlotsize;Поле целевой схемы, заполнение проверить при подготовке импорта
+prodsource_sp;;prodsource_sp;prodsourceminquota;Поле целевой схемы, заполнение проверить при подготовке импорта
+prodsource_sp;;prodsource_sp;prodsourceprio;Поле целевой схемы, заполнение проверить при подготовке импорта
+prodsource_sp;;prodsource_sp;prodsourcequota;Поле целевой схемы, заполнение проверить при подготовке импорта
+prodsource_sp;;prodsource_sp;prodsourcerounding;Поле целевой схемы, заполнение проверить при подготовке импорта
+prodsource_sp;;prodsource_sp;prodsourcestatus;Поле целевой схемы, заполнение проверить при подготовке импорта
+prodsource_sp;;prodsource_sp;validfr;Поле целевой схемы, заполнение проверить при подготовке импорта
+prodsource_sp;;prodsource_sp;validto;Поле целевой схемы, заполнение проверить при подготовке импорта
+comp_req_sp;prodsource;comp_req_sp;prodsource;По имени или проверяемому алиасу
+comp_req_sp;loc;comp_req_sp;loc;По имени или проверяемому алиасу
+comp_req_sp;item;comp_req_sp;item;По имени или проверяемому алиасу
+comp_req_sp;component;comp_req_sp;;Нужно преобразовать или оставить в демо-слое
+comp_req_sp;component_loc;comp_req_sp;;Нужно преобразовать или оставить в демо-слое
+comp_req_sp;qty;comp_req_sp;;Нужно преобразовать или оставить в демо-слое
+comp_req_sp;uom;comp_req_sp;;Нужно преобразовать или оставить в демо-слое
+comp_req_sp;qty_basis;comp_req_sp;;Нужно преобразовать или оставить в демо-слое
+comp_req_sp;;comp_req_sp;comp;Поле целевой схемы, заполнение проверить при подготовке импорта
+comp_req_sp;;comp_req_sp;fixcompconsqty;Поле целевой схемы, заполнение проверить при подготовке импорта
+comp_req_sp;;comp_req_sp;fixcompconsuom;Поле целевой схемы, заполнение проверить при подготовке импорта
+comp_req_sp;;comp_req_sp;mrsl;Поле целевой схемы, заполнение проверить при подготовке импорта
+comp_req_sp;;comp_req_sp;offset;Поле целевой схемы, заполнение проверить при подготовке импорта
+comp_req_sp;;comp_req_sp;validfr;Поле целевой схемы, заполнение проверить при подготовке импорта
+comp_req_sp;;comp_req_sp;validto;Поле целевой схемы, заполнение проверить при подготовке импорта
+comp_req_sp;;comp_req_sp;varcompconsqty;Поле целевой схемы, заполнение проверить при подготовке импорта
+comp_req_sp;;comp_req_sp;varcompconsuom;Поле целевой схемы, заполнение проверить при подготовке импорта
+prod_cap_req_sp;prodsource;prod_cap_req_sp;prodsource;По имени или проверяемому алиасу
+prod_cap_req_sp;loc;prod_cap_req_sp;loc;По имени или проверяемому алиасу
+prod_cap_req_sp;res;prod_cap_req_sp;res;По имени или проверяемому алиасу
+prod_cap_req_sp;qty_hours;prod_cap_req_sp;;Нужно преобразовать или оставить в демо-слое
+prod_cap_req_sp;output_basis;prod_cap_req_sp;;Нужно преобразовать или оставить в демо-слое
+prod_cap_req_sp;setup_hours;prod_cap_req_sp;;Нужно преобразовать или оставить в демо-слое
+prod_cap_req_sp;;prod_cap_req_sp;capacitypolicy;Поле целевой схемы, заполнение проверить при подготовке импорта
+prod_cap_req_sp;;prod_cap_req_sp;date;Поле целевой схемы, заполнение проверить при подготовке импорта
+prod_cap_req_sp;;prod_cap_req_sp;fixcapacityreq;Поле целевой схемы, заполнение проверить при подготовке импорта
+prod_cap_req_sp;;prod_cap_req_sp;fixcapacityrequom;Поле целевой схемы, заполнение проверить при подготовке импорта
+prod_cap_req_sp;;prod_cap_req_sp;item;Поле целевой схемы, заполнение проверить при подготовке импорта
+prod_cap_req_sp;;prod_cap_req_sp;periodid;Поле целевой схемы, заполнение проверить при подготовке импорта
+prod_cap_req_sp;;prod_cap_req_sp;periodtype;Поле целевой схемы, заполнение проверить при подготовке импорта
+prod_cap_req_sp;;prod_cap_req_sp;varcapacityreq;Поле целевой схемы, заполнение проверить при подготовке импорта
+prod_cap_req_sp;;prod_cap_req_sp;varcapacityrequom;Поле целевой схемы, заполнение проверить при подготовке импорта
+routing_operation;loc;routing_operation;loc;По имени или проверяемому алиасу
+routing_operation;routing;routing_operation;routing;По имени или проверяемому алиасу
+routing_operation;opernum;routing_operation;opernum;По имени или проверяемому алиасу
+routing_operation;predecessor;routing_operation;;Нужно преобразовать или оставить в демо-слое
+routing_operation;operdescrc;routing_operation;operdescrc;По имени или проверяемому алиасу
+routing_operation;res;routing_operation;res;По имени или проверяемому алиасу
+routing_operation;duration;routing_operation;duration;По имени или проверяемому алиасу
+routing_operation;durationuom;routing_operation;durationuom;По имени или проверяемому алиасу
+routing_operation;oper_quantity;routing_operation;oper_quantity;По имени или проверяемому алиасу
+routing_operation;oper_quantity_buom;routing_operation;oper_quantity_buom;По имени или проверяемому алиасу
+routing_operation;setupduration;routing_operation;setupduration;По имени или проверяемому алиасу
+routing_operation;source_rows;routing_operation;;Нужно преобразовать или оставить в демо-слое
+routing_operation;;routing_operation;altresdistrtbmethod;Поле целевой схемы, заполнение проверить при подготовке импорта
+routing_operation;;routing_operation;cleaningduration;Поле целевой схемы, заполнение проверить при подготовке импорта
+routing_operation;;routing_operation;cleaninguom;Поле целевой схемы, заполнение проверить при подготовке импорта
+routing_operation;;routing_operation;delflag;Поле целевой схемы, заполнение проверить при подготовке импорта
+routing_operation;;routing_operation;hasresalternative;Поле целевой схемы, заполнение проверить при подготовке импорта
+routing_operation;;routing_operation;item;Поле целевой схемы, заполнение проверить при подготовке импорта
+routing_operation;;routing_operation;operqty;Поле целевой схемы, заполнение проверить при подготовке импорта
+routing_operation;;routing_operation;phasenum;Поле целевой схемы, заполнение проверить при подготовке импорта
+routing_operation;;routing_operation;plnal;Поле целевой схемы, заполнение проверить при подготовке импорта
+routing_operation;;routing_operation;setupuom;Поле целевой схемы, заполнение проверить при подготовке импорта
+routing_operation;;routing_operation;validfr;Поле целевой схемы, заполнение проверить при подготовке импорта
+routing_operation;;routing_operation;validto;Поле целевой схемы, заполнение проверить при подготовке импорта
+production_cost_input;prodsource;production_cost_input;;Нужно преобразовать или оставить в демо-слое
+production_cost_input;loc;production_cost_input;;Нужно преобразовать или оставить в демо-слое
+production_cost_input;item;production_cost_input;;Нужно преобразовать или оставить в демо-слое
+production_cost_input;conversion_rub_per_output_uom;production_cost_input;;Нужно преобразовать или оставить в демо-слое
+production_cost_input;setup_rub_per_lot;production_cost_input;;Нужно преобразовать или оставить в демо-слое
+production_cost_input;input_cost_rule;production_cost_input;;Нужно преобразовать или оставить в демо-слое
+production_cost_input;currency;production_cost_input;currency;По имени или проверяемому алиасу
+production_cost_input;;production_cost_input;12.0;Поле целевой схемы, заполнение проверить при подготовке импорта
+production_cost_input;;production_cost_input;2026-05-10 00:00:00;Поле целевой схемы, заполнение проверить при подготовке импорта
+production_cost_input;;production_cost_input;calculation_mode;Поле целевой схемы, заполнение проверить при подготовке импорта
+production_cost_input;;production_cost_input;date;Поле целевой схемы, заполнение проверить при подготовке импорта
+production_cost_input;;production_cost_input;item_attr_06;Поле целевой схемы, заполнение проверить при подготовке импорта
+production_cost_input;;production_cost_input;item_attr_07;Поле целевой схемы, заполнение проверить при подготовке импорта
+production_cost_input;;production_cost_input;item_attr_08;Поле целевой схемы, заполнение проверить при подготовке импорта
+production_cost_input;;production_cost_input;item_attr_09;Поле целевой схемы, заполнение проверить при подготовке импорта
+production_cost_input;;production_cost_input;overrideproductioncostrate;Поле целевой схемы, заполнение проверить при подготовке импорта
+production_cost_input;;production_cost_input;productioncostrate;Поле целевой схемы, заполнение проверить при подготовке импорта
+availability;scenario;sp_prodsource_uconstraints;;Нужно преобразовать или оставить в демо-слое
+availability;prodsource;sp_prodsource_uconstraints;prodsource;По имени или проверяемому алиасу
+availability;loc;sp_prodsource_uconstraints;loc;По имени или проверяемому алиасу
+availability;enabled;sp_prodsource_uconstraints;;Нужно преобразовать или оставить в демо-слое
+availability;rationale;sp_prodsource_uconstraints;;Нужно преобразовать или оставить в демо-слое
+availability;;sp_prodsource_uconstraints;date;Поле целевой схемы, заполнение проверить при подготовке импорта
+availability;;sp_prodsource_uconstraints;item;Поле целевой схемы, заполнение проверить при подготовке импорта
+availability;;sp_prodsource_uconstraints;periodid;Поле целевой схемы, заполнение проверить при подготовке импорта
+availability;;sp_prodsource_uconstraints;periodtype;Поле целевой схемы, заполнение проверить при подготовке импорта
+availability;;sp_prodsource_uconstraints;prod_maxquota;Поле целевой схемы, заполнение проверить при подготовке импорта
+availability;;sp_prodsource_uconstraints;prod_minquota;Поле целевой схемы, заполнение проверить при подготовке импорта
+availability;;sp_prodsource_uconstraints;prodsource_maxqty;Поле целевой схемы, заполнение проверить при подготовке импорта
+availability;;sp_prodsource_uconstraints;prodsource_minqty;Поле целевой схемы, заполнение проверить при подготовке импорта
+production_limits;scenario;prodqty_constraints;;Нужно преобразовать или оставить в демо-слое
+production_limits;loc;prodqty_constraints;loc;По имени или проверяемому алиасу
+production_limits;group;prodqty_constraints;;Нужно преобразовать или оставить в демо-слое
+production_limits;date;prodqty_constraints;date;По имени или проверяемому алиасу
+production_limits;max_qty;prodqty_constraints;;Нужно преобразовать или оставить в демо-слое
+production_limits;uom;prodqty_constraints;;Нужно преобразовать или оставить в демо-слое
+production_limits;reason;prodqty_constraints;;Нужно преобразовать или оставить в демо-слое
+production_limits;;prodqty_constraints;maxprodqty;Поле целевой схемы, заполнение проверить при подготовке импорта
+production_limits;;prodqty_constraints;maxprodqtyviolcostrate;Поле целевой схемы, заполнение проверить при подготовке импорта
+production_limits;;prodqty_constraints;minprodqty;Поле целевой схемы, заполнение проверить при подготовке импорта
+production_limits;;prodqty_constraints;minprodqtyviolcostrate;Поле целевой схемы, заполнение проверить при подготовке импорта
+production_limits;;prodqty_constraints;periodid;Поле целевой схемы, заполнение проверить при подготовке импорта
+production_limits;;prodqty_constraints;periodtype;Поле целевой схемы, заполнение проверить при подготовке импорта
+production_limits;;prodqty_constraints;prodqtyconstr_priority;Поле целевой схемы, заполнение проверить при подготовке импорта
+purchsource_sp;purchsource;purchsource_sp;;Нужно преобразовать или оставить в демо-слое
+purchsource_sp;loc;purchsource_sp;loc;По имени или проверяемому алиасу
+purchsource_sp;item;purchsource_sp;item;По имени или проверяемому алиасу
+purchsource_sp;vendor_loc;purchsource_sp;;Нужно преобразовать или оставить в демо-слое
+purchsource_sp;lead_days;purchsource_sp;;Нужно преобразовать или оставить в демо-слое
+purchsource_sp;min_lot;purchsource_sp;;Нужно преобразовать или оставить в демо-слое
+purchsource_sp;uom;purchsource_sp;;Нужно преобразовать или оставить в демо-слое
+purchsource_sp;;purchsource_sp;delflag;Поле целевой схемы, заполнение проверить при подготовке импорта
+purchsource_sp;;purchsource_sp;purchdiscrete;Поле целевой схемы, заполнение проверить при подготовке импорта
+purchsource_sp;;purchsource_sp;purchlotsizeuom;Поле целевой схемы, заполнение проверить при подготовке импорта
+purchsource_sp;;purchsource_sp;purchmaxlotsize;Поле целевой схемы, заполнение проверить при подготовке импорта
+purchsource_sp;;purchsource_sp;purchminlotsize;Поле целевой схемы, заполнение проверить при подготовке импорта
+purchsource_sp;;purchsource_sp;purchprio;Поле целевой схемы, заполнение проверить при подготовке импорта
+purchsource_sp;;purchsource_sp;purchquota;Поле целевой схемы, заполнение проверить при подготовке импорта
+purchsource_sp;;purchsource_sp;purchrounding;Поле целевой схемы, заполнение проверить при подготовке импорта
+purchsource_sp;;purchsource_sp;purchstatus;Поле целевой схемы, заполнение проверить при подготовке импорта
+purchsource_sp;;purchsource_sp;validfr;Поле целевой схемы, заполнение проверить при подготовке импорта
+purchsource_sp;;purchsource_sp;validto;Поле целевой схемы, заполнение проверить при подготовке импорта
+purchase_price_input;purchsource;purchase_price_input;;Нужно преобразовать или оставить в демо-слое
+purchase_price_input;loc;purchase_price_input;loc;По имени или проверяемому алиасу
+purchase_price_input;item;purchase_price_input;item;По имени или проверяемому алиасу
+purchase_price_input;cost_rub_uom;purchase_price_input;;Нужно преобразовать или оставить в демо-слое
+purchase_price_input;currency;purchase_price_input;currency;По имени или проверяемому алиасу
+purchase_price_input;;purchase_price_input;LOC001;Поле целевой схемы, заполнение проверить при подготовке импорта
+purchase_price_input;;purchase_price_input;calculation_mode;Поле целевой схемы, заполнение проверить при подготовке импорта
+purchase_price_input;;purchase_price_input;date;Поле целевой схемы, заполнение проверить при подготовке импорта
+purchase_price_input;;purchase_price_input;item_attr_01;Поле целевой схемы, заполнение проверить при подготовке импорта
+purchase_price_input;;purchase_price_input;item_attr_02;Поле целевой схемы, заполнение проверить при подготовке импорта
+purchase_price_input;;purchase_price_input;loc_attr_01;Поле целевой схемы, заполнение проверить при подготовке импорта
+purchase_price_input;;purchase_price_input;loc_attr_02;Поле целевой схемы, заполнение проверить при подготовке импорта
+purchase_price_input;;purchase_price_input;loc_attr_03;Поле целевой схемы, заполнение проверить при подготовке импорта
+purchase_price_input;;purchase_price_input;loc_attr_04;Поле целевой схемы, заполнение проверить при подготовке импорта
+purchase_price_input;;purchase_price_input;overridepurchaseprice;Поле целевой схемы, заполнение проверить при подготовке импорта
+purchase_price_input;;purchase_price_input;purchaseprice;Поле целевой схемы, заполнение проверить при подготовке импорта
+purchqty_constraints;scenario;purchqty_constraints;;Нужно преобразовать или оставить в демо-слое
+purchqty_constraints;purchsource;purchqty_constraints;;Нужно преобразовать или оставить в демо-слое
+purchqty_constraints;loc;purchqty_constraints;loc;По имени или проверяемому алиасу
+purchqty_constraints;date;purchqty_constraints;;Нужно преобразовать или оставить в демо-слое
+purchqty_constraints;max_qty;purchqty_constraints;;Нужно преобразовать или оставить в демо-слое
+purchqty_constraints;uom;purchqty_constraints;;Нужно преобразовать или оставить в демо-слое
+purchqty_constraints;;purchqty_constraints;datefr;Поле целевой схемы, заполнение проверить при подготовке импорта
+purchqty_constraints;;purchqty_constraints;maxpurchase;Поле целевой схемы, заполнение проверить при подготовке импорта
+purchqty_constraints;;purchqty_constraints;maxpurchaseviolcostrate;Поле целевой схемы, заполнение проверить при подготовке импорта
+purchqty_constraints;;purchqty_constraints;minpurchase;Поле целевой схемы, заполнение проверить при подготовке импорта
+purchqty_constraints;;purchqty_constraints;minpurchaseviolcostrate;Поле целевой схемы, заполнение проверить при подготовке импорта
+purchqty_constraints;;purchqty_constraints;periodid;Поле целевой схемы, заполнение проверить при подготовке импорта
+purchqty_constraints;;purchqty_constraints;periodtype;Поле целевой схемы, заполнение проверить при подготовке импорта
+tlane_prod;lane;tlane_prod;;Нужно преобразовать или оставить в демо-слое
+tlane_prod;from_loc;tlane_prod;;Нужно преобразовать или оставить в демо-слое
+tlane_prod;to_loc;tlane_prod;;Нужно преобразовать или оставить в демо-слое
+tlane_prod;item;tlane_prod;item;По имени или проверяемому алиасу
+tlane_prod;;tlane_prod;arrivecal;Поле целевой схемы, заполнение проверить при подготовке импорта
+tlane_prod;;tlane_prod;delflag;Поле целевой схемы, заполнение проверить при подготовке импорта
+tlane_prod;;tlane_prod;gitime;Поле целевой схемы, заполнение проверить при подготовке импорта
+tlane_prod;;tlane_prod;grtime;Поле целевой схемы, заполнение проверить при подготовке импорта
+tlane_prod;;tlane_prod;locfr;Поле целевой схемы, заполнение проверить при подготовке импорта
+tlane_prod;;tlane_prod;locto;Поле целевой схемы, заполнение проверить при подготовке импорта
+tlane_prod;;tlane_prod;shipcal;Поле целевой схемы, заполнение проверить при подготовке импорта
+tlane_prod;;tlane_prod;tlanecal;Поле целевой схемы, заполнение проверить при подготовке импорта
+tlane_prod;;tlane_prod;tlaneproddiscreteflag;Поле целевой схемы, заполнение проверить при подготовке импорта
+tlane_prod;;tlane_prod;tlaneprodlotsizeuom;Поле целевой схемы, заполнение проверить при подготовке импорта
+tlane_prod;;tlane_prod;tlaneprodmaxlotsize;Поле целевой схемы, заполнение проверить при подготовке импорта
+tlane_prod;;tlane_prod;tlaneprodminlotsize;Поле целевой схемы, заполнение проверить при подготовке импорта
+tlane_prod;;tlane_prod;tlaneprodprio;Поле целевой схемы, заполнение проверить при подготовке импорта
+tlane_prod;;tlane_prod;tlaneprodrounding;Поле целевой схемы, заполнение проверить при подготовке импорта
+tlane_prod;;tlane_prod;tlaneprodstatus;Поле целевой схемы, заполнение проверить при подготовке импорта
+tlane_prod;;tlane_prod;validfr;Поле целевой схемы, заполнение проверить при подготовке импорта
+tlane_prod;;tlane_prod;validto;Поле целевой схемы, заполнение проверить при подготовке импорта
+transport_cost_input;lane;transport_cost_input;;Нужно преобразовать или оставить в демо-слое
+transport_cost_input;from_loc;transport_cost_input;;Нужно преобразовать или оставить в демо-слое
+transport_cost_input;to_loc;transport_cost_input;;Нужно преобразовать или оставить в демо-слое
+transport_cost_input;item;transport_cost_input;;Нужно преобразовать или оставить в демо-слое
+transport_cost_input;lead_days;transport_cost_input;;Нужно преобразовать или оставить в демо-слое
+transport_cost_input;cost_rub_uom;transport_cost_input;;Нужно преобразовать или оставить в демо-слое
+transport_cost_input;currency;transport_cost_input;currency;По имени или проверяемому алиасу
+transport_cost_input;;transport_cost_input;admin;Поле целевой схемы, заполнение проверить при подготовке импорта
+transport_cost_input;;transport_cost_input;calculation_mode;Поле целевой схемы, заполнение проверить при подготовке импорта
+transport_cost_input;;transport_cost_input;date;Поле целевой схемы, заполнение проверить при подготовке импорта
+transport_cost_input;;transport_cost_input;locfr;Поле целевой схемы, заполнение проверить при подготовке импорта
+transport_cost_input;;transport_cost_input;locfr_attr_01;Поле целевой схемы, заполнение проверить при подготовке импорта
+transport_cost_input;;transport_cost_input;locfr_attr_02;Поле целевой схемы, заполнение проверить при подготовке импорта
+transport_cost_input;;transport_cost_input;locfr_attr_03;Поле целевой схемы, заполнение проверить при подготовке импорта
+transport_cost_input;;transport_cost_input;locfr_attr_04;Поле целевой схемы, заполнение проверить при подготовке импорта
+transport_cost_input;;transport_cost_input;locto;Поле целевой схемы, заполнение проверить при подготовке импорта
+transport_cost_input;;transport_cost_input;locto_attr_02;Поле целевой схемы, заполнение проверить при подготовке импорта
+transport_cost_input;;transport_cost_input;locto_attr_05;Поле целевой схемы, заполнение проверить при подготовке импорта
+transport_cost_input;;transport_cost_input;transportcostrate;Поле целевой схемы, заполнение проверить при подготовке импорта
+shipqty_constraints;lane;shipqty_constraints;;Нужно преобразовать или оставить в демо-слое
+shipqty_constraints;max_per_day;shipqty_constraints;;Нужно преобразовать или оставить в демо-слое
+shipqty_constraints;uom;shipqty_constraints;;Нужно преобразовать или оставить в демо-слое
+shipqty_constraints;;shipqty_constraints;date;Поле целевой схемы, заполнение проверить при подготовке импорта
+shipqty_constraints;;shipqty_constraints;dmdstream;Поле целевой схемы, заполнение проверить при подготовке импорта
+shipqty_constraints;;shipqty_constraints;loc;Поле целевой схемы, заполнение проверить при подготовке импорта
+shipqty_constraints;;shipqty_constraints;maxshipqty;Поле целевой схемы, заполнение проверить при подготовке импорта
+shipqty_constraints;;shipqty_constraints;maxshipqtyviolcostrate;Поле целевой схемы, заполнение проверить при подготовке импорта
+shipqty_constraints;;shipqty_constraints;minshipqty;Поле целевой схемы, заполнение проверить при подготовке импорта
+shipqty_constraints;;shipqty_constraints;minshipqtyviolcostrate;Поле целевой схемы, заполнение проверить при подготовке импорта
+shipqty_constraints;;shipqty_constraints;periodtype;Поле целевой схемы, заполнение проверить при подготовке импорта
+inventory_sp;item;inventory_sp;item;По имени или проверяемому алиасу
+inventory_sp;loc;inventory_sp;loc;По имени или проверяемому алиасу
+inventory_sp;batch;inventory_sp;;Нужно преобразовать или оставить в демо-слое
+inventory_sp;date;inventory_sp;;Нужно преобразовать или оставить в демо-слое
+inventory_sp;qty;inventory_sp;;Нужно преобразовать или оставить в демо-слое
+inventory_sp;uom;inventory_sp;uom;По имени или проверяемому алиасу
+inventory_sp;available_status;inventory_sp;;Нужно преобразовать или оставить в демо-слое
+inventory_sp;;inventory_sp;blockedstock;Поле целевой схемы, заполнение проверить при подготовке импорта
+inventory_sp;;inventory_sp;consignedstock;Поле целевой схемы, заполнение проверить при подготовке импорта
+inventory_sp;;inventory_sp;datefr;Поле целевой схемы, заполнение проверить при подготовке импорта
+inventory_sp;;inventory_sp;initialInventory;Поле целевой схемы, заполнение проверить при подготовке импорта
+inventory_sp;;inventory_sp;intransitstock;Поле целевой схемы, заполнение проверить при подготовке импорта
+inventory_sp;;inventory_sp;inventorycorrection;Поле целевой схемы, заполнение проверить при подготовке импорта
+inventory_sp;;inventory_sp;periodid;Поле целевой схемы, заполнение проверить при подготовке импорта
+inventory_sp;;inventory_sp;periodtype;Поле целевой схемы, заполнение проверить при подготовке импорта
+inventory_sp;;inventory_sp;qualityinspection;Поле целевой схемы, заполнение проверить при подготовке импорта
+inventory_sp;;inventory_sp;rsl;Поле целевой схемы, заполнение проверить при подготовке импорта
+inventory_sp;;inventory_sp;unrestricted;Поле целевой схемы, заполнение проверить при подготовке импорта
+inventory_sp;;inventory_sp;wastage;Поле целевой схемы, заполнение проверить при подготовке импорта
+stock_levels;item;stock_levels;item;По имени или проверяемому алиасу
+stock_levels;loc;stock_levels;loc;По имени или проверяемому алиасу
+stock_levels;min_qty;stock_levels;;Нужно преобразовать или оставить в демо-слое
+stock_levels;target_qty;stock_levels;;Нужно преобразовать или оставить в демо-слое
+stock_levels;max_qty;stock_levels;;Нужно преобразовать или оставить в демо-слое
+stock_levels;uom;stock_levels;uom;По имени или проверяемому алиасу
+stock_levels;;stock_levels;datefr;Поле целевой схемы, заполнение проверить при подготовке импорта
+stock_levels;;stock_levels;deltassdaysdepdem;Поле целевой схемы, заполнение проверить при подготовке импорта
+stock_levels;;stock_levels;deltassdaysindepdem;Поле целевой схемы, заполнение проверить при подготовке импорта
+stock_levels;;stock_levels;deplsafetystockqtycalc;Поле целевой схемы, заполнение проверить при подготовке импорта
+stock_levels;;stock_levels;deplssdepdemcalc;Поле целевой схемы, заполнение проверить при подготовке импорта
+stock_levels;;stock_levels;deplssindepdemcalc;Поле целевой схемы, заполнение проверить при подготовке импорта
+stock_levels;;stock_levels;maximumdays;Поле целевой схемы, заполнение проверить при подготовке импорта
+stock_levels;;stock_levels;maximumdayscorr;Поле целевой схемы, заполнение проверить при подготовке импорта
+stock_levels;;stock_levels;maximumdaysfinal;Поле целевой схемы, заполнение проверить при подготовке импорта
+stock_levels;;stock_levels;maximumstockqtycalc;Поле целевой схемы, заполнение проверить при подготовке импорта
+stock_levels;;stock_levels;maxstockpct;Поле целевой схемы, заполнение проверить при подготовке импорта
+stock_levels;;stock_levels;mrsl;Поле целевой схемы, заполнение проверить при подготовке импорта
+stock_levels;;stock_levels;mrsldays;Поле целевой схемы, заполнение проверить при подготовке импорта
+stock_levels;;stock_levels;periodid;Поле целевой схемы, заполнение проверить при подготовке импорта
+stock_levels;;stock_levels;periodtype;Поле целевой схемы, заполнение проверить при подготовке импорта
+stock_levels;;stock_levels;safetystockdays;Поле целевой схемы, заполнение проверить при подготовке импорта
+stock_levels;;stock_levels;safetystockdayscorr;Поле целевой схемы, заполнение проверить при подготовке импорта
+stock_levels;;stock_levels;safetystockdaysfinal;Поле целевой схемы, заполнение проверить при подготовке импорта
+stock_levels;;stock_levels;safetystockpct;Поле целевой схемы, заполнение проверить при подготовке импорта
+stock_levels;;stock_levels;safetystockqtycalc;Поле целевой схемы, заполнение проверить при подготовке импорта
+stock_levels;;stock_levels;ssdaysdepfinal;Поле целевой схемы, заполнение проверить при подготовке импорта
+stock_levels;;stock_levels;ssdaysindepfinal;Поле целевой схемы, заполнение проверить при подготовке импорта
+stock_levels;;stock_levels;ssdepdemcalc;Поле целевой схемы, заполнение проверить при подготовке импорта
+stock_levels;;stock_levels;ssindepdemcalc;Поле целевой схемы, заполнение проверить при подготовке импорта
+stock_levels;;stock_levels;ssmax;Поле целевой схемы, заполнение проверить при подготовке импорта
+stock_levels;;stock_levels;ssmin;Поле целевой схемы, заполнение проверить при подготовке импорта
+stock_levels;;stock_levels;statmaximumstockqtycalc;Поле целевой схемы, заполнение проверить при подготовке импорта
+stock_levels;;stock_levels;statsafetystockqtycalc;Поле целевой схемы, заполнение проверить при подготовке импорта
+inventory_cost_ti;item;inventory_cost_ti;item;По имени или проверяемому алиасу
+inventory_cost_ti;loc;inventory_cost_ti;loc;По имени или проверяемому алиасу
+inventory_cost_ti;cost_rub_uom_day;inventory_cost_ti;;Нужно преобразовать или оставить в демо-слое
+inventory_cost_ti;currency;inventory_cost_ti;;Нужно преобразовать или оставить в демо-слое
+inventory_cost_ti;;inventory_cost_ti;inventoryholdingcostrate;Поле целевой схемы, заполнение проверить при подготовке импорта
+inventory_cost_ti;;inventory_cost_ti;maxstockviolationcostrate;Поле целевой схемы, заполнение проверить при подготовке импорта
+inventory_cost_ti;;inventory_cost_ti;safetystockviolationcostrate;Поле целевой схемы, заполнение проверить при подготовке импорта
+warehouse_limits;loc;stockqty_constraints;loc;По имени или проверяемому алиасу
+warehouse_limits;max_volume;stockqty_constraints;;Нужно преобразовать или оставить в демо-слое
+warehouse_limits;max_throughput_day;stockqty_constraints;;Нужно преобразовать или оставить в демо-слое
+warehouse_limits;uom;stockqty_constraints;;Нужно преобразовать или оставить в демо-слое
+warehouse_limits;;stockqty_constraints;datefr;Поле целевой схемы, заполнение проверить при подготовке импорта
+warehouse_limits;;stockqty_constraints;maxstockqty;Поле целевой схемы, заполнение проверить при подготовке импорта
+warehouse_limits;;stockqty_constraints;maxstockqtyviolocreate;Поле целевой схемы, заполнение проверить при подготовке импорта
+warehouse_limits;;stockqty_constraints;minstockqty;Поле целевой схемы, заполнение проверить при подготовке импорта
+warehouse_limits;;stockqty_constraints;minstockqtyviolocreate;Поле целевой схемы, заполнение проверить при подготовке импорта
+warehouse_limits;;stockqty_constraints;periodid;Поле целевой схемы, заполнение проверить при подготовке импорта
+warehouse_limits;;stockqty_constraints;periodtype;Поле целевой схемы, заполнение проверить при подготовке импорта
+independent_demand;demand_id;independent_demand;;Нужно преобразовать или оставить в демо-слое
+independent_demand;item;independent_demand;item;По имени или проверяемому алиасу
+independent_demand;loc;independent_demand;loc;По имени или проверяемому алиасу
+independent_demand;dmdstream;independent_demand;dmdstream;По имени или проверяемому алиасу
+independent_demand;date;independent_demand;date;По имени или проверяемому алиасу
+independent_demand;period_grain;independent_demand;periodtype;По имени или проверяемому алиасу
+independent_demand;demandqty;independent_demand;demandqty;По имени или проверяемому алиасу
+independent_demand;unit;independent_demand;unit;По имени или проверяемому алиасу
+independent_demand;;independent_demand;demandtype;Поле целевой схемы, заполнение проверить при подготовке импорта
+independent_demand;;independent_demand;mrsl;Поле целевой схемы, заполнение проверить при подготовке импорта
+independent_demand;;independent_demand;periodid;Поле целевой схемы, заполнение проверить при подготовке импорта
+sales_price_input;item;sales_price_input;;Нужно преобразовать или оставить в демо-слое
+sales_price_input;loc;sales_price_input;;Нужно преобразовать или оставить в демо-слое
+sales_price_input;currency;sales_price_input;currency;По имени или проверяемому алиасу
+sales_price_input;price_rub_uom;sales_price_input;;Нужно преобразовать или оставить в демо-слое
+sales_price_input;uom;sales_price_input;;Нужно преобразовать или оставить в демо-слое
+sales_price_input;;sales_price_input;2025-01-01 00:00:00;Поле целевой схемы, заполнение проверить при подготовке импорта
+sales_price_input;;sales_price_input;2025-01-02 00:00:00;Поле целевой схемы, заполнение проверить при подготовке импорта
+sales_price_input;;sales_price_input;calculation_mode;Поле целевой схемы, заполнение проверить при подготовке импорта
+sales_price_input;;sales_price_input;date;Поле целевой схемы, заполнение проверить при подготовке импорта
+sales_price_input;;sales_price_input;dmdstream_attr_01;Поле целевой схемы, заполнение проверить при подготовке импорта
+sales_price_input;;sales_price_input;dmdstream_attr_02;Поле целевой схемы, заполнение проверить при подготовке импорта
+sales_price_input;;sales_price_input;dmdstream_attr_03;Поле целевой схемы, заполнение проверить при подготовке импорта
+sales_price_input;;sales_price_input;dmdstream_attr_04;Поле целевой схемы, заполнение проверить при подготовке импорта
+sales_price_input;;sales_price_input;overridesalesprice;Поле целевой схемы, заполнение проверить при подготовке импорта
+sales_price_input;;sales_price_input;salesprice;Поле целевой схемы, заполнение проверить при подготовке импорта
+salesord_h;order_id;salesord_h;;Нужно преобразовать или оставить в демо-слое
+salesord_h;sold_to;salesord_h;;Нужно преобразовать или оставить в демо-слое
+salesord_h;dmdstream;salesord_h;;Нужно преобразовать или оставить в демо-слое
+salesord_h;order_date;salesord_h;;Нужно преобразовать или оставить в демо-слое
+salesord_h;split_allowed;salesord_h;;Нужно преобразовать или оставить в демо-слое
+salesord_h;multiplant_allowed;salesord_h;;Нужно преобразовать или оставить в демо-слое
+salesord_h;status;salesord_h;;Нужно преобразовать или оставить в демо-слое
+salesord_h;;salesord_h;created_date;Поле целевой схемы, заполнение проверить при подготовке импорта
+salesord_h;;salesord_h;cust;Поле целевой схемы, заполнение проверить при подготовке импорта
+salesord_h;;salesord_h;salesord_num;Поле целевой схемы, заполнение проверить при подготовке импорта
+salesord_h;;salesord_h;salesordtype;Поле целевой схемы, заполнение проверить при подготовке импорта
+salesord_p;order_id;salesord_p;;Нужно преобразовать или оставить в демо-слое
+salesord_p;line;salesord_p;;Нужно преобразовать или оставить в демо-слое
+salesord_p;item;salesord_p;item;По имени или проверяемому алиасу
+salesord_p;requested_ship_date;salesord_p;;Нужно преобразовать или оставить в демо-слое
+salesord_p;qty;salesord_p;;Нужно преобразовать или оставить в демо-слое
+salesord_p;uom;salesord_p;unit;По имени или проверяемому алиасу
+salesord_p;forecast_consumption;salesord_p;;Нужно преобразовать или оставить в демо-слое
+salesord_p;;salesord_p;conf_date;Поле целевой схемы, заполнение проверить при подготовке импорта
+salesord_p;;salesord_p;created_date;Поле целевой схемы, заполнение проверить при подготовке импорта
+salesord_p;;salesord_p;deliv_date;Поле целевой схемы, заполнение проверить при подготовке импорта
+salesord_p;;salesord_p;dmdstream;Поле целевой схемы, заполнение проверить при подготовке импорта
+salesord_p;;salesord_p;loc;Поле целевой схемы, заполнение проверить при подготовке импорта
+salesord_p;;salesord_p;mrsl;Поле целевой схемы, заполнение проверить при подготовке импорта
+salesord_p;;salesord_p;req_date;Поле целевой схемы, заполнение проверить при подготовке импорта
+salesord_p;;salesord_p;salesord_I_num;Поле целевой схемы, заполнение проверить при подготовке импорта
+salesord_p;;salesord_p;salesord_num;Поле целевой схемы, заполнение проверить при подготовке импорта
+salesord_p;;salesord_p;salesord_p_num;Поле целевой схемы, заполнение проверить при подготовке импорта
+salesord_p;;salesord_p;salesordconfqty;Поле целевой схемы, заполнение проверить при подготовке импорта
+salesord_p;;salesord_p;salesorddelivqty;Поле целевой схемы, заполнение проверить при подготовке импорта
+salesord_p;;salesord_p;salesordreqty;Поле целевой схемы, заполнение проверить при подготовке импорта
+salesord_p;;salesord_p;storloc;Поле целевой схемы, заполнение проверить при подготовке импорта
+monthly_supply_reference;scenario;planned_production;;Нужно преобразовать или оставить в демо-слое
+monthly_supply_reference;date;planned_production;date;По имени или проверяемому алиасу
+monthly_supply_reference;loc;planned_production;loc;По имени или проверяемому алиасу
+monthly_supply_reference;item;planned_production;item;По имени или проверяемому алиасу
+monthly_supply_reference;qty;planned_production;;Нужно преобразовать или оставить в демо-слое
+monthly_supply_reference;uom;planned_production;uom;По имени или проверяемому алиасу
+monthly_supply_reference;purpose;planned_production;;Нужно преобразовать или оставить в демо-слое
+monthly_supply_reference;;planned_production;adjustedprodplanqty;Поле целевой схемы, заполнение проверить при подготовке импорта
+monthly_supply_reference;;planned_production;firmedprodplanqty;Поле целевой схемы, заполнение проверить при подготовке импорта
+monthly_supply_reference;;planned_production;ordercreatedflag;Поле целевой схемы, заполнение проверить при подготовке импорта
+monthly_supply_reference;;planned_production;periodid;Поле целевой схемы, заполнение проверить при подготовке импорта
+monthly_supply_reference;;planned_production;periodtype;Поле целевой схемы, заполнение проверить при подготовке импорта
+monthly_supply_reference;;planned_production;plannedqty;Поле целевой схемы, заполнение проверить при подготовке импорта
+monthly_supply_reference;;planned_production;prodsource;Поле целевой схемы, заполнение проверить при подготовке импорта
+monthly_supply_reference;;planned_production;propagated_demand;Поле целевой схемы, заполнение проверить при подготовке импорта
+calendar_exceptions;scenario;sp_calendar_exception;;Нужно преобразовать или оставить в демо-слое
+calendar_exceptions;res;sp_calendar_exception;;Нужно преобразовать или оставить в демо-слое
+calendar_exceptions;loc;sp_calendar_exception;;Нужно преобразовать или оставить в демо-слое
+calendar_exceptions;date;sp_calendar_exception;;Нужно преобразовать или оставить в демо-слое
+calendar_exceptions;blocked_hours;sp_calendar_exception;;Нужно преобразовать или оставить в демо-слое
+calendar_exceptions;reason;sp_calendar_exception;;Нужно преобразовать или оставить в демо-слое
+calendar_exceptions;;sp_calendar_exception;calid;Поле целевой схемы, заполнение проверить при подготовке импорта
+calendar_exceptions;;sp_calendar_exception;exception_date_from;Поле целевой схемы, заполнение проверить при подготовке импорта
+calendar_exceptions;;sp_calendar_exception;exception_date_to;Поле целевой схемы, заполнение проверить при подготовке импорта
+order_schedule_fixture;order_id;plords_o;;Нужно преобразовать или оставить в демо-слое
+order_schedule_fixture;batch;plords_o;;Нужно преобразовать или оставить в демо-слое
+order_schedule_fixture;loc;plords_o;loc;По имени или проверяемому алиасу
+order_schedule_fixture;operation;plords_o;;Нужно преобразовать или оставить в демо-слое
+order_schedule_fixture;res;plords_o;res;По имени или проверяемому алиасу
+order_schedule_fixture;date;plords_o;;Нужно преобразовать или оставить в демо-слое
+order_schedule_fixture;start_local;plords_o;;Нужно преобразовать или оставить в демо-слое
+order_schedule_fixture;end_local;plords_o;;Нужно преобразовать или оставить в демо-слое
+order_schedule_fixture;qty;plords_o;;Нужно преобразовать или оставить в демо-слое
+order_schedule_fixture;uom;plords_o;unit;По имени или проверяемому алиасу
+order_schedule_fixture;;plords_o;cap_num;Поле целевой схемы, заполнение проверить при подготовке импорта
+order_schedule_fixture;;plords_o;datetime_finish;Поле целевой схемы, заполнение проверить при подготовке импорта
+order_schedule_fixture;;plords_o;datetime_start;Поле целевой схемы, заполнение проверить при подготовке импорта
+order_schedule_fixture;;plords_o;duration;Поле целевой схемы, заполнение проверить при подготовке импорта
+order_schedule_fixture;;plords_o;durationuom;Поле целевой схемы, заполнение проверить при подготовке импорта
+order_schedule_fixture;;plords_o;guid_plord;Поле целевой схемы, заполнение проверить при подготовке импорта
+order_schedule_fixture;;plords_o;item;Поле целевой схемы, заполнение проверить при подготовке импорта
+order_schedule_fixture;;plords_o;opernum;Поле целевой схемы, заполнение проверить при подготовке импорта
+order_schedule_fixture;;plords_o;origin;Поле целевой схемы, заполнение проверить при подготовке импорта
+order_schedule_fixture;;plords_o;phasenum;Поле целевой схемы, заполнение проверить при подготовке импорта
+order_schedule_fixture;;plords_o;planning_uom;Поле целевой схемы, заполнение проверить при подготовке импорта
+order_schedule_fixture;;plords_o;plord_num;Поле целевой схемы, заполнение проверить при подготовке импорта
+order_schedule_fixture;;plords_o;plord_num_ext;Поле целевой схемы, заполнение проверить при подготовке импорта
+order_schedule_fixture;;plords_o;quantity;Поле целевой схемы, заполнение проверить при подготовке импорта
+order_schedule_fixture;;plords_o;quantity_buom;Поле целевой схемы, заполнение проверить при подготовке импорта
+order_schedule_fixture;;plords_o;routing;Поле целевой схемы, заполнение проверить при подготовке импорта
+outbound_commitments;order_id;outdel_p;;Нужно преобразовать или оставить в демо-слое
+outbound_commitments;split;outdel_p;;Нужно преобразовать или оставить в демо-слое
+outbound_commitments;loc;outdel_p;loc;По имени или проверяемому алиасу
+outbound_commitments;item;outdel_p;item;По имени или проверяемому алиасу
+outbound_commitments;confirmed_qty;outdel_p;;Нужно преобразовать или оставить в демо-слое
+outbound_commitments;confirmed_ship_date;outdel_p;;Нужно преобразовать или оставить в демо-слое
+outbound_commitments;scenario;outdel_p;;Нужно преобразовать или оставить в демо-слое
+outbound_commitments;;outdel_p;batchnum;Поле целевой схемы, заполнение проверить при подготовке импорта
+outbound_commitments;;outdel_p;created_date;Поле целевой схемы, заполнение проверить при подготовке импорта
+outbound_commitments;;outdel_p;deliv_date;Поле целевой схемы, заполнение проверить при подготовке импорта
+outbound_commitments;;outdel_p;delivqty;Поле целевой схемы, заполнение проверить при подготовке импорта
+outbound_commitments;;outdel_p;dmdstream;Поле целевой схемы, заполнение проверить при подготовке импорта
+outbound_commitments;;outdel_p;ord_num;Поле целевой схемы, заполнение проверить при подготовке импорта
+outbound_commitments;;outdel_p;ord_p_num;Поле целевой схемы, заполнение проверить при подготовке импорта
+outbound_commitments;;outdel_p;outdel_num;Поле целевой схемы, заполнение проверить при подготовке импорта
+outbound_commitments;;outdel_p;outdel_p_num;Поле целевой схемы, заполнение проверить при подготовке импорта
+outbound_commitments;;outdel_p;storloc;Поле целевой схемы, заполнение проверить при подготовке импорта
+outbound_commitments;;outdel_p;unit;Поле целевой схемы, заполнение проверить при подготовке импорта
+daily_calendar;scenario;rescapacity;;Нужно преобразовать или оставить в демо-слое
+daily_calendar;res;rescapacity;res;По имени или проверяемому алиасу
+daily_calendar;loc;rescapacity;loc;По имени или проверяемому алиасу
+daily_calendar;date;rescapacity;date;По имени или проверяемому алиасу
+daily_calendar;available_hours;rescapacity;;Нужно преобразовать или оставить в демо-слое
+daily_calendar;blocked_hours;rescapacity;;Нужно преобразовать или оставить в демо-слое
+daily_calendar;capacity_uom;rescapacity;;Нужно преобразовать или оставить в демо-слое
+daily_calendar;;rescapacity;adjoverridebucketcapacity;Поле целевой схемы, заполнение проверить при подготовке импорта
+daily_calendar;;rescapacity;availbucketcapacity;Поле целевой схемы, заполнение проверить при подготовке импорта
+daily_calendar;;rescapacity;calcavailablebucketcapacity;Поле целевой схемы, заполнение проверить при подготовке импорта
+daily_calendar;;rescapacity;calendarcapacity;Поле целевой схемы, заполнение проверить при подготовке импорта
+daily_calendar;;rescapacity;capaexpansion;Поле целевой схемы, заполнение проверить при подготовке импорта
+daily_calendar;;rescapacity;capitalmaintenance;Поле целевой схемы, заполнение проверить при подготовке импорта
+daily_calendar;;rescapacity;currentmaintenancepct;Поле целевой схемы, заполнение проверить при подготовке импорта
+daily_calendar;;rescapacity;defaultbucketcapacity;Поле целевой схемы, заполнение проверить при подготовке импорта
+daily_calendar;;rescapacity;firmedreceiptreserve;Поле целевой схемы, заполнение проверить при подготовке импорта
+daily_calendar;;rescapacity;maintenance;Поле целевой схемы, заполнение проверить при подготовке импорта
+daily_calendar;;rescapacity;mincapausage;Поле целевой схемы, заполнение проверить при подготовке импорта
+daily_calendar;;rescapacity;netavailbucketcapacity;Поле целевой схемы, заполнение проверить при подготовке импорта
+daily_calendar;;rescapacity;nominalcapacity;Поле целевой схемы, заполнение проверить при подготовке импорта
+daily_calendar;;rescapacity;oee;Поле целевой схемы, заполнение проверить при подготовке импорта
+daily_calendar;;rescapacity;overridebucketcapacity;Поле целевой схемы, заполнение проверить при подготовке импорта
+daily_calendar;;rescapacity;periodid;Поле целевой схемы, заполнение проверить при подготовке импорта
+daily_calendar;;rescapacity;periodtype;Поле целевой схемы, заполнение проверить при подготовке импорта
+daily_calendar;;rescapacity;plannedmaintenance;Поле целевой схемы, заполнение проверить при подготовке импорта
+firmed_material_receipts;scenario;firmed_purch_receipts;;Нужно преобразовать или оставить в демо-слое
+firmed_material_receipts;item;firmed_purch_receipts;item;По имени или проверяемому алиасу
+firmed_material_receipts;loc;firmed_purch_receipts;loc;По имени или проверяемому алиасу
+firmed_material_receipts;date;firmed_purch_receipts;;Нужно преобразовать или оставить в демо-слое
+firmed_material_receipts;qty;firmed_purch_receipts;;Нужно преобразовать или оставить в демо-слое
+firmed_material_receipts;uom;firmed_purch_receipts;unit;По имени или проверяемому алиасу
+firmed_material_receipts;source;firmed_purch_receipts;;Нужно преобразовать или оставить в демо-слое
+firmed_material_receipts;;firmed_purch_receipts;carryoverqty;Поле целевой схемы, заполнение проверить при подготовке импорта
+firmed_material_receipts;;firmed_purch_receipts;datefr;Поле целевой схемы, заполнение проверить при подготовке импорта
+firmed_material_receipts;;firmed_purch_receipts;periodid;Поле целевой схемы, заполнение проверить при подготовке импорта
+firmed_material_receipts;;firmed_purch_receipts;periodtype;Поле целевой схемы, заполнение проверить при подготовке импорта
+firmed_material_receipts;;firmed_purch_receipts;planninginputflag;Поле целевой схемы, заполнение проверить при подготовке импорта
+firmed_material_receipts;;firmed_purch_receipts;purchorderqty;Поле целевой схемы, заполнение проверить при подготовке импорта
+firmed_material_receipts;;firmed_purch_receipts;purchreqqty;Поле целевой схемы, заполнение проверить при подготовке импорта
+firmed_material_receipts;;firmed_purch_receipts;quantity;Поле целевой схемы, заполнение проверить при подготовке импорта

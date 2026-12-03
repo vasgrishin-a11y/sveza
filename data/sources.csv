@@ -1,0 +1,20 @@
+﻿source_id;subject;measure;value;unit;period;url;qualification
+S1;Дивизион;Совокупная мощность фанера + плиты;1400000;м³/год;начало 2024;https://vo.rbc.ru/vo/02/02/2024/65bcdb179a7947568857f076;Исторический ориентир группы, не сумма строк разных лет
+S2;Усть-Ижора;Мощность фанеры;110000;м³/год;опублик. документ;https://dev.svezaru.only.com.ru/upload/iblock/527/527d4190900e192d4211438ad416d59d.pdf#page=1;Мощность
+S3;Новатор;Возможный выпуск после Новатор +52;200000;м³/год;2024;https://sveza.com/press-center/news/sveza-zapustila-na-vologodchine-prioritetnyy-investproekt-novator-52-/;Целевой ориентир проекта
+S4;Кострома;Мощность фанеры;240000;м³/год;отраслевой профиль;https://alestech.ru/factory/49-sveza-v-kostrome;Две производственные площадки комбината
+S5;Кострома;Мощность ДСП и ЛДСП совокупно;100000;м³/год;отраслевой профиль;https://alestech.ru/factory/49-sveza-v-kostrome;ДСП и ЛДСП используют общий пресс
+S6;Мантурово;Мощность фанеры;120000;м³/год;2025;https://sveza.com/press-center/news/sveza-v-manturove-otmechaet-110-letniy-yubiley/;В отдельном документе фигурирует 126 тыс.
+S7;Уральский;Совокупная мощность продукции;284000;м³/год;2026;https://lesprominform.com/news.html?id=24905;Разбивка на фанеру и ДСП в модели условная
+S8;Верхняя Синячиха;Мощность фанеры;234200;м³/год;отраслевой профиль;https://alestech.ru/factory/46-sveza-v-verkhney-sinyachikhe;ФК, ФСФ, ламинированная, Parquet, Deck 350
+S9;Тюмень;Историческая мощность фанеры;100000;м³/год;отраслевой профиль;https://alestech.ru/factory/44-sveza-v-tyumeni;Приостановка с сентября 2025
+S10;Тюмень;Исторический выпуск фанеры;90000;м³;2018;https://alestech.ru/factory/44-sveza-v-tyumeni;Фактический исторический выпуск
+S11;РФ;Производство фанеры;3300000;м³;2025;https://techart.ru/download/insights/0024/12035/add_files/forest-complex-techart-report-1777368940.pdf#page=11;Оценка Текарт
+S12;РФ;Внутренний рынок фанеры;1800000;м³;2025;https://techart.ru/download/insights/0024/12035/add_files/forest-complex-techart-report-1777368940.pdf#page=11;Оценка Текарт
+S13;РФ;Внутренний рынок ДСП;6300000;м³;2025;https://techart.ru/download/insights/0024/12035/add_files/forest-complex-techart-report-1777368940.pdf#page=11;Оценка Текарт
+S14;РФ;Производство ДСП;8100000;м³;2025;https://techart.ru/download/insights/0024/12035/add_files/forest-complex-techart-report-1777368940.pdf#page=11;Оценка Текарт
+S15;Свеза;Каталожные семейства фанеры;;;;https://sveza.com/documents/tovary/fanera/khvoynaya-fanera/;Архив и региональные каталоги включают исторические линейки
+S16;Свеза;ДСП и ЛДСП;;;;https://perm.sveza.ru/catalog/;Корпоративный каталог
+S17;Дивизион;География и биотопливо;;;2024;https://sveza.ru/upload/iblock/549/rs91q9tp4tbqvmdm02gwgy72nugu5cje.pdf#page=7;Карта группы
+S18;Свеза;Совокупная отгрузка фанеры в Марокко с Костромы;12000;м³;2025;https://alestech.ru/factory/49-sveza-v-kostrome;Нижняя граница, опубликовано более 12 тыс.
+S19;Свеза;Каталог применения и продукции;;;;https://sveza.com/catalog/fanera/fanera-dlya-krovli/;Примеры продуктовых семейств
