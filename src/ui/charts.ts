@@ -1,3 +1,4 @@
+import { MONTHS } from "../model/selection";
 import { esc, fmt, month } from "./helpers";
 export interface ChartSeries {
   name: string;
@@ -26,8 +27,13 @@ export function monthlyChart(
   title: string,
   unit: string,
   series: ChartSeries[],
-  selected: string,
+  selected: string | string[],
 ) {
+  const mm = Array.isArray(selected) ? selected : [selected];
+  series = series.map((s) => ({
+    ...s,
+    values: s.values.map((v, i) => (mm.includes(MONTHS[i]) ? v : null)),
+  }));
   const width = 600,
     height = 220,
     left = 56,
@@ -76,11 +82,17 @@ export function monthlyChart(
     }
     svg += "</g>";
   });
-  svg += `<line x1="${x(Number(selected.slice(5)) - 1)}" x2="${x(Number(selected.slice(5)) - 1)}" y1="${top}" y2="${top + plotH}" stroke="#04143a" stroke-dasharray="2 4" opacity=".4"/></svg>`;
+  svg +=
+    mm
+      .map(
+        (m) =>
+          `<line x1="${x(Number(m.slice(5)) - 1)}" x2="${x(Number(m.slice(5)) - 1)}" y1="${top}" y2="${top + plotH}" stroke="#04143a" stroke-dasharray="2 4" opacity=".4"/>`,
+      )
+      .join("") + "</svg>";
   return `<div class="chart-legend">${series.map((s, si) => `<button class="legend-toggle" data-action="toggle-series" data-id="${si}" aria-pressed="true"><i class="series-key ${s.line ? "line-key" : ""} ${s.dashed ? "dashed-key" : ""}" style="--series:${s.color}"></i>${esc(s.name)}</button>`).join("")}<span class="axis-unit">${esc(unit)}</span></div>${svg}<div class="month-axis" aria-label="Выбрать месяц графика">${labels
     .map((m, i) => {
       const value = "2027-" + String(i + 1).padStart(2, "0");
-      return `<button data-action="month" data-id="${value}" aria-label="${month(value)}" aria-pressed="${value === selected}">${m}</button>`;
+      return `<button data-action="month" data-id="${value}" aria-label="${month(value)}" aria-pressed="${mm.includes(value)}">${m}</button>`;
     })
     .join(
       "",

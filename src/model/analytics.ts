@@ -1,3 +1,4 @@
+import { inPeriod, lastPeriod } from "./selection";
 import { budgetPlan } from "./business-plan";
 import {
   sum,
@@ -10,6 +11,7 @@ import {
 
 export interface Slice {
   month: string;
+  months?: string[];
   plant: string;
   group: string;
   unit: "M3" | "T";
@@ -26,19 +28,20 @@ export function metrics(d: Data, p: Plan, s: Slice) {
     s.group === "ALL" || items.get(item)?.itemgroup === s.group;
   const rows = p.rows.filter(
     (r) =>
-      r.month === s.month &&
+      inPeriod(r.month, s) &&
       (s.plant === "ALL" || r.plant === s.plant) &&
       (s.group === "ALL" || r.group === s.group) &&
       r.unit === s.unit,
   );
   const allocations = p.allocations.filter(
     (a) =>
-      a.month === s.month &&
+      inPeriod(a.month, s) &&
       (s.plant === "ALL" || a.plant === s.plant) &&
-      group(a.item),
+      group(a.item) &&
+      (!items.get(a.item)?.baseuom || items.get(a.item)?.baseuom === s.unit),
   );
   const demand = p.demand.filter(
-    (r) => r.month === s.month && r.unit === s.unit && group(r.item),
+    (r) => inPeriod(r.month, s) && r.unit === s.unit && group(r.item),
   );
   const requested = sum(demand, (r) => r.requested);
   // A site's contribution is not a coverage rate of its own (unallocated demand
@@ -56,7 +59,10 @@ export function metrics(d: Data, p: Plan, s: Slice) {
   return {
     production: sum(rows, (r) => r.production),
     shipments: sum(rows, (r) => r.shipments),
-    stock: sum(rows, (r) => r.closing),
+    stock: sum(
+      rows.filter((r) => r.month === lastPeriod(s)),
+      (r) => r.closing,
+    ),
     reference: sum(rows, (r) => r.reference),
     requested,
     covered,
@@ -108,8 +114,10 @@ export function service(d: Data, w: Workspace, s: Slice) {
     .filter((o) => o.status === "CONFIRMED")
     .filter(
       (o) =>
-        s.group === "ALL" ||
-        d.item.find((i) => i.item === o.item)?.itemgroup === s.group,
+        (s.group === "ALL" ||
+          d.item.find((i) => i.item === o.item)?.itemgroup === s.group) &&
+        (!d.item.find((i) => i.item === o.item)?.baseuom ||
+          d.item.find((i) => i.item === o.item)?.baseuom === s.unit),
     )
     .filter(
       (o) => s.plant === "ALL" || o.lines.some((l) => l.plant === s.plant),
@@ -143,7 +151,7 @@ export function service(d: Data, w: Workspace, s: Slice) {
         good: !incomplete && !missing && !late,
       };
     })
-    .filter((r) => r.due.startsWith(s.month));
+    .filter((r) => inPeriod(r.due, s));
   const good = rows.filter((r) => r.good).length;
   return {
     rows,
@@ -159,12 +167,35 @@ export const SERVICE_TARGET = 95;
 export function resourceLoads(
   d: Data,
   p: Plan,
-  s: Pick<Slice, "month" | "plant">,
+  s: Pick<Slice, "month" | "plant"> &
+    Partial<Pick<Slice, "months" | "group" | "unit">>,
 ) {
+  const details = p.loadDetails?.filter(
+    (r) =>
+      inPeriod(r.month, s) &&
+      (!s.group || s.group === "ALL" || r.group === s.group) &&
+      (!s.unit || r.unit === s.unit),
+  );
+  const filtered =
+    !!p.loadDetails?.length && ((!!s.group && s.group !== "ALL") || !!s.unit);
+  const relevant = new Set(details?.map((r) => r.month + "|" + r.res));
   return p.loads
     .filter(
-      (l) => l.month === s.month && (s.plant === "ALL" || l.plant === s.plant),
+      (l) =>
+        inPeriod(l.month, s) &&
+        (s.plant === "ALL" || l.plant === s.plant) &&
+        (!filtered || relevant.has(l.month + "|" + l.res)),
     )
+    .map((l) => ({
+      ...l,
+      selectedUsed: filtered
+        ? sum(
+            details?.filter((r) => r.month === l.month && r.res === l.res) ||
+              [],
+            (r) => r.used,
+          )
+        : l.used,
+    }))
     .map((l) => ({
       ...l,
       name: d.res.find((r) => r.res === l.res)?.resdescr || l.res,

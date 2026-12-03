@@ -16,6 +16,7 @@ import {
 } from "./types";
 import { grouped, indexBy } from "./data";
 interface State {
+  loadDetails: Map<string, number>;
   stock: Map<string, number>;
   hours: Map<string, number>;
   bought: Map<string, number>;
@@ -134,7 +135,10 @@ export function calculateIBP(
     .map((r) => r.loc)
     .sort();
   const fg = d.item.filter((r) => r.itemtype === "FG");
+  let rootGroup = "OTHER",
+    rootUnit = "M3";
   let state: State = {
+    loadDetails: new Map(),
     stock: new Map(),
     hours: new Map(),
     bought: new Map(),
@@ -164,6 +168,7 @@ export function calculateIBP(
     results: DemandResult[] = [],
     allocations: Allocation[] = [],
     loads: Plan["loads"] = [],
+    loadDetails: NonNullable<Plan["loadDetails"]> = [],
     materials: Material[] = [];
   let lastReason = "";
   let lastConstraint: Constraint | undefined;
@@ -180,6 +185,7 @@ export function calculateIBP(
     const costFactor = changed ? config.costFactor : 1;
     const affects = (plant: string) =>
       config.plant === "ALL" || config.plant === plant;
+    state.loadDetails = new Map();
     state.hours = new Map();
     state.bought = new Map();
     state.made = new Map();
@@ -319,6 +325,7 @@ export function calculateIBP(
           return false;
         }
         inc(state.hours, c.res, -h);
+        inc(state.loadDetails, [c.res, rootGroup, rootUnit].join("|"), h);
       }
       for (const c of comps.get(id) || [])
         if (
@@ -376,6 +383,8 @@ export function calculateIBP(
     );
     for (const r of demand) {
       const group = items.get(r.item)!.itemgroup;
+      rootGroup = group;
+      rootUnit = r.unit;
       const scaled =
         num(r.demandqty) *
         (changed && (config.group === "ALL" || config.group === group)
@@ -463,6 +472,31 @@ export function calculateIBP(
           0,
         ).getDate();
         let max = left;
+        const intake = d.business_settings
+          ? d.customer_receiving_limits?.find(
+              (x) =>
+                x.month === month && x.customer === r.loc && x.item === r.item,
+            )
+          : undefined;
+        const intakeKey = "RECEIVING|" + r.loc + "|" + r.item;
+        if (intake) {
+          const available = Math.max(
+            0,
+            num(intake.max_qty) - (state.lanes.get(intakeKey) || 0),
+          );
+          if (available < left - EPS) {
+            reason = intake.reason;
+            constraints.set("receiving" + r.loc, {
+              kind: "logistics",
+              object: r.loc,
+              plant: c.plant,
+              required: left,
+              available,
+              unit: r.unit,
+            });
+          }
+          max = Math.min(max, available);
+        }
         for (const lane of c.path)
           max = Math.min(
             max,
@@ -481,7 +515,18 @@ export function calculateIBP(
             );
         }
         if (max < EPS) {
-          reason = "Лимит отгрузки/пропускной способности";
+          if (
+            intake &&
+            num(intake.max_qty) - (state.lanes.get(intakeKey) || 0) <= EPS
+          ) {
+            reason = intake.reason;
+            continue;
+          }
+
+          reason =
+            intake && max <= 0
+              ? intake.reason
+              : "Лимит отгрузки/пропускной способности";
           const object =
             c.path.find((x) => x.to_loc.startsWith("W_"))?.to_loc ||
             c.path[0]?.to_loc ||
@@ -525,6 +570,7 @@ export function calculateIBP(
           state = snap;
           continue;
         }
+        if (intake) inc(state.lanes, intakeKey, max);
         inc(state.shipped, key(c.origin, r.item), max);
         for (const lane of c.path) {
           inc(state.lanes, lane.lane, max);
@@ -599,6 +645,17 @@ export function calculateIBP(
           ),
         });
       }
+    for (const [key, used] of state.loadDetails) {
+      const [res, group, unit] = key.split("|");
+      loadDetails.push({
+        month,
+        plant: res.split("_")[0],
+        res,
+        group,
+        unit,
+        used,
+      });
+    }
     for (const [res, h] of initialHours)
       loads.push({
         month,
@@ -628,6 +685,7 @@ export function calculateIBP(
     rows,
     demand: results,
     loads,
+    loadDetails,
     materials,
     allocations,
     margin: sum(allocations, (r) => r.margin),

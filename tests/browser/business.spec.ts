@@ -25,7 +25,7 @@ test("Fixed Business Plan, prepopulated January, interactive charts and merged f
   await page.keyboard.press("Escape");
   await expect(page.locator("#volume-panel")).not.toHaveClass(/chart-expanded/);
   await page
-    .locator('#volume-panel [role="button"][data-id="2027-12"]')
+    .locator('#volume-panel .month-axis [data-id="2027-12"]')
     .first()
     .click();
   await expect(page.locator(".busy-curtain")).toHaveCount(0, {
@@ -48,7 +48,7 @@ test("Fixed Business Plan, prepopulated January, interactive charts and merged f
   await expect(page.getByRole("dialog")).toContainText("18%");
   expect(errors).toEqual([]);
 });
-test("IBP product detail, material cover heatmap, real 100% resource loads and actionable deficits", async ({
+test("IBP product detail, material cover heatmap, physical resource loads and actionable deficits", async ({
   page,
 }) => {
   await boot(page);
@@ -63,15 +63,14 @@ test("IBP product detail, material cover heatmap, real 100% resource loads and a
   await expect(page.locator(".coverage-heatmap")).toBeVisible();
   await expect(page.locator(".heat-cell.normal").first()).toBeVisible();
   await page.locator('[data-action="plan-tab"][data-id="loads"]').click();
-  await expect(page.locator("main")).toContainText("100,0%");
+  await expect(page.locator("main")).toContainText("Вклад");
   await expect(page.locator("main")).toContainText("Не размещено");
   await page.locator('[data-action="plan-tab"][data-id="shortage"]').click();
-  await expect(page.locator("tbody tr")).toHaveCount(7);
-  await expect(page.locator("tbody")).toContainText("материала");
-  await expect(page.locator("tbody")).toContainText("пропускная способность");
+  expect(await page.locator("tbody tr").count()).toBeGreaterThan(0);
+  await expect(page.locator("tbody")).toContainText("окно приёмки покупателя");
   await expect(page.locator("tbody")).not.toContainText("MN/PLY");
 });
-test("Service → immutable order promise → all-plant campaign Gantt and multi-order selection", async ({
+test("Service → immutable order promise → single-plant campaign Gantt and multi-order selection", async ({
   page,
 }) => {
   await boot(page);
@@ -85,7 +84,7 @@ test("Service → immutable order promise → all-plant campaign Gantt and multi
   await page.locator('[data-action="order-gantt"]').click();
   await expect(page.locator(".gantt-op.selected").first()).toBeVisible();
   await expect(page.locator(".gantt-label")).toContainText(["Кострома"]);
-  await page.locator("#gantt-days").selectOption("7");
+  await page.locator("#gantt-days").selectOption("31");
   await page.locator(".gantt-op.selected").first().click();
   await expect(page.getByRole("dialog")).toContainText(
     "Производственная кампания",

@@ -1,3 +1,5 @@
+import { selectedMonths } from "../model/selection";
+import { periodLabel } from "./periods";
 import type { Context } from "./context";
 import { esc, fmt, btn, badge } from "./helpers";
 import {
@@ -17,6 +19,33 @@ const button = (label: string, action: string, id: string, kind = "outline") =>
 export function planningScreen(c: Context) {
   const { w, d, ui } = c;
   const unit = ui.analyticsUnit || "M3";
+  if (selectedMonths(ui).length > 1) {
+    return `<section class="panel"><div class="panel-head"><div><h2>Кампании · ${periodLabel(ui)}</h2><p>Сводка выбранных месяцев. Для действий и реестров операций откройте один месяц. Непосещённые месяцы не выдаются за рассчитанные.</p></div></div><div class="table-wrap"><table><thead><tr><th>Месяц</th><th>IBP</th><th>Сформировано</th><th>Размещено в последнем расчёте</th><th>Не сформировано</th><th>Статус</th></tr></thead><tbody>${selectedMonths(
+      ui,
+    )
+      .map((month) => {
+        const t = campaignTotals(w, month, ui.plant, unit, ui.group, d),
+          p = w.campaignPrograms?.[month],
+          ids = new Set(
+            p?.campaigns
+              .filter(
+                (c) =>
+                  (ui.plant === "ALL" || c.plant === ui.plant) &&
+                  c.unit === unit &&
+                  (ui.group === "ALL" ||
+                    d.item.find((i) => i.item === c.item)?.itemgroup ===
+                      ui.group),
+              )
+              .map((c) => c.id),
+          ),
+          scheduled = sum(
+            p?.summaries?.filter((s) => ids.has(s.id)) || [],
+            (r) => r.scheduled,
+          );
+        return `<tr><td>${button(month, "month", month)}</td><td>${fmt(t.planned, 1)} ${unit}</td><td>${fmt(t.formed, 1)}</td><td>${p?.status === "scheduled" ? fmt(scheduled, 1) : "Нет актуального расчёта"}</td><td>${fmt(t.unformed, 1)}</td><td>${p?.status === "scheduled" ? "Расчёт сохранён" : p?.status === "stale" ? "Устарел" : "Нужен расчёт"}</td></tr>`;
+      })
+      .join("")}</tbody></table></div></section>`;
+  }
   const p = w.campaignPrograms?.[ui.month];
   const totals = campaignTotals(w, ui.month, ui.plant, unit, ui.group, d);
   const groups = (p?.campaigns || []).filter(

@@ -1,3 +1,13 @@
+import {
+  inPeriod,
+  selectedMonths,
+  lastPeriod,
+  firstPeriod,
+  closingStock,
+  openingStock,
+  periodDays,
+} from "../model/selection";
+import { periodLabel } from "./periods";
 import type { Context } from "./context";
 import {
   fmt,
@@ -24,7 +34,7 @@ export function ordersScreen(c: Context) {
   const { d, w, ui } = c;
   const qs = quotas(d, w).filter(
     (q) =>
-      q.month === ui.month &&
+      inPeriod(q.month, ui) &&
       (ui.plant === "ALL" || q.plant === ui.plant) &&
       (ui.group === "ALL" ||
         q.group === ui.group ||
@@ -34,7 +44,9 @@ export function ordersScreen(c: Context) {
     c.draft || w.orders.find((o) => o.id === ui.orderId) || w.orders[0];
   const portfolio = w.orders.filter(
     (o) =>
-      o.requested.startsWith(ui.month) &&
+      inPeriod(o.requested, ui) &&
+      d.item.find((i) => i.item === o.item)?.baseuom ===
+        (ui.analyticsUnit || "M3") &&
       (ui.group === "ALL" ||
         d.item.find((i) => i.item === o.item)?.itemgroup === ui.group) &&
       (ui.plant === "ALL" ||
@@ -61,7 +73,7 @@ export function ordersScreen(c: Context) {
         ui.orderSource === "all" ||
         o.lines.some((l) => l.source === ui.orderSource)),
   );
-  const quick = `<section class="panel portfolio-summary"><div class="panel-head"><div><h2>Портфель заказов · ${month(ui.month)}</h2><p>Январские исходные обязательства = 30% месячного выпуска каждой работающей площадки × SKU, внутри прогноза, не поверх него.</p></div>${btn("+ Новый заказ", "new-order", "primary")}</div><div class="portfolio-quick">${[
+  const quick = `<section class="panel portfolio-summary"><div class="panel-head"><div><h2>Портфель заказов · ${periodLabel(ui)}</h2><p>Январские исходные обязательства = 30% месячного выпуска каждой работающей площадки × SKU, внутри прогноза, не поверх него.</p></div>${btn("+ Новый заказ", "new-order", "primary")}</div><div class="portfolio-quick">${[
     ["all", "Все", portfolio.length],
     ["otif", "✓ OTIF · прогноз", portfolio.filter(ontime).length],
     [
