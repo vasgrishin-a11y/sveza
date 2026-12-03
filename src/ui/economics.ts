@@ -1,4 +1,6 @@
 import type { Context } from "./context";
+import { COST_LABELS, blankCosts } from "../model/economics";
+import { budgetPlan } from "../model/business-plan";
 import {
   metrics,
   comparison,
@@ -62,8 +64,26 @@ export function economicsScreen(c: Context) {
     metrics(d, p, { ...s, month: `2027-${String(i + 1).padStart(2, "0")}` }),
   );
   const unit = s.unit === "T" ? "т" : "м³";
-  const groupsBody = `<p class="panel-note">Финансы — все единицы выбранной группы. Доля = выручка направления / выручка текущего среза. Маржинальный доход после переменных затрат и доставки, не чистая прибыль.</p><div class="revenue-mix">${groups.map((g) => `<button data-action="economics-group" data-id="${esc(g.group)}"><span><strong>${esc(groupNames[g.group] || g.group)}</strong><small>${fmt(percent(g.revenue, selected.revenue) ?? 0, 1)}% выручки среза</small></span><span class="mix-track"><i style="width:${Math.max(0, g.revenue / maxRevenue) * 100}%"></i></span><span><b>${fmt(g.revenue / 1e6, 1)} млн ₽</b><small>МД ${fmt(g.margin / 1e6, 1)} млн ₽ · ${g.marginRate === null ? "—" : fmt(g.marginRate, 1) + "%"}</small></span></button>`).join("") || empty("Нет распределений", "В этом срезе нет обеспеченных продаж.")}</div><div class="table-wrap"><table>${th(["Направление", "Выручка, млн ₽", "Δ к базе, млн ₽", "МД, млн ₽", "Доля МД"])}<tbody>${groups.map((g) => `<tr><td>${esc(groupNames[g.group] || g.group)}</td><td>${fmt(g.revenue / 1e6, 1)}</td><td>${g.delta === null ? "Нет базы" : (g.delta > 0 ? "+" : "") + fmt(g.delta / 1e6, 1)}</td><td>${fmt(g.margin / 1e6, 1)}</td><td>${g.marginRate === null ? "—" : fmt(g.marginRate, 1) + "%"}</td></tr>`).join("")}</tbody></table></div>`;
-  return `<div class="callout"><div><strong>Экономика выбранного месяца · ${month(ui.month)}</strong><p>Сравнение: ${esc(base?.label || "нет базы")}. Нет фактических продаж и финансов за 2027 год. Выручка и маржинальный доход рассчитаны по обеспеченным распределениям спроса, не по подтверждённому портфелю заказов.</p></div>${badge("Синтетические цены и спрос", "blue")}</div><div class="analytics-grid">${chartPanel("mix-panel", "Выручка по продуктовым направлениям", "Текущий срез · нажмите направление, чтобы раскрыть его экономику", groupsBody)}${chartPanel(
+  const costs = blankCosts();
+  for (const a of allocations)
+    for (const key of Object.keys(costs) as (keyof typeof costs)[])
+      costs[key] += a.costs?.[key] || 0;
+  const costTotal = Object.values(costs).reduce((a, b) => a + b, 0);
+  const costPanel = chartPanel(
+    "cost-panel",
+    "Структура затрат",
+    "Взаимоисключающие статьи; сырьё и полуфабрикаты не считаются повторно",
+    `<div class="cost-bars">${Object.entries(COST_LABELS)
+      .map(([key, label]) => {
+        const value = costs[key as keyof typeof costs];
+        return `<button data-action="cost-detail" data-id="${key}"><span>${label}</span><i style="width:${costTotal ? (value / costTotal) * 65 : 0}%"></i><strong>${fmt(value / 1e6, 2)} млн ₽</strong><small>${fmt(costTotal ? (value / costTotal) * 100 : 0, 1)}%</small></button>`;
+      })
+      .join(
+        "",
+      )}</div><p class="panel-note">Всего затрат ${fmt(costTotal / 1e6, 2)} млн ₽. Выручка ${fmt(selected.revenue / 1e6, 2)} − затраты = МД ${fmt(selected.margin / 1e6, 2)} млн ₽. Энергия выделена из переделов, а не добавлена второй раз.</p>`,
+  );
+  const groupsBody = `<p class="panel-note">Финансы — все единицы выбранной группы. Доля = выручка направления / выручка текущего среза. Маржинальный доход после переменных затрат и доставки, не чистая прибыль.</p><div class="revenue-mix">${groups.map((g) => `<button data-action="economics-group" data-id="${esc(g.group)}"><span><strong>${esc(groupNames[g.group] || g.group)}</strong><small>${fmt(percent(g.revenue, selected.revenue) ?? 0, 1)}% выручки среза</small></span><span class="mix-track"><i style="width:${Math.max(0, g.revenue / maxRevenue) * 100}%"></i></span><span><b>${fmt(g.revenue / 1e6, 1)} млн ₽</b><small>МД ${fmt(g.margin / 1e6, 1)} млн ₽ · ${g.marginRate === null ? "—" : fmt(g.marginRate, 1) + "%"}</small></span></button>`).join("") || empty("Нет распределений", "В этом срезе нет обеспеченных продаж.")}</div><div class="table-wrap"><table>${th(["Направление", "Выручка, млн ₽", "Δ к БП, млн ₽", "МД, млн ₽", "Доля МД"])}<tbody>${groups.map((g) => `<tr><td>${esc(groupNames[g.group] || g.group)}</td><td>${fmt(g.revenue / 1e6, 1)}</td><td>${g.delta === null ? "Нет базы" : (g.delta > 0 ? "+" : "") + fmt(g.delta / 1e6, 1)}</td><td>${fmt(g.margin / 1e6, 1)}</td><td>${g.marginRate === null ? "—" : fmt(g.marginRate, 1) + "%"}</td></tr>`).join("")}</tbody></table></div>`;
+  return `${costPanel}<div class="callout"><div><strong>Экономика выбранного месяца · ${month(ui.month)}</strong><p>Сравнение: ${esc(base?.label || "нет базы")}. Нет фактических продаж и финансов за 2027 год. Выручка и маржинальный доход рассчитаны по обеспеченным распределениям спроса, не по подтверждённому портфелю заказов.</p></div>${badge("Синтетические цены и спрос", "blue")}</div><div class="analytics-grid">${chartPanel("mix-panel", "Выручка по продуктовым направлениям", "Текущий срез · нажмите направление, чтобы раскрыть его экономику", groupsBody)}${chartPanel(
     "demand-panel",
     s.plant === "ALL" ? "Спрос и его покрытие" : "Спрос сети и вклад площадки",
     `2027 · ${unit} · фильтр площадки не уменьшает знаменатель спроса сети`,
@@ -72,6 +92,20 @@ export function economicsScreen(c: Context) {
       "Спрос и покрытие",
       unit,
       [
+        {
+          name: "Спрос · БП",
+          values: Array.from(
+            { length: 12 },
+            (_, i) =>
+              metrics(d, budgetPlan(d)!, {
+                ...s,
+                month: `2027-${String(i + 1).padStart(2, "0")}`,
+              }).requested,
+          ),
+          color: "#59667f",
+          line: true,
+          dashed: true,
+        },
         {
           name: "Спрос сети",
           values: demandSeries.map((m) => m.requested),

@@ -1,9 +1,32 @@
 /// <reference lib="webworker" />
 import { calculateIBP } from "./ibp";
+import { initialBusiness, calculateBusiness } from "./business-engine";
+import { buildCampaigns } from "./campaigns";
+import { configuredData } from "./business-data";
 self.onmessage = (e) => {
   const { id, data, config, orders } = e.data;
   try {
-    self.postMessage({ id, plan: calculateIBP(data, config, orders) });
+    const result =
+      e.data.kind === "initial"
+        ? initialBusiness(data)
+        : e.data.kind === "business"
+          ? buildCampaigns(
+              configuredData(data, e.data.workspace.config),
+              calculateBusiness(data, e.data.workspace),
+              e.data.month,
+            )
+          : e.data.kind === "campaigns"
+            ? buildCampaigns(
+                configuredData(data, e.data.workspace.config),
+                e.data.workspace,
+                e.data.month,
+              )
+            : null;
+    self.postMessage(
+      result
+        ? { id, workspace: result }
+        : { id, plan: calculateIBP(data, config, orders) },
+    );
   } catch (error) {
     self.postMessage({ id, error: (error as Error).message });
   }

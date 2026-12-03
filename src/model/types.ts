@@ -3,6 +3,14 @@ export type Data = Record<string, Row[]>;
 export type Scenario = "BASE" | "TM_RESTART" | "LAM_OUTAGE";
 export type Mode = "network" | "control";
 export interface Config {
+  horizon?: "month" | "year";
+  priceFactor?: number;
+  supplyFactor?: number;
+  logisticsFactor?: number;
+  productionFactor?: number;
+  holdingFactor?: number;
+  energyFactor?: number;
+  prioritySegment?: string;
   scenario: Scenario;
   demandFactor: number;
   capacityFactor: number;
@@ -36,8 +44,28 @@ export interface DemandResult {
   covered: number;
   reason: string;
   allocations: Allocation[];
+  constraints?: Constraint[];
+}
+export interface Constraint {
+  kind: "material" | "capacity" | "production" | "logistics" | "route";
+  object: string;
+  plant: string;
+  required: number;
+  available: number;
+  unit: string;
+}
+export interface CostBreakdown {
+  raw: number;
+  finished: number;
+  semi: number;
+  electricity: number;
+  road: number;
+  rail: number;
+  sea: number;
+  holding: number;
 }
 export interface Allocation {
+  costs?: CostBreakdown;
   plant: string;
   qty: number;
   source: string;
@@ -120,6 +148,18 @@ export interface PromiseLine {
   shipped: number;
   cause: string;
 }
+export interface Campaign {
+  id: string;
+  month: string;
+  plant: string;
+  item: string;
+  qty: number;
+  scheduled: number;
+  orderId: string;
+  kind: "order" | "forecast";
+  ready: string;
+  reason: string;
+}
 export interface Operation {
   id: string;
   batch: string;
@@ -178,6 +218,27 @@ export interface Version {
   overrides: string[];
 }
 export interface Workspace {
+  campaignDispatch?: { month: string; key: string; qty: number }[];
+  meta?: {
+    editionId: string;
+    editionName: string;
+    caseId: string;
+    caseName: string;
+    parent: string;
+    createdAt: string;
+    parameters: Config;
+  };
+  campaigns?: Campaign[];
+  reconciliation?: {
+    month: string;
+    plant: string;
+    item: string;
+    planned: number;
+    scheduled: number;
+    unplaced: number;
+    reason: string;
+  }[];
+  campaignOriginal?: Operation[];
   calculatedAt?: string;
   mode: Mode;
   scenario: Scenario;

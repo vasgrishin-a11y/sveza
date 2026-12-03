@@ -32,13 +32,70 @@ export function ordersScreen(c: Context) {
   );
   const order =
     c.draft || w.orders.find((o) => o.id === ui.orderId) || w.orders[0];
+  const portfolio = w.orders.filter(
+    (o) =>
+      o.requested.startsWith(ui.month) &&
+      (ui.group === "ALL" ||
+        d.item.find((i) => i.item === o.item)?.itemgroup === ui.group) &&
+      (ui.plant === "ALL" ||
+        o.lines.some((l) => l.plant === ui.plant) ||
+        o.status === "REQUEST"),
+  );
+  const ontime = (o: typeof order) =>
+    o.status === "CONFIRMED" &&
+    o.lines.length > 0 &&
+    o.lines.every(
+      (l) => l.forecast && l.forecast <= (l.baselineShip || l.promised),
+    ) &&
+    sum(o.lines, (l) => l.qty) >= o.qty - 0.01;
+  const filtered = portfolio.filter(
+    (o) =>
+      (!ui.orderQuick ||
+        ui.orderQuick === "all" ||
+        (ui.orderQuick === "otif"
+          ? ontime(o)
+          : ui.orderQuick === "request"
+            ? o.status === "REQUEST"
+            : o.status === "CONFIRMED" && !ontime(o))) &&
+      (!ui.orderSource ||
+        ui.orderSource === "all" ||
+        o.lines.some((l) => l.source === ui.orderSource)),
+  );
+  const quick = `<section class="panel portfolio-summary"><div class="panel-head"><div><h2>Портфель заказов · ${month(ui.month)}</h2><p>Январские исходные обязательства = 30% месячного выпуска каждой работающей площадки × SKU, внутри прогноза, не поверх него.</p></div>${btn("+ Новый заказ", "new-order", "primary")}</div><div class="portfolio-quick">${[
+    ["all", "Все", portfolio.length],
+    ["otif", "✓ OTIF · прогноз", portfolio.filter(ontime).length],
+    [
+      "risk",
+      "! Риск срока / объёма",
+      portfolio.filter((o) => o.status === "CONFIRMED" && !ontime(o)).length,
+    ],
+    [
+      "request",
+      "Заявки",
+      portfolio.filter((o) => o.status === "REQUEST").length,
+    ],
+  ]
+    .map(
+      ([id, label, count]) =>
+        `<button data-action="order-quick" data-id="${id}" aria-pressed="${(ui.orderQuick || "all") === id}"><strong>${count}</strong>${label}</button>`,
+    )
+    .join("")}</div><div class="chip-list">${[
+    ["all", "Любое обеспечение"],
+    ["PRODUCTION", "Под производство"],
+    ["STOCK", "Со склада"],
+  ]
+    .map(
+      ([id, label]) =>
+        `<button data-action="order-source" data-id="${id}" aria-pressed="${(ui.orderSource || "all") === id}">${label}</button>`,
+    )
+    .join("")}</div></section>`;
   const committed = w.orders.find((o) => o.id === order.id);
   const active =
     committed?.status === "CONFIRMED" || committed?.status === "SHIPPED";
   const attr = d.item_attributes.find((i) => i.item === order.item);
   const offer = c.offer?.orderId === order.id ? c.offer : undefined;
   const lines = active ? committed!.lines : offer?.lines || [];
-  return `<section class="panel quota-panel"><div class="panel-head"><div><h2>Коммерческие квоты</h2><p>Месяц отгрузки × группа × сегмент × площадка · ${esc(w.versions.at(-1)?.id || "исходная публикация CSV")}</p></div><div class="quota-summary">${badge(ui.mode === "control" ? "Эталон Д‑104" : "Версия для aATP", "green")}${btn("Корректировать квоту", "quota-transfer", "subtle")}${btn("Все площадки", "clear-plant", "subtle")}</div></div><div class="table-wrap quota-table"><table>${th(["Площадка", "Группа", "Сегмент", "Лимит", "Занято до демо", "Заказы", "Свободно", "Ед."])}<tbody>${qs
+  return `${quick}<details class="panel"><summary>Коммерческие квоты по площадкам и сегментам</summary><section class="quota-panel"><div class="panel-head"><div><h2>Коммерческие квоты</h2><p>Месяц отгрузки × группа × сегмент × площадка · ${esc(w.versions.at(-1)?.id || "исходная публикация CSV")}</p></div><div class="quota-summary">${badge(ui.mode === "control" ? "Эталон Д‑104" : "Версия для aATP", "green")}${btn("Параметры квот", "show-parameters", "subtle")}${btn("Все площадки", "clear-plant", "subtle")}</div></div><div class="table-wrap quota-table"><table>${th(["Площадка", "Группа", "Сегмент", "Лимит", "Занято до демо", "Заказы", "Свободно", "Ед."])}<tbody>${qs
     .sort(
       (a, b) =>
         (a.group === "FILM" ? -1 : 1) - (b.group === "FILM" ? -1 : 1) ||
@@ -50,8 +107,8 @@ export function ordersScreen(c: Context) {
     )
     .join(
       "",
-    )}</tbody></table>${qs.length ? "" : empty("Квот в срезе нет", "Измените фильтры или опубликуйте согласованный план.")}</div></section>
- <div class="order-workspace"><section class="panel order-list"><div class="panel-head"><h2>Заказы <span class="count">${w.orders.length}</span></h2>${btn("+ Новый", "new-order", "subtle")}</div><p class="panel-note">Список всех заявок и заказов. Фильтры сверху применяются к квотам, но не скрывают выбранную карточку.</p><div class="order-search">${icon("search", 16)}<input id="order-search" aria-label="Поиск заказа" placeholder="Номер, продукт или покупатель" value="${esc(ui.search)}"/></div>${w.orders
+    )}</tbody></table>${qs.length ? "" : empty("Квот в срезе нет", "Измените фильтры или опубликуйте согласованный план.")}</div></section></details>
+ <div class="order-workspace"><section class="panel order-list"><div class="panel-head"><h2>Заказы <span class="count">${filtered.length}</span></h2>${btn("+ Новый", "new-order", "subtle")}</div><p class="panel-note">Фильтры применяются к списку. Открытая карточка сохраняется независимо от быстрого фильтра.</p><div class="order-search">${icon("search", 16)}<input id="order-search" aria-label="Поиск заказа" placeholder="Номер, продукт или покупатель" value="${esc(ui.search)}"/></div>${filtered
    .filter(
      (o) =>
        !ui.search ||
@@ -117,7 +174,7 @@ export function ordersScreen(c: Context) {
              order.item,
              order.segment,
            );
-           return `<tr><td><strong>${esc(d.loc.find((p) => p.loc === l.plant)?.locdescr.replace("Свеза ", ""))}</strong><small>${esc(l.source)}</small></td><td class="bold">${fmt(l.qty, 1)}</td><td>${date(l.ready)}</td><td>${date(l.promised)}</td><td>${date(l.forecast)}${l.forecast > l.promised ? badge("+" + diffDays(l.forecast, l.promised) + " дня", "amber") : ""}<small class="warning">${esc(l.cause)}</small></td><td>${q ? fmt(active ? quotaRemaining(w, q) : quotaRemaining(w, q) - l.qty, 1) : "Нет квоты"}</td><td>${active ? `<button class="text-btn" data-action="batch" data-id="${l.batch}">Партия ${icon("arrow", 14)}</button>${l.shipped >= l.qty ? badge("Отгружено", "green") : `<button class="text-btn" data-action="ship-line" data-id="${l.id}">Отгрузить</button>`}` : ""}</td></tr>`;
+           return `<tr><td><strong>${esc(d.loc.find((p) => p.loc === l.plant)?.locdescr.replace("Свеза ", ""))}</strong><small>${l.source === "STOCK" ? "Со склада" : "Под производство"}</small></td><td class="bold">${fmt(l.qty, 1)}</td><td>${date(l.ready)}</td><td>${date(l.promised)}</td><td>${date(l.forecast)}${l.forecast > l.promised ? badge("+" + diffDays(l.forecast, l.promised) + " дня", "amber") : ""}<small class="warning">${esc(l.cause)}</small></td><td>${q ? fmt(active ? quotaRemaining(w, q) : quotaRemaining(w, q) - l.qty, 1) : "Нет квоты"}</td><td>${active ? `<button class="text-btn" data-action="batch" data-id="${l.batch}">Партия ${icon("arrow", 14)}</button>${l.shipped >= l.qty ? badge("Отгружено", "green") : `<span class="secondary">Плановая отгрузка</span>`}` : ""}</td></tr>`;
          })
          .join("")}</tbody></table></div>${
          offer && !active

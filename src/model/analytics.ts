@@ -1,3 +1,4 @@
+import { budgetPlan } from "./business-plan";
 import {
   sum,
   EPS,
@@ -67,6 +68,13 @@ export function metrics(d: Data, p: Plan, s: Slice) {
   };
 }
 export function comparison(d: Data, w: Workspace, s: Slice) {
+  const budget = budgetPlan(d);
+  if (budget)
+    return {
+      label: "Бизнес-план 2027",
+      kind: "budget" as const,
+      metrics: metrics(d, budget, s),
+    };
   const published = w.versions.at(-1);
   if (published)
     return {

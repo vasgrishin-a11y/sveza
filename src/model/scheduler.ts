@@ -29,6 +29,7 @@ export interface SchedulingInput {
   reservations: Reservation[];
   downs: Down[];
   earliest?: string;
+  forceProduction?: boolean;
   replan?: boolean;
   config?: Config;
 }
@@ -119,7 +120,13 @@ export function scheduleBatch(input: SchedulingInput): {
   ];
   let counter = 0,
     cause = "";
-  const initial = stamp(input.earliest || "2027-04-10", "00:00");
+  const initial = stamp(
+    input.earliest ||
+      (mode === "network" && d.business_settings
+        ? order.requested.slice(0, 7) + "-01"
+        : "2027-04-10"),
+    "00:00",
+  );
   const availability = (item: string, loc: string) => {
     if (
       mode === "control" &&
@@ -151,13 +158,25 @@ export function scheduleBatch(input: SchedulingInput): {
               r.available_status === "AVAILABLE",
           )
           .reduce((s, r) => s + num(r.qty), 0) *
-          (mode === "network" && ["FACE", "CORE", "CORES"].includes(item)
+          (mode === "network" &&
+          !d.business_month &&
+          ["FACE", "CORE", "CORES"].includes(item)
             ? (input.config?.veneerFactor ?? 1)
             : 1) +
-        receipts.reduce((s, r) => s + num(r.qty), 0),
+        receipts.reduce((s, r) => s + num(r.qty), 0) -
+        (d.business_settings
+          ? num(
+              d.stock_levels.find((r) => r.loc === loc && r.item === item)
+                ?.min_qty,
+            )
+          : 0),
       date: receipts.length
         ? Math.max(...receipts.map((r) => stamp(r.date)))
-        : stamp("2027-01-01"),
+        : stamp(
+            d.business_month?.[0]?.month
+              ? d.business_month[0].month + "-01"
+              : "2027-01-01",
+          ),
     };
   };
   function reserve(
@@ -239,6 +258,7 @@ export function scheduleBatch(input: SchedulingInput): {
       label: `${item} · закупка ${date}`,
     };
   }
+  const occupiedByResource = grouped(input.existing, (o) => o.res);
   function place(
     r: Row,
     volume: number,
@@ -271,7 +291,10 @@ export function scheduleBatch(input: SchedulingInput): {
       ? controlWindows(plant, stage)
       : (c.calendar.get(scenario + "|" + r.res) || []).flatMap((row) => {
           const factor =
-            applies && row.date.startsWith(cf!.month) ? cf!.capacityFactor : 1;
+            applies &&
+            (cf!.horizon === "year" || row.date.startsWith(cf!.month))
+              ? cf!.capacityFactor
+              : 1;
           const hours = (num(row.available_hours) * factor) / n;
           return hours > 0
             ? [
@@ -285,9 +308,13 @@ export function scheduleBatch(input: SchedulingInput): {
     let best: { start: number; end: number; res: string } | undefined;
     for (let line = 1; line <= n; line++) {
       const res = n === 1 ? r.res : r.res + "#" + line;
-      const occupied = [...input.existing, ...ops]
-        .filter((o) => o.res === res || (line === 1 && o.res === r.res))
-        .map((o) => [Date.parse(o.start + "Z"), Date.parse(o.end + "Z")]);
+      const occupied = [
+        ...(occupiedByResource.get(res) || []),
+        ...(line === 1 && res !== r.res
+          ? occupiedByResource.get(r.res) || []
+          : []),
+        ...ops.filter((o) => o.res === res),
+      ].map((o) => [Date.parse(o.start + "Z"), Date.parse(o.end + "Z")]);
       for (const down of downs.filter((x) => x.res === r.res || x.res === res))
         occupied.push([
           Date.parse(down.start + "Z"),
@@ -395,7 +422,11 @@ export function scheduleBatch(input: SchedulingInput): {
   }
   // Stock of the exact FG SKU is used only for network orders; none is supplied in the D-104 lab.
   let fgTake = 0;
-  if (mode === "network" && order.startFrom !== "log") {
+  if (
+    mode === "network" &&
+    order.startFrom !== "log" &&
+    !input.forceProduction
+  ) {
     const stock = availability(order.item, plant + "_FG");
     const used = [...input.reservations, ...reservations]
       .filter(
@@ -415,7 +446,9 @@ export function scheduleBatch(input: SchedulingInput): {
         item: order.item,
         qty,
         source: "STOCK",
-        date: "2027-01-01",
+        date: d.business_month?.[0]?.month
+          ? d.business_month[0].month + "-01"
+          : "2027-01-01",
       });
       return {
         operations: [],
@@ -446,7 +479,9 @@ export function scheduleBatch(input: SchedulingInput): {
           item: order.item,
           qty: fgTake,
           source: "STOCK",
-          date: "2027-01-01",
+          date: d.business_month?.[0]?.month
+            ? d.business_month[0].month + "-01"
+            : "2027-01-01",
         });
       const result = manufacture(source, qty - fgTake, initial);
       if (downs.some((x) => x.plant === plant && x.res.includes("LAM")))

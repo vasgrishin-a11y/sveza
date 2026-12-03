@@ -1,112 +1,167 @@
 import { test, expect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
-
-test("Executive context, separated units, monthly drilldown, chart expansion and filtered economics", async ({
+import { boot, nav } from "./seed";
+test("Fixed Business Plan, prepopulated January, interactive charts and merged finance", async ({
   page,
 }) => {
-  const failures: string[] = [];
-  page.on("pageerror", (e) => failures.push(e.message));
-  const failedAssets: string[] = [];
-  page.on("response", (r) => {
-    if (r.status() >= 400) failedAssets.push(r.url());
-  });
-  await page.goto("./");
-  await expect(page.getByTestId("kpi-shipments")).toBeVisible({
-    timeout: 60000,
-  });
-  await expect(page.getByTestId("kpi-otif")).toContainText("Нет обязательств");
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await boot(page);
+  await expect(page.locator("#month")).toHaveValue("2027-01");
   await expect(page.locator(".executive-context")).toContainText(
-    "Предыдущий месяц",
+    "Бизнес-план 2027",
   );
-  const cubic = await page.getByTestId("kpi-shipments").innerText();
-  await page
-    .getByRole("button", { name: "Биопродукты · т", exact: true })
-    .click();
-  await expect(page.getByTestId("kpi-shipments")).not.toHaveText(cubic);
-  await expect(
-    page.getByTestId("kpi-shipments").locator(".kpi-value small"),
-  ).toHaveText("т");
-  await page.locator("#volume-panel button.expand-chart").click();
+  await expect(page.getByTestId("kpi-otif")).toContainText("из");
+  await expect(page.locator('[data-action="demo-portfolio"]')).toHaveCount(0);
+  await expect(page.locator(".guided-flow")).toHaveCount(0);
+  await expect(page.locator("#cost-panel")).toContainText("Электроэнергия");
+  await expect(page.locator("#demand-panel")).toBeVisible();
+  await page.locator("#volume-panel .legend-toggle").first().click();
+  await expect(page.locator('#volume-panel [data-series="0"]')).toBeHidden();
+  await page.locator("#volume-panel .legend-toggle").first().click();
+  await expect(page.locator('#volume-panel [data-series="0"]')).toBeVisible();
+  await page.locator("#volume-panel .expand-chart").click();
   await expect(page.locator("#volume-panel")).toHaveClass(/chart-expanded/);
   await page.keyboard.press("Escape");
   await expect(page.locator("#volume-panel")).not.toHaveClass(/chart-expanded/);
   await page
-    .locator('#volume-panel .month-axis button[data-id="2027-01"]')
+    .locator('#volume-panel [role="button"][data-id="2027-12"]')
+    .first()
     .click();
-  await expect(page.locator("#month")).toHaveValue("2027-01");
-  await expect(page.getByTestId("kpi-shipments")).toContainText(
-    "Нет базы сравнения",
-  );
-  await page.locator("#month").selectOption("2027-04");
-  await page.locator("#group").selectOption("BIO");
+  await expect(page.locator(".busy-curtain")).toHaveCount(0, {
+    timeout: 60000,
+  });
+  await expect(page.locator("#month")).toHaveValue("2027-12");
+  await page.locator('#volume-panel .month-axis [data-id="2027-01"]').click();
+  await expect(page.locator(".busy-curtain")).toHaveCount(0, {
+    timeout: 60000,
+  });
+  await page.locator("#analytics-unit").selectOption("T");
   await expect(
-    page.getByRole("button", { name: "Биопродукты · т", exact: true }),
-  ).toHaveAttribute("aria-pressed", "true");
-  await page.getByTestId("kpi-revenue").click();
-  await expect(page.locator("h1")).toHaveText("Экономика и спрос");
-  await expect(page.locator("#mix-panel")).toContainText("Биопродукты");
-  await expect(page.locator("#demand-panel")).toContainText("2027 · т");
-  expect(failures).toEqual([]);
-  expect(failedAssets).toEqual([]);
+    page.getByTestId("kpi-shipments").locator(".kpi-value small"),
+  ).toHaveText("т");
+  await page.locator("#analytics-unit").selectOption("M3");
+  await page.locator('.map-point[data-id="W_MO"]').click();
+  await expect(page.getByRole("dialog")).toContainText("Входящий поток");
+  await page.keyboard.press("Escape");
+  await page.locator('.cost-bars button[data-id="electricity"]').click();
+  await expect(page.getByRole("dialog")).toContainText("18%");
+  expect(errors).toEqual([]);
 });
-
-test("Live demo: atomic confirmation → forecast OTIF → order → daily resource hours → persisted overview", async ({
+test("IBP product detail, material cover heatmap, real 100% resource loads and actionable deficits", async ({
   page,
 }) => {
-  await page.goto("./");
-  await expect(page.getByTestId("kpi-otif")).toBeVisible({ timeout: 60000 });
-  await page.locator('[data-action="demo-portfolio"]').click();
-  await expect(page.getByRole("dialog")).toContainText("реальные резервы");
-  await page.locator('[data-action="demo-portfolio-confirm"]').click();
-  await expect(page.locator('[data-action="demo-portfolio"]')).toBeDisabled({
-    timeout: 60000,
-  });
-  await expect(page.getByTestId("kpi-otif")).toContainText("57,1");
-  await expect(page.getByTestId("kpi-otif")).toContainText("4 из 7");
-  await page.evaluate(() => window.scrollTo(0, 0));
-  await page.screenshot({
-    path: "test-results/07-executive-demo.png",
-    fullPage: true,
-  });
-  await page.getByTestId("kpi-otif").click();
-  await expect(page.locator("h1")).toContainText("Клиентский сервис");
-  await expect(page.locator(".service-kpis")).toContainText("7");
-  await expect(page.locator("tbody tr")).toHaveCount(7);
-  await page.locator('[data-action="open-order"][data-id="DEMO-201"]').click();
-  await expect(page.locator(".promise-summary")).toContainText("19 апр");
-  await page
-    .locator('[data-action="navigate"][data-id="plan"]')
-    .first()
-    .click();
+  await boot(page);
+  await nav(page, "plan");
+  await expect(page.locator("#case-select")).toHaveValue("CASE-BASE");
+  await page.locator("#granularity").selectOption("plant-sku");
+  await expect(page.locator("table")).toContainText("Входной спрос сети");
+  await page.locator('[data-action="plan-product"]').first().click();
+  await expect(page.getByRole("dialog")).toContainText("Детализация баланса");
+  await page.keyboard.press("Escape");
+  await page.locator('[data-action="plan-tab"][data-id="stocks"]').click();
+  await expect(page.locator(".coverage-heatmap")).toBeVisible();
+  await expect(page.locator(".heat-cell.normal").first()).toBeVisible();
   await page.locator('[data-action="plan-tab"][data-id="loads"]').click();
-  await expect(page.locator(".capacity-summary")).toBeVisible();
-  await expect(page.locator(".daily-work button").first()).toBeVisible();
-  await page.screenshot({
-    path: "test-results/08-capacity-demo.png",
-    fullPage: true,
-  });
-  await page.locator(".daily-work button").first().click();
-  await expect(page.locator(".gantt-op").first()).toBeVisible();
-  await page
-    .locator('[data-action="navigate"][data-id="overview"]')
-    .first()
-    .click();
-  await page.reload();
-  await expect(page.getByTestId("kpi-otif")).toContainText("57,1", {
-    timeout: 60000,
-  });
-  await page.locator("#scenario").selectOption("TM_RESTART");
-  await expect(page.locator(".calculating")).toHaveCount(0, { timeout: 60000 });
-  await page.locator("#scenario").selectOption("BASE");
-  await expect(page.getByTestId("kpi-otif")).toContainText("57,1", {
-    timeout: 60000,
-  });
+  await expect(page.locator("main")).toContainText("100,0%");
+  await expect(page.locator("main")).toContainText("Не размещено");
+  await page.locator('[data-action="plan-tab"][data-id="shortage"]').click();
+  await expect(page.locator("tbody tr")).toHaveCount(7);
+  await expect(page.locator("tbody")).toContainText("материала");
+  await expect(page.locator("tbody")).toContainText("пропускная способность");
+  await expect(page.locator("tbody")).not.toContainText("MN/PLY");
 });
-
-test("Overview and analytics reflow on phone and desktop; no external font dependencies", async ({
+test("Service → immutable order promise → all-plant campaign Gantt and multi-order selection", async ({
   page,
 }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
+  await boot(page);
+  await nav(page, "service");
+  await expect(page.locator(".service-kpis")).toContainText("БП OTIF");
+  await expect(page.locator("tbody tr").first()).toBeVisible();
+  await page.locator('[data-action="open-order"]').first().click();
+  await expect(page.locator(".promise-summary")).toBeVisible();
+  const original = await page.locator(".order-card").innerText();
+  expect(original).toContain("Исходное обещание");
+  await page.locator('[data-action="order-gantt"]').click();
+  await expect(page.locator(".gantt-op.selected").first()).toBeVisible();
+  await expect(page.locator(".gantt-label")).toContainText(["Кострома"]);
+  await page.locator("#gantt-days").selectOption("7");
+  await page.locator(".gantt-op.selected").first().click();
+  await expect(page.getByRole("dialog")).toContainText(
+    "Производственная кампания",
+  );
+  await page.keyboard.press("Escape");
+  await page.locator('[data-action="gantt-clear"]').click();
+  await expect(page.locator(".gantt-op.mint").first()).toBeVisible();
+});
+test("Unified creation, global version filter, scenario isolation, comparison and deletion", async ({
+  page,
+}) => {
+  await boot(page);
+  await nav(page, "plan");
+  await page.locator('.heading-actions [data-action="config"]').click();
+  await page.locator('[name="name"]').fill("Цены +5%");
+  await page.locator('[name="priceFactor"]').fill("105");
+  await page.locator('button[type="submit"]').click();
+  await expect(page.locator(".busy-curtain")).toHaveCount(0, {
+    timeout: 90000,
+  });
+  await expect(page.locator("#case-select option")).toHaveCount(2);
+  await expect(page.locator(".versionbar")).toContainText("Цены +5%");
+  await page.locator('[data-action="approve"]').click();
+  await expect(page.getByRole("dialog")).toContainText("Исходные обещания");
+  await expect(page.getByRole("dialog")).toContainText("м³");
+  await page.locator('[data-action="approve-confirm"]').click();
+  await expect(page.locator(".versionbar")).toContainText("Есть утверждённый");
+  await nav(page, "compare");
+  await expect(page.locator("#compare-a option")).toHaveCount(2);
+  await expect(page.locator(".waterfall")).toContainText("Изменение выручки");
+  await expect(page.locator(".profile-radar")).toBeVisible();
+  await expect(page.locator("main")).toContainText("Матрица всех версий");
+  await nav(page, "plan");
+  await page.locator('[data-action="delete-case"]').click();
+  await page.locator('[data-action="delete-case-confirm"]').click();
+  await expect(page.locator("#case-select option")).toHaveCount(1);
+  await expect(page.locator(".versionbar")).toContainText("Базовый план");
+  await page.locator('.heading-actions [data-action="config"]').click();
+  await page.locator('[name="createType"]').selectOption("edition");
+  await page.locator('[name="editionName"]').fill("Февральский пересмотр");
+  await page.locator('[name="name"]').fill("База пересмотра");
+  await page.locator('button[type="submit"]').click();
+  await expect(page.locator(".busy-curtain")).toHaveCount(0, {
+    timeout: 90000,
+  });
+  await expect(page.locator("#edition option")).toHaveCount(2);
+  await page.locator('[data-action="plan-tab"][data-id="versions"]').click();
+  await page.locator('[data-action="delete-edition"]').click();
+  await page.locator('[data-action="delete-edition-confirm"]').click();
+  await expect(page.locator("#edition option")).toHaveCount(1);
+});
+test("Keyboard navigation and WCAG A/AA in overview, IBP, service and comparison", async ({
+  page,
+}) => {
+  await boot(page);
+  await page.keyboard.press("Tab");
+  await expect(page.locator(".skip-link")).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page.locator("main")).toBeFocused();
+  for (const screen of ["overview", "plan", "service", "compare"]) {
+    if (screen !== "overview") await nav(page, screen);
+    const result = await new AxeBuilder({ page })
+      .withTags(["wcag2a", "wcag2aa", "wcag21aa"])
+      .analyze();
+    expect(
+      result.violations.map((v) => ({
+        screen,
+        id: v.id,
+        nodes: v.nodes.map((n) => n.target),
+      })),
+    ).toEqual([]);
+  }
+});
+test("Responsive offline dashboard, persistent sidebar collapse and top navigation", async ({
+  page,
+}) => {
   const external: string[] = [];
   page.on("request", (r) => {
     if (
@@ -116,66 +171,19 @@ test("Overview and analytics reflow on phone and desktop; no external font depen
     )
       external.push(r.url());
   });
-  await page.goto("./");
-  await expect(page.getByTestId("kpi-shipments")).toBeVisible({
-    timeout: 60000,
-  });
+  await boot(page);
+  await page.setViewportSize({ width: 390, height: 844 });
   expect(
     await page.evaluate(
-      () => document.documentElement.scrollWidth <= window.innerWidth,
+      () => document.documentElement.scrollWidth <= innerWidth,
     ),
   ).toBe(true);
-  await page.screenshot({
-    path: "test-results/09-executive-mobile.png",
-    fullPage: true,
-  });
-  await page.getByTestId("kpi-margin").click();
-  await expect(page.locator("h1")).toHaveText("Экономика и спрос");
-  expect(
-    await page.evaluate(
-      () => document.documentElement.scrollWidth <= window.innerWidth,
-    ),
-  ).toBe(true);
-  await page.setViewportSize({ width: 1366, height: 768 });
-  await page
-    .locator('[data-action="navigate"][data-id="overview"]')
-    .first()
-    .click();
-  expect(
-    await page.evaluate(
-      () => document.documentElement.scrollWidth <= window.innerWidth,
-    ),
-  ).toBe(true);
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.locator('[data-action="nav-collapse"]').click();
+  await expect(page.locator("body")).toHaveAttribute("data-nav", "collapsed");
+  await page.reload();
+  await expect(page.locator("body")).toHaveAttribute("data-nav", "collapsed");
+  await page.locator('[data-action="nav-position"]').click();
+  await expect(page.locator("body")).toHaveAttribute("data-nav", "top");
   expect(external).toEqual([]);
-});
-
-test("Executive overview: keyboard access and automated WCAG A/AA scan", async ({
-  page,
-}) => {
-  await page.goto("./");
-  await expect(page.getByTestId("kpi-shipments")).toBeVisible({
-    timeout: 60000,
-  });
-  await page.keyboard.press("Tab");
-  await expect(page.locator(".skip-link")).toBeFocused();
-  await page.keyboard.press("Enter");
-  await expect(page.locator("main")).toBeFocused();
-  for (const screen of ["overview", "economics", "service"]) {
-    if (screen !== "overview")
-      await page
-        .locator(`[data-action="navigate"][data-id="${screen}"]`)
-        .first()
-        .click();
-    const results = await new AxeBuilder({ page })
-      .withTags(["wcag2a", "wcag2aa", "wcag21aa"])
-      .analyze();
-    expect(
-      results.violations.map((v) => ({
-        screen,
-        id: v.id,
-        impact: v.impact,
-        nodes: v.nodes.map((n) => n.target),
-      })),
-    ).toEqual([]);
-  }
 });
