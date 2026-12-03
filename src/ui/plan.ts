@@ -14,6 +14,12 @@ import {
 import { sum, num } from "../model/types";
 import { controlIBP } from "../model/ibp";
 import { forecastDeviations } from "../model/orders";
+import {
+  resourceLoads,
+  dailyWorkload,
+  percent,
+  metrics,
+} from "../model/analytics";
 export function planScreen(c: Context) {
   const { w, ui, d } = c,
     p = w.plan;
@@ -62,18 +68,22 @@ export function planScreen(c: Context) {
       )}</tbody></table>${rows.length ? "" : empty("Нет материалов в срезе", "Выберите все группы для просмотра сырья и полуфабрикатов.")}</div>`;
   }
   if (tab === "loads") {
-    const rows = p.loads.filter(match);
-    content = `<div class="panel-head"><div><h2>Загрузка переделов</h2><p>Часы включают выпуск всех потреблённых полуфабрикатов. ДСП / ЛДСП используют общий передел BOARD.</p></div>${btn("Открыть Гант " + icon("arrow", 15), "navigate", "", 'data-id="gantt"')}</div><div class="table-wrap"><table>${th(["Ресурс", "Площадка", "Использовано, ч", "Доступно, ч", "Свободно, ч", "Загрузка", "Линий в пуле"])}<tbody>${rows
-      .sort(
-        (a, b) =>
-          (b.available ? b.used / b.available : 0) -
-          (a.available ? a.used / a.available : 0),
-      )
-      .map((r) => {
-        const pct = r.available ? (r.used / r.available) * 100 : 0;
-        return `<tr><td><strong>${esc(d.res.find((x) => x.res === r.res)?.resdescr)}</strong><small>${esc(r.res)}</small></td><td>${r.plant}</td><td>${fmt(r.used, 1)}</td><td>${fmt(r.available, 1)}</td><td>${fmt(r.available - r.used, 1)}</td><td><div class="util-cell"><span>${fmt(pct, 1)}%</span><div class="mini-progress"><i class="${pct > 95 ? "amber" : ""}" style="width:${Math.min(100, pct)}%"></i></div></div></td><td>${d.capacity_model_notes.find((x) => x.res === r.res)?.equivalent_parallel_units || 1}</td></tr>`;
-      })
-      .join("")}</tbody></table></div>`;
+    const rows = resourceLoads(d, p, ui);
+    const daily = dailyWorkload(w, ui);
+    const maxDaily = Math.max(1, ...daily.map((r) => r.hours));
+    const hoursUsed = sum(rows, (r) => r.used),
+      hoursAvailable = sum(rows, (r) => r.available);
+    const avg = percent(hoursUsed, hoursAvailable);
+    const dailyPanel = `<div class="subsection"><h3>Детальный график: занятые часы подтверждённых заказов</h3><p class="panel-note">Отдельный срез расписания, не дополнительная нагрузка поверх месячного плана. Все группы · только текущий портфель · суммарные линейные часы, не процент загрузки пула. Нажмите день для перехода к расписанию.</p>${daily.length ? `<div class="daily-work">${daily.map((r) => `<button style="height:${Math.max(5, (r.hours / maxDaily) * 70)}px" data-action="workload-day" data-id="${r.day}" aria-label="${r.day}: ${fmt(r.hours, 1)} линейных часов"><span>${r.day.slice(8)}</span><title>${r.day}: ${fmt(r.hours, 1)} ч</title></button>`).join("")}</div><details class="chart-data"><summary>Дневные часы · точные значения</summary><table>${th(["День", "Занято, линейных ч"])}<tbody>${daily.map((r) => `<tr><td>${r.day}</td><td>${fmt(r.hours, 2)}</td></tr>`).join("")}</tbody></table></details>` : empty("Нет подтверждённых операций", "Загрузите живой пример в обзоре или подтвердите заказ. Месячная модель при этом уже использует все CSV-нормы и мощности.")}</div>`;
+    content =
+      `<div class="capacity-summary"><strong>${avg === null ? "—" : fmt(avg, 1) + "%"} средняя загрузка</strong><span>${fmt(hoursUsed)} из ${fmt(hoursAvailable)} ч · ${rows.filter((r) => (r.rate ?? 0) >= 95).length} узких мест ≥ 95% · ${rows.filter((r) => r.available === 0).length} ресурсов без доступных часов</span></div>` +
+      `<div class="panel-head"><div><h2>Загрузка переделов</h2><p>Все продуктовые группы: мощности общие, фильтр группы не делит часы пула. Часы включают полуфабрикаты. ДСП / ЛДСП используют общий пресс. Пороги 85% и 95% — учебные.</p></div>${btn("Открыть Гант " + icon("arrow", 15), "navigate", "", 'data-id="gantt"')}</div><div class="table-wrap"><table>${th(["Ресурс", "Площадка", "Использовано, ч", "Доступно, ч", "Свободно, ч", "Загрузка", "Линий в пуле"])}<tbody>${rows
+        .map((r) => {
+          const pct = r.rate;
+          return `<tr><td><strong>${esc(d.res.find((x) => x.res === r.res)?.resdescr)}</strong><small>${esc(r.res)}</small></td><td>${esc(r.plantName)}</td><td>${fmt(r.used, 1)}</td><td>${fmt(r.available, 1)}</td><td>${fmt(r.available - r.used, 1)}</td><td><div class="util-cell"><span>${pct === null ? "—" : fmt(pct, 1) + "%"}</span><div class="mini-progress"><i class="${(pct ?? 0) >= 95 ? "amber" : ""}" style="width:${Math.min(100, pct ?? 0)}%"></i></div><small>${esc(r.status)}</small></div></td><td>${d.capacity_model_notes.find((x) => x.res === r.res)?.equivalent_parallel_units || 1}</td></tr>`;
+        })
+        .join("")}</tbody></table></div>`;
+    content += dailyPanel;
   }
   if (tab === "shortage") {
     const rows = p.demand
@@ -84,7 +94,7 @@ export function planScreen(c: Context) {
             d.item.find((i) => i.item === r.item)?.itemgroup === ui.group),
       )
       .filter((r) => r.requested - r.covered > 0.05);
-    content = `<div class="panel-head"><div><h2>Непокрытый спрос и ограничения</h2><p>Сначала приоритет сегмента, затем маржа после затрат и доставки. Дефицит не переносится автоматически.</p></div>${badge(rows.length + " строк", "amber")}</div><div class="table-wrap"><table>${th(["SKU / покупатель", "Сегмент", "Ед.", "Спрос", "Покрыто", "Дефицит", "Причина"])}<tbody>${rows.map((r) => `<tr><td><strong>${esc(r.item)}</strong><small>${esc(d.loc.find((x) => x.loc === r.customer)?.locdescr)}</small></td><td>${esc(d.demand_stream.find((x) => x.dmdstream === r.segment)?.descr)}</td><td>${r.unit}</td><td>${fmt(r.requested, 1)}</td><td>${fmt(r.covered, 1)}</td><td class="warning bold">${fmt(r.requested - r.covered, 1)}</td><td>${esc(r.reason)}</td></tr>`).join("")}</tbody></table>${rows.length ? "" : empty("Спрос покрыт", "В выбранном периоде нет непокрытого прогнозного спроса.")}</div>`;
+    content = `<div class="panel-head"><div><h2>Непокрытый спрос и ограничения</h2><p>Дефицит спроса сети, не отдельного завода: нераспределённый спрос не имеет площадки. Сначала приоритет сегмента, затем маржа после затрат и доставки. Дефицит не переносится автоматически.</p></div>${badge(rows.length + " строк", "amber")}</div><div class="table-wrap"><table>${th(["SKU / покупатель", "Сегмент", "Ед.", "Спрос", "Покрыто", "Дефицит", "Причина"])}<tbody>${rows.map((r) => `<tr><td><strong>${esc(d.item.find((i) => i.item === r.item)?.proddescr || r.item)}</strong><small>${esc(r.item)} · ${esc(d.loc.find((x) => x.loc === r.customer)?.locdescr)}</small></td><td>${esc(d.demand_stream.find((x) => x.dmdstream === r.segment)?.descr)}</td><td>${r.unit}</td><td>${fmt(r.requested, 1)}</td><td>${fmt(r.covered, 1)}</td><td class="warning bold">${fmt(r.requested - r.covered, 1)}</td><td>${esc(r.reason)}</td></tr>`).join("")}</tbody></table>${rows.length ? "" : empty("Спрос покрыт", "В выбранном периоде нет непокрытого прогнозного спроса.")}</div>`;
   }
   if (tab === "versions") {
     const dev = forecastDeviations(w);
@@ -103,53 +113,61 @@ export function compareScreen(c: Context) {
   const a = c.w.plan,
     b = c.comparison;
   if (!a) return empty("Нет плана", "Сначала выполните расчёт.");
+  const unit = c.ui.analyticsUnit || "M3";
+  const unitLabel = unit === "T" ? "т" : "м³";
+  const slice = {
+    month: c.ui.month,
+    plant: c.ui.plant,
+    group: c.ui.group,
+    unit,
+  };
+  const ma = metrics(c.d, a, slice),
+    mb = b ? metrics(c.d, b, slice) : undefined;
   const filter = (p: typeof a) =>
     p.rows.filter(
       (r) =>
         r.month === c.ui.month &&
-        r.unit === "M3" &&
+        r.unit === unit &&
         (c.ui.plant === "ALL" || r.plant === c.ui.plant) &&
         (c.ui.group === "ALL" || r.group === c.ui.group),
     );
   return `<div class="compare-picker"><div><span class="version-letter">A</span><div><small>Текущий черновик</small><strong>${esc(a.config.name)} · ${esc(scenarioNames[a.config.scenario])}</strong></div></div>${icon("compare", 24)}<div><span class="version-letter pale">B</span><label>Сценарий сравнения<select id="compare-scenario">${["BASE", "TM_RESTART", "LAM_OUTAGE"].map((s) => `<option value="${s}" ${c.ui.compare === s ? "selected" : ""}>${esc(scenarioNames[s])}</option>`).join("")}${c.w.versions.map((v) => `<option value="VERSION:${esc(v.id)}" ${c.ui.compare === "VERSION:" + v.id ? "selected" : ""}>${esc(v.id)} · ${esc(v.name)}</option>`).join("")}</select></label></div>${btn(c.busy ? "Считаем…" : "Рассчитать B", "compare-calc", "primary", c.busy ? "disabled" : "")}</div>${
     !b
       ? `<section class="panel">${empty("Сравните решения, а не только цифры", "Выберите сценарий B. Расчёт не изменит текущую версию и не спишет квоты.")}</section>`
-      : `<section class="panel"><div class="panel-head"><div><h2>Сравнение A / B</h2><p>${month(c.ui.month)} · изменения B к A · независимые расчётные состояния</p></div>${badge(scenarioNames[b.config.scenario], "green")}</div><table>${th(["Показатель", "A · " + esc(a.config.name), "B · " + esc(b.config.name), "Δ B − A"])}<tbody>${[
+      : `<section class="panel"><div class="panel-head"><div><h2>Сравнение A / B</h2><p>${month(c.ui.month)} · изменения B к A · Δ — арифметическая разница, не оценка лучше/хуже</p></div>${badge(scenarioNames[b.config.scenario], "green")}</div><table>${th(["Показатель", "A · " + esc(a.config.name), "B · " + esc(b.config.name), "Δ B − A"])}<tbody>${[
           [
-            "Выпуск, м³",
+            `Выпуск, ${unitLabel}`,
             sum(filter(a), (r) => r.production),
             sum(filter(b), (r) => r.production),
           ],
           [
-            "Отгрузки, м³",
+            `Отгрузки, ${unitLabel}`,
             sum(filter(a), (r) => r.shipments),
             sum(filter(b), (r) => r.shipments),
           ],
           [
-            "Конечный запас, м³",
+            `Конечный запас, ${unitLabel}`,
             sum(filter(a), (r) => r.closing),
             sum(filter(b), (r) => r.closing),
           ],
-          ["Маржа за год, млн ₽", a.margin / 1e6, b.margin / 1e6],
           [
-            "Выпуск Тюмени за год, м³",
-            sum(
-              a.rows.filter((r) => r.plant === "TM"),
-              (r) => r.production,
-            ),
-            sum(
-              b.rows.filter((r) => r.plant === "TM"),
-              (r) => r.production,
-            ),
+            "Выручка выбранного месяца, млн ₽",
+            ma.revenue / 1e6,
+            mb!.revenue / 1e6,
+          ],
+          [
+            "Маржинальный доход выбранного месяца, млн ₽",
+            ma.margin / 1e6,
+            mb!.margin / 1e6,
           ],
         ]
           .map(
             ([label, x, y]) =>
-              `<tr><td><strong>${label}</strong></td><td>${fmt(x as number, 1)}</td><td>${fmt(y as number, 1)}</td><td class="${(y as number) > (x as number) ? "positive" : "secondary"}">${(y as number) > (x as number) ? "+" : ""}${fmt((y as number) - (x as number), 1)}</td></tr>`,
+              `<tr><td><strong>${label}</strong></td><td>${fmt(x as number, 1)}</td><td>${fmt(y as number, 1)}</td><td class="secondary">${(y as number) > (x as number) ? "+" : ""}${fmt((y as number) - (x as number), 1)}</td></tr>`,
           )
           .join(
             "",
-          )}</tbody></table><div class="subsection"><h3>Распределение выпуска по площадкам · м³</h3><table>${th(["Площадка", "A", "B", "Изменение"])}<tbody>${c.d.loc
+          )}</tbody></table><div class="subsection"><h3>Распределение выпуска по площадкам · ${unitLabel}</h3><table>${th(["Площадка", "A", "B", "Изменение"])}<tbody>${c.d.loc
           .filter((l) => l.loc_type === "PLANT")
           .map((l) => {
             const x = sum(

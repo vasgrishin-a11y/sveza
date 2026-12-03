@@ -8,6 +8,7 @@ import type {
   Plan,
 } from "../model/types";
 export interface UIState {
+  analyticsUnit?: "M3" | "T";
   screen: string;
   mode: Mode;
   scenario: Scenario;
