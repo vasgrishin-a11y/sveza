@@ -1,4 +1,6 @@
 import "./style.css";
+import { createCalculator } from "./calculator";
+import { fetchText } from "./model/http";
 import { loadData } from "./data-loader";
 import { validateData } from "./model/data";
 import {
@@ -123,32 +125,9 @@ const titles: Record<string, [string, string]> = {
     "Прозрачные допущения и проверяемая расчётная модель",
   ],
 };
-const worker = new Worker(new URL("./model/worker.ts", import.meta.url), {
-  type: "module",
-});
-let taskId = 0;
-const tasks = new Map<
-  number,
-  { resolve: (p: Plan) => void; reject: (e: Error) => void }
->();
-worker.onmessage = (e) => {
-  const { id, plan, error } = e.data;
-  const t = tasks.get(id);
-  if (!t) return;
-  tasks.delete(id);
-  error ? t.reject(new Error(error)) : t.resolve(plan);
-};
-worker.onerror = () => {
-  for (const t of tasks.values())
-    t.reject(new Error("Ошибка фонового расчёта"));
-  tasks.clear();
-};
+const calculatePlan = createCalculator();
 function calculate(config = ws().config, orders = ws().orders): Promise<Plan> {
-  return new Promise((resolve, reject) => {
-    const id = ++taskId;
-    tasks.set(id, { resolve, reject });
-    worker.postMessage({ id, data, config, orders });
-  });
+  return calculatePlan(data, config, orders);
 }
 function persist() {
   try {
@@ -976,17 +955,24 @@ document.addEventListener("submit", async (e) => {
 async function boot() {
   try {
     [data, world] = await Promise.all([
-      loadData(),
-      fetch(import.meta.env.BASE_URL + "reference/world.geojson")
-        .then((r) => r.json())
+      loadData((completed, total) => {
+        const status = document.querySelector("#boot-status");
+        if (status)
+          status.textContent = `Загружаем данные: ${completed} из ${total} файлов…`;
+      }),
+      fetchText(import.meta.env.BASE_URL + "reference/world.geojson", 10000)
+        .then((text) => JSON.parse(text))
         .catch(() => null),
     ]);
     errors = validateData(data);
     if (errors.length) throw new Error(errors.slice(0, 5).join("; "));
     await ensureWorkspace();
     render();
+    window.dispatchEvent(new Event("inplan:ready"));
   } catch (e) {
-    root.innerHTML = `<div class="boot error"><h1>Не удалось загрузить демо</h1><p>${esc((e as Error).message)}</p><button onclick="localStorage.clear();location.reload()">Очистить сохранённое состояние и повторить</button></div>`;
+    window.dispatchEvent(
+      new CustomEvent("inplan:boot-error", { detail: (e as Error).message }),
+    );
   }
 }
 boot();

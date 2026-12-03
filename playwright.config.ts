@@ -23,12 +23,16 @@ if (!executablePath && process.platform === "linux") {
   env.LD_LIBRARY_PATH =
     join(dir, "lib") + ":" + (process.env.LD_LIBRARY_PATH || "");
 }
+const productionBuild = process.env.TEST_BUILD === "1";
+const localURL = productionBuild
+  ? "http://localhost:4173/sveza/"
+  : "http://localhost:5173";
 export default defineConfig({
   testDir: "./tests/browser",
   timeout: 120000,
   workers: 1,
   use: {
-    baseURL: process.env.TEST_URL || "http://localhost:5173",
+    baseURL: process.env.TEST_URL || localURL,
     viewport: { width: 1440, height: 1000 },
     headless: true,
     launchOptions: { executablePath, args, env },
@@ -36,9 +40,11 @@ export default defineConfig({
   webServer: process.env.TEST_URL
     ? undefined
     : {
-        command: "npm run dev -- --port 5173",
-        url: "http://localhost:5173",
-        reuseExistingServer: true,
+        command: productionBuild
+          ? "npm run serve -- --port 4173 --prefix /sveza/"
+          : "npm run dev -- --port 5173",
+        url: localURL,
+        reuseExistingServer: !process.env.CI,
         timeout: 30000,
       },
   reporter: "list",
