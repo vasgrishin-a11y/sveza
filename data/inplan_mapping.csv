@@ -1,0 +1,47 @@
+﻿demo_table;inplan_target;model_sheet;grade;scope
+sources;;;EXTENSION;Справочный или демонстрационный слой
+plant_capacity;prodqty_constraints;M22_prodqty_constraints;ADAPT;Требуется технический маппинг кодов, ключей и периода
+loc;loc;L01_loc;ADAPT;Требуется технический маппинг кодов, ключей и периода
+sublocation;sublocation;L05_sublocation;ADAPT;Требуется технический маппинг кодов, ключей и периода
+demand_stream;demand_stream;D01_demand_stream;ADAPT;Требуется технический маппинг кодов, ключей и периода
+sp_cust_dmdstream;sp_cust_dmdstream;D12_sp_cust_dmdstream;ADAPT;Требуется технический маппинг кодов, ключей и периода
+item;item;I01_item;ADAPT;Требуется технический маппинг кодов, ключей и периода
+item_attributes;item_attributes;I02_item_attributes;ADAPT;Требуется технический маппинг кодов, ключей и периода
+sku;sku;A01_sku;ADAPT;Требуется технический маппинг кодов, ключей и периода
+res;res;R01_res;ADAPT;Требуется технический маппинг кодов, ключей и периода
+rescapacity;rescapacity;R03_rescapacity;ADAPT;Требуется технический маппинг кодов, ключей и периода
+production_version;production_version;M28_production_version;ADAPT;Требуется технический маппинг кодов, ключей и периода
+prodsource_sp;prodsource_sp;M01_prodsource_sp;ADAPT;Требуется технический маппинг кодов, ключей и периода
+comp_req_sp;comp_req_sp;M02_comp_req_sp;ADAPT;Требуется технический маппинг кодов, ключей и периода
+prod_cap_req_sp;prod_cap_req_sp;M03_prod_cap_req_sp;ADAPT;Требуется технический маппинг кодов, ключей и периода
+routing_operation;routing_operation;M27_routing_operation;ADAPT;Требуется технический маппинг кодов, ключей и периода
+production_cost_input;production_cost_input;M25_production_cost_input;ADAPT;Требуется технический маппинг кодов, ключей и периода
+availability;sp_prodsource_uconstraints;M23_sp_prodsource_uconstraints;ADAPT;Требуется технический маппинг кодов, ключей и периода
+production_limits;prodqty_constraints;M22_prodqty_constraints;ADAPT;Требуется технический маппинг кодов, ключей и периода
+purchsource_sp;purchsource_sp;P01_purchsource_sp;ADAPT;Требуется технический маппинг кодов, ключей и периода
+purchase_price_input;purchase_price_input;P15_purchase_price_input;ADAPT;Требуется технический маппинг кодов, ключей и периода
+purchqty_constraints;purchqty_constraints;P13_purchqty_constraints;ADAPT;Требуется технический маппинг кодов, ключей и периода
+tlane_prod;tlane_prod;T03_tlane_prod;ADAPT;Требуется технический маппинг кодов, ключей и периода
+transport_cost_input;transport_cost_input;T31_transport_cost_input;ADAPT;Требуется технический маппинг кодов, ключей и периода
+shipqty_constraints;shipqty_constraints;T33_shipqty_constraints;ADAPT;Требуется технический маппинг кодов, ключей и периода
+inventory_sp;inventory_sp;S02_inventory_sp;ADAPT;Требуется технический маппинг кодов, ключей и периода
+stock_levels;stock_levels;S01_stock_levels;ADAPT;Требуется технический маппинг кодов, ключей и периода
+inventory_cost_ti;inventory_cost_ti;S09_inventory_cost_ti;ADAPT;Требуется технический маппинг кодов, ключей и периода
+warehouse_limits;stockqty_constraints;S10_stockqty_constraints;ADAPT;Требуется технический маппинг кодов, ключей и периода
+independent_demand;independent_demand;D02_independent_demand;ADAPT;Требуется технический маппинг кодов, ключей и периода
+sales_price_input;sales_price_input;D14_sales_price_input;ADAPT;Требуется технический маппинг кодов, ключей и периода
+salesord_h;salesord_h;D06_salesord_h;ADAPT;Требуется технический маппинг кодов, ключей и периода
+salesord_p;salesord_p;D07_salesord_p;ADAPT;Требуется технический маппинг кодов, ключей и периода
+monthly_supply_reference;planned_production;M06_planned_production;ADAPT;Требуется технический маппинг кодов, ключей и периода
+published_quotas;;;EXTENSION;Справочный или демонстрационный слой
+calendar_exceptions;sp_calendar_exception;K03_sp_calendar_exception;ADAPT;Требуется технический маппинг кодов, ключей и периода
+control_cases;;;EXTENSION;Справочный или демонстрационный слой
+order_schedule_fixture;plords_o;M15_plords_o;ADAPT;Требуется технический маппинг кодов, ключей и периода
+outbound_commitments;outdel_p;M17_outdel_p;ADAPT;Требуется технический маппинг кодов, ключей и периода
+capacity_model_notes;;;EXTENSION;Справочный или демонстрационный слой
+daily_calendar;rescapacity;R03_rescapacity;ADAPT;Требуется технический маппинг кодов, ключей и периода
+firmed_material_receipts;firmed_purch_receipts;P11_firmed_purch_receipts;ADAPT;Требуется технический маппинг кодов, ключей и периода
+demo_published_sales;;;EXTENSION;Справочный или демонстрационный слой
+item_quota_group;;;EXTENSION;Справочный или демонстрационный слой
+quota_segment_groups;;;EXTENSION;Справочный или демонстрационный слой
+inplan_mapping;;;EXTENSION;Справочный или демонстрационный слой

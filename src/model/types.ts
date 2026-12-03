@@ -1,0 +1,219 @@
+export type Row = Record<string, string>;
+export type Data = Record<string, Row[]>;
+export type Scenario = "BASE" | "TM_RESTART" | "LAM_OUTAGE";
+export type Mode = "network" | "control";
+export interface Config {
+  scenario: Scenario;
+  demandFactor: number;
+  capacityFactor: number;
+  costFactor: number;
+  month: string;
+  plant: string;
+  group: string;
+  veneerFactor: number;
+  name: string;
+}
+export interface PlanRow {
+  month: string;
+  plant: string;
+  item: string;
+  group: string;
+  unit: string;
+  opening: number;
+  production: number;
+  shipments: number;
+  closing: number;
+  reference: number;
+}
+export interface DemandResult {
+  id: string;
+  month: string;
+  item: string;
+  customer: string;
+  segment: string;
+  unit: string;
+  requested: number;
+  covered: number;
+  reason: string;
+  allocations: Allocation[];
+}
+export interface Allocation {
+  plant: string;
+  qty: number;
+  source: string;
+  path: string[];
+  cost: number;
+  margin: number;
+  segment: string;
+  item: string;
+  month: string;
+  customer: string;
+}
+export interface Load {
+  month: string;
+  plant: string;
+  res: string;
+  used: number;
+  available: number;
+}
+export interface Material {
+  month: string;
+  loc: string;
+  item: string;
+  opening: number;
+  receipts: number;
+  produced: number;
+  consumed: number;
+  closing: number;
+  unit: string;
+}
+export interface Plan {
+  id: string;
+  config: Config;
+  rows: PlanRow[];
+  demand: DemandResult[];
+  loads: Load[];
+  materials: Material[];
+  allocations: Allocation[];
+  margin: number;
+  revenue: number;
+  warnings: string[];
+}
+export interface Quota {
+  key: string;
+  version: string;
+  month: string;
+  plant: string;
+  group: string;
+  segment: string;
+  limit: number;
+  before: number;
+}
+export interface Order {
+  id: string;
+  customer: string;
+  segment: string;
+  item: string;
+  qty: number;
+  requested: string;
+  split: boolean;
+  multiplant: boolean;
+  status: "REQUEST" | "CONFIRMED" | "CANCELLED" | "SHIPPED";
+  lines: PromiseLine[];
+  revision: number;
+  originalPromise?: string;
+  forecastConsumption: boolean;
+  startFrom: "veneer" | "log";
+}
+export interface PromiseLine {
+  id: string;
+  plant: string;
+  qty: number;
+  baselineShip?: string;
+  ready: string;
+  promised: string;
+  forecast: string;
+  source: string;
+  batch: string;
+  quotaKey: string;
+  path: string[];
+  shipped: number;
+  cause: string;
+}
+export interface Operation {
+  id: string;
+  batch: string;
+  order: string;
+  plant: string;
+  item: string;
+  res: string;
+  pool: string;
+  name: string;
+  start: string;
+  end: string;
+  qty: number;
+  predecessor: string;
+  input: string;
+  sourceRows: string;
+  setup: number;
+  rate: number;
+  fixed: boolean;
+  materialDate: string;
+}
+export interface Reservation {
+  id: string;
+  order: string;
+  line: string;
+  loc: string;
+  item: string;
+  qty: number;
+  source: string;
+  date: string;
+}
+export interface Down {
+  id: string;
+  plant: string;
+  res: string;
+  start: string;
+  end: string;
+  reason: string;
+}
+export interface Offer {
+  orderId: string;
+  revision: number;
+  fingerprint: string;
+  lines: PromiseLine[];
+  operations: Operation[];
+  reservations: Reservation[];
+  reasons: string[];
+  complete: boolean;
+  stateToken: string;
+}
+export interface Version {
+  id: string;
+  name: string;
+  plan: Plan;
+  quotas: Quota[];
+  approvedAt: string;
+  overrides: string[];
+}
+export interface Workspace {
+  calculatedAt?: string;
+  mode: Mode;
+  scenario: Scenario;
+  config: Config;
+  plan?: Plan;
+  versions: Version[];
+  orders: Order[];
+  operations: Operation[];
+  reservations: Reservation[];
+  downs: Down[];
+  journal: { date: string; action: string; detail: string }[];
+  revision: number;
+}
+export const num = (v: unknown) => Number(v) || 0;
+export const sum = <T>(a: T[], f: (r: T) => number) =>
+  a.reduce((s, r) => s + f(r), 0);
+export const round = (n: number) =>
+  Math.round((n + Number.EPSILON) * 10000) / 10000;
+export const monthOf = (d: string) => d.slice(0, 7);
+export const addDays = (d: string, n: number) =>
+  new Date(Date.parse(d.slice(0, 10) + "T00:00:00Z") + n * 86400000)
+    .toISOString()
+    .slice(0, 10);
+export const diffDays = (a: string, b: string) =>
+  Math.round(
+    (Date.parse(a.slice(0, 10)) - Date.parse(b.slice(0, 10))) / 86400000,
+  );
+export const defaults = (scenario: Scenario): Config => ({
+  scenario,
+  demandFactor: 1,
+  capacityFactor: 1,
+  costFactor: 1,
+  month: "2027-04",
+  plant: "ALL",
+  group: "ALL",
+  veneerFactor: 1,
+  name: scenario,
+});
+export const EPS = 0.0001;

@@ -1,0 +1,160 @@
+import type { Context } from "./context";
+import {
+  fmt,
+  esc,
+  icon,
+  badge,
+  btn,
+  th,
+  empty,
+  date,
+  month,
+  groupNames,
+} from "./helpers";
+import {
+  quotas,
+  quotaRemaining,
+  quotaUsage,
+  getQuota,
+  risk,
+  quotaGroup,
+} from "../model/orders";
+import { sum, diffDays, num } from "../model/types";
+export function ordersScreen(c: Context) {
+  const { d, w, ui } = c;
+  const qs = quotas(d, w).filter(
+    (q) =>
+      q.month === ui.month &&
+      (ui.plant === "ALL" || q.plant === ui.plant) &&
+      (ui.group === "ALL" ||
+        q.group === ui.group ||
+        (ui.group === "PLY" && q.group === "FILM")),
+  );
+  const order =
+    c.draft || w.orders.find((o) => o.id === ui.orderId) || w.orders[0];
+  const committed = w.orders.find((o) => o.id === order.id);
+  const active =
+    committed?.status === "CONFIRMED" || committed?.status === "SHIPPED";
+  const attr = d.item_attributes.find((i) => i.item === order.item);
+  const offer = c.offer?.orderId === order.id ? c.offer : undefined;
+  const lines = active ? committed!.lines : offer?.lines || [];
+  return `<section class="panel quota-panel"><div class="panel-head"><div><h2>Коммерческие квоты</h2><p>Месяц отгрузки × группа × сегмент × площадка · ${esc(w.versions.at(-1)?.id || "исходная публикация CSV")}</p></div><div class="quota-summary">${badge(ui.mode === "control" ? "Эталон Д‑104" : "Версия для aATP", "green")}${btn("Корректировать квоту", "quota-transfer", "subtle")}${btn("Все площадки", "clear-plant", "subtle")}</div></div><div class="table-wrap quota-table"><table>${th(["Площадка", "Группа", "Сегмент", "Лимит", "Занято до демо", "Заказы", "Свободно", "Ед."])}<tbody>${qs
+    .sort(
+      (a, b) =>
+        (a.group === "FILM" ? -1 : 1) - (b.group === "FILM" ? -1 : 1) ||
+        a.plant.localeCompare(b.plant),
+    )
+    .map(
+      (q) =>
+        `<tr class="${q.group === quotaGroup(d, order.item) && [order.segment, "OTHER"].includes(q.segment) ? "highlight-row" : ""}"><td><strong>${esc(d.loc.find((l) => l.loc === q.plant)?.locdescr.replace("Свеза ", ""))}</strong></td><td>${esc(q.group)}</td><td>${esc(d.demand_stream.find((s) => s.dmdstream === q.segment)?.descr || "Прочие сегменты")}</td><td>${fmt(q.limit, 1)}</td><td>${fmt(q.before, 1)}</td><td>${fmt(quotaUsage(w, q) - q.before, 1)}</td><td class="bold ${quotaUsage(w, q) > q.limit ? "warning" : "positive"}">${fmt(quotaRemaining(w, q), 1)}${quotaUsage(w, q) > q.limit ? badge("Превышение", "amber") : ""}</td><td>${q.group === "BIO" ? "т" : "м³"}</td></tr>`,
+    )
+    .join(
+      "",
+    )}</tbody></table>${qs.length ? "" : empty("Квот в срезе нет", "Измените фильтры или опубликуйте согласованный план.")}</div></section>
+ <div class="order-workspace"><section class="panel order-list"><div class="panel-head"><h2>Заказы <span class="count">${w.orders.length}</span></h2>${btn("+ Новый", "new-order", "subtle")}</div><div class="order-search">${icon("search", 16)}<input id="order-search" aria-label="Поиск заказа" placeholder="Номер или SKU" value="${esc(ui.search)}"/></div>${w.orders
+   .filter(
+     (o) =>
+       !ui.search ||
+       [o.id, o.item, o.customer]
+         .join(" ")
+         .toLowerCase()
+         .includes(ui.search.toLowerCase()),
+   )
+   .map(
+     (o) =>
+       `<button class="order-row ${order.id === o.id ? "active" : ""}" data-action="open-order" data-id="${esc(o.id)}"><div><strong>${esc(o.id)}</strong>${badge(o.status === "CONFIRMED" ? "Подтверждён" : o.status === "CANCELLED" ? "Отменён" : o.status === "SHIPPED" ? "Отгружен" : "Заявка", o.status === "CONFIRMED" ? "green" : "")}</div><p>${esc(o.item)} <span>${fmt(o.qty, 1)} ${d.item.find((i) => i.item === o.item)?.baseuom === "T" ? "т" : "м³"}</span></p><small>${esc(d.loc.find((l) => l.loc === o.customer)?.locdescr)} · ${date(o.requested)}</small></button>`,
+   )
+   .join("")}</section>
+ <section class="panel order-card"><div class="panel-head"><div><div class="eyebrow">КАРТОЧКА КЛИЕНТСКОГО ЗАКАЗА</div><h2>${esc(order.id)} <span class="secondary">/</span> ${esc(d.item.find((i) => i.item === order.item)?.proddescr)}</h2></div>${badge(active ? "Обязательство принято" : "Черновик", active ? "green" : "amber")}</div><div class="order-steps"><span class="done">1. Запрос</span>${icon("chevron", 12)}<span class="${offer || active ? "done" : ""}">2. Квота и наличие</span>${icon("chevron", 12)}<span class="${active ? "done" : ""}">3. Подтверждение</span>${icon("chevron", 12)}<span>4. Исполнение</span></div>
+ <form id="order-form" class="order-form"><label>Номер заказа<input name="id" value="${esc(order.id)}" ${active ? "disabled" : ""} required/></label><label>Покупатель<select name="customer" ${active ? "disabled" : ""}>${d.loc
+   .filter(
+     (l) =>
+       l.loc_type === "CUSTOMER" ||
+       (l.loc.startsWith("C") && l.loc_type !== "PLANT"),
+   )
+   .map(
+     (l) =>
+       `<option value="${l.loc}" ${order.customer === l.loc ? "selected" : ""}>${esc(l.locdescr)}</option>`,
+   )
+   .join(
+     "",
+   )}</select></label><label>Сегмент<select name="segment" ${active ? "disabled" : ""}>${d.demand_stream.map((s) => `<option value="${s.dmdstream}" ${order.segment === s.dmdstream ? "selected" : ""}>${esc(s.descr)}</option>`).join("")}</select></label><label>Точный SKU<select name="item" ${active ? "disabled" : ""}>${d.item
+   .filter((i) => i.itemtype === "FG")
+   .map(
+     (i) =>
+       `<option value="${i.item}" ${order.item === i.item ? "selected" : ""}>${esc(i.item)} · ${esc(i.proddescr)}</option>`,
+   )
+   .join(
+     "",
+   )}</select></label><label>Объём, ${d.item.find((i) => i.item === order.item)?.baseuom === "T" ? "т" : "м³"}<input name="qty" type="number" min="0.1" step="0.1" value="${order.qty}" ${active ? "disabled" : ""}/></label><label>Желаемая отгрузка<input name="requested" type="date" min="2027-01-01" max="2027-12-31" value="${order.requested}" ${active ? "disabled" : ""}/></label><label>Старт маршрута<select name="startFrom" ${active ? "disabled" : ""}><option value="veneer" ${order.startFrom === "veneer" ? "selected" : ""}>Подготовленный шпон</option><option value="log" ${order.startFrom === "log" ? "selected" : ""}>Круглый лес · полный маршрут</option></select></label><div class="order-checks"><label><input type="checkbox" name="split" ${order.split ? "checked" : ""} ${active ? "disabled" : ""}/> Разрешить дробление</label><label><input type="checkbox" name="multiplant" ${order.multiplant ? "checked" : ""} ${active ? "disabled" : ""}/> Несколько площадок</label></div></form>
+ <div class="sku-spec">${icon("box", 18)}<span>${attr ? `${esc(attr.length_mm)} × ${esc(attr.width_mm)} × ${esc(attr.thickness_mm)} мм · ${esc(attr.grade)} · ${esc(attr.finish)}` : "Нет размерных атрибутов"} <em>Демонстрационная спецификация</em></span></div>
+ ${
+   active
+     ? `<div class="promise-summary"><div><small>Запрошено</small><strong>${date(order.requested)}</strong></div><div><small>Подтверждено</small><strong>${lines.map((l) => date(l.promised)).join(" / ")}</strong></div><div><small>Текущий прогноз</small><strong class="${lines.some((l) => l.forecast > l.promised) ? "warning" : ""}">${lines.map((l) => date(l.forecast)).join(" / ")}</strong></div><div><small>Объём риска</small><strong class="warning">${fmt(
+         sum(
+           lines.filter((l) => !l.forecast || l.forecast > l.promised),
+           (l) => l.qty,
+         ),
+         1,
+       )} ${d.item.find((i) => i.item === order.item)?.baseuom === "T" ? "т" : "м³"}</strong></div></div>`
+     : `<div class="action-row">${btn(icon("search", 16) + " Проверить aATP", "check-order", "primary")}<span class="secondary small-text">Проверка не списывает квоту и не резервирует материалы.</span></div>`
+ }
+ ${
+   offer || active
+     ? `<div class="offer-heading"><h3>${active ? "Подтверждённые строки и прогноз" : "Предложение обеспечения"}</h3>${badge(active ? "Зафиксировано" : offer?.complete ? "Можно подтвердить" : "Нет полного предложения", active || offer?.complete ? "green" : "amber")}</div><div class="table-wrap"><table class="offer-table">${th(["Площадка / источник", "Объём", "Готовность", "Отгрузка / обещано", "Прогноз / риск", "Квота после", ""])}<tbody>${lines
+         .map((l) => {
+           const q = getQuota(
+             d,
+             w,
+             l.promised.slice(0, 7),
+             l.plant,
+             order.item,
+             order.segment,
+           );
+           return `<tr><td><strong>${esc(d.loc.find((p) => p.loc === l.plant)?.locdescr.replace("Свеза ", ""))}</strong><small>${esc(l.source)}</small></td><td class="bold">${fmt(l.qty, 1)}</td><td>${date(l.ready)}</td><td>${date(l.promised)}</td><td>${date(l.forecast)}${l.forecast > l.promised ? badge("+" + diffDays(l.forecast, l.promised) + " дня", "amber") : ""}<small class="warning">${esc(l.cause)}</small></td><td>${q ? fmt(active ? quotaRemaining(w, q) : quotaRemaining(w, q) - l.qty, 1) : "Нет квоты"}</td><td>${active ? `<button class="text-btn" data-action="batch" data-id="${l.batch}">Партия ${icon("arrow", 14)}</button>${l.shipped >= l.qty ? badge("Отгружено", "green") : `<button class="text-btn" data-action="ship-line" data-id="${l.id}">Отгрузить</button>`}` : ""}</td></tr>`;
+         })
+         .join("")}</tbody></table></div>${
+         offer && !active
+           ? `<div class="offer-reasons">${
+               offer.complete
+                 ? `<p class="positive">${icon("check", 16)} ${fmt(
+                     sum(lines, (l) => l.qty),
+                     1,
+                   )} из ${fmt(order.qty, 1)} обеспечено. ${lines.some((l) => l.promised > order.requested) ? "Часть объёма предложена позднее запроса." : ""}</p>`
+                 : ""
+             }${!offer.complete ? offer.reasons.map((r) => `<p>${icon("alert", 14)} ${esc(r)}</p>`).join("") : ""}</div><div class="action-row">${btn("Подтвердить предложение " + icon("check", 16), "confirm-order", "primary", offer.complete ? "" : "disabled")}<span class="secondary small-text">Единая фиксация квоты, обеспечения и партий.</span></div>`
+           : ""
+       }`
+     : ""
+ }
+ ${
+   active
+     ? `<div class="action-row separated">${btn("Показать на Ганте " + icon("arrow", 15), "order-gantt", "primary")}${btn("Отменить неотгружённое", "cancel-order", "danger")}<span class="secondary small-text">Исходное обещание: ${esc(committed?.originalPromise)}</span></div>${lines
+         .filter((l) => l.forecast > l.promised)
+         .map(
+           (l) =>
+             `<div class="callout warn">${icon("clock")}<div><strong>${l.plant}: риск +${diffDays(l.forecast, l.promised)} дня на ${fmt(l.qty)} ${d.item.find((i) => i.item === order.item)?.baseuom === "T" ? "т" : "м³"}</strong><p>Прогноз не меняет обещание. Для нового обещания проверяется квота месяца отгрузки.</p></div>${btn("Согласовать новый срок", "change-promise", "", 'data-id="' + l.id + '"')}</div>`,
+         )
+         .join("")}`
+     : ""
+ }
+ <details class="alternatives"><summary>Допуски и альтернативные площадки для ${esc(order.item)}</summary><div class="alternative-grid">${d.loc
+   .filter((l) => l.loc_type === "PLANT")
+   .map((l) => {
+     const vs = d.production_version.filter(
+       (v) => v.item === order.item && v.loc === l.loc,
+     );
+     const enabled = vs.filter((v) =>
+       d.availability.some(
+         (a) =>
+           a.scenario === w.scenario &&
+           a.prodsource === v.prodsource &&
+           a.enabled === "1",
+       ),
+     );
+     return `<div><strong>${esc(l.locdescr.replace("Свеза ", ""))}</strong>${badge(enabled.length ? "Допущен" : vs.length ? "Отключён сценарием" : "Нет допуска", enabled.length ? "green" : "")}<small>${enabled.map((v) => esc(v.prodver)).join(" · ") || "Выпуск недоступен"}</small></div>`;
+   })
+   .join("")}</div></details>
+ ${lines.some((l) => l.path.length) ? `<div class="delivery-path"><span class="eyebrow">ДЕМОНСТРАЦИОННЫЙ МАРШРУТ ДОСТАВКИ</span>${lines.map((l) => `<p>${l.path.map((p) => esc(d.loc.find((x) => x.loc === p)?.locdescr || p)).join(" → ")}</p>`).join("")}<small>Обещание задано по дате отгрузки с комбината, не по дате доставки покупателю.</small></div>` : ""}
+ </section></div>`;
+}
