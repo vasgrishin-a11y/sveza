@@ -1,3 +1,4 @@
+import { bufferDiagnostics } from "./model/campaign-planning";
 import { budgetPlan, serviceTarget } from "./model/business-plan";
 import { zipSync, strToU8 } from "fflate";
 import { type Workspace, type Data, type Mode } from "./model/types";
@@ -277,7 +278,53 @@ export function exportWorkspace(
           ...a.costs,
         })),
     },
-    { name: "Кампании", rows: w.campaigns || [] },
+    {
+      name: "Кампании",
+      rows: (w.campaigns || []).map(({ assignments, ...c }) => c),
+    },
+    {
+      name: "Потребности выпуска",
+      rows: Object.values(w.campaignPrograms || {}).flatMap((p) => p.needs),
+    },
+    {
+      name: "Плановые кампании",
+      rows: Object.values(w.campaignPrograms || {}).flatMap((p) =>
+        p.campaigns.map(({ assignments, ...c }) => c),
+      ),
+    },
+    {
+      name: "Распределения выпуска",
+      rows: Object.values(w.campaignPrograms || {}).flatMap((p) =>
+        p.campaigns.flatMap((c) =>
+          c.assignments.map((a) => ({ campaignId: c.id, ...a })),
+        ),
+      ),
+    },
+    {
+      name: "Назначения лотов",
+      rows: (w.campaigns || []).flatMap((l) =>
+        (l.assignments || []).map((a) => ({
+          batch: l.id,
+          planningId: l.planningId,
+          scheduled: l.scheduled > 0,
+          ...a,
+        })),
+      ),
+    },
+    { name: "Баланс партий", rows: w.productionOutputs || [] },
+    { name: "Связи обеспечения", rows: w.supplyFlows || [] },
+    {
+      name: "Ресурсные серии",
+      rows: (w.stageCampaigns || []).map((s) => ({
+        ...s,
+        planningIds: s.planningIds.join(", "),
+        batches: s.batches.join(", "),
+        operationIds: s.operationIds.join(", "),
+      })),
+    },
+    { name: "Буферы НЗП", rows: bufferDiagnostics(d, w) },
+    { name: "Предложения IBP", rows: w.campaignProposals || [] },
+    { name: "Переходы кампаний", rows: w.campaignEconomics || [] },
     { name: "Сверка программы", rows: w.reconciliation || [] },
     {
       name: "Параметры утверждений",

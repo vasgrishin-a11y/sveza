@@ -400,6 +400,11 @@ export function confirmOffer(
   const validation = checkWorkspace(d, next, w.mode);
   if (validation.length)
     throw new Error("Подтверждение отклонено: " + validation.join("; "));
+  for (const l of accepted.lines) {
+    const p = next.campaignPrograms?.[l.promised.slice(0, 7)];
+    if (p) p.status = "stale";
+  }
+  if (next.campaignPrograms) next.reconciliation = [];
   next.revision++;
   next.journal.push({
     date: new Date().toISOString(),
@@ -412,6 +417,37 @@ export function cancelOrder(w: Workspace, id: string): Workspace {
   const next = structuredClone(w),
     o = next.orders.find((o) => o.id === id);
   if (!o || o.status === "CANCELLED") return w;
+  const affected = Object.values(next.campaignPrograms || {}).filter((p) =>
+    p.campaigns.some((c) => c.assignments.some((a) => a.orderId === id)),
+  );
+  if (
+    affected.some((p) =>
+      p.campaigns.some(
+        (c) => c.locked && c.assignments.some((a) => a.orderId === id),
+      ),
+    )
+  )
+    throw new Error(
+      "Заказ связан с фиксированной кампанией; сначала снимите фиксацию",
+    );
+  for (const p of affected) {
+    p.status = "stale";
+    for (const other of next.orders.filter(
+      (other) => other.id !== id && other.status === "CONFIRMED",
+    ))
+      for (const l of other.lines.filter((l) =>
+        l.promised.startsWith(p.month),
+      )) {
+        l.forecast = "";
+        l.cause =
+          "Отмена обязательства: требуется пересчёт кампаний и логистики";
+      }
+  }
+  if (affected.length) {
+    next.reconciliation = [];
+    next.campaignDispatch = [];
+  }
+
   if (o.lines.some((l) => l.shipped > 0)) {
     o.lines = o.lines
       .filter((l) => l.shipped > 0)

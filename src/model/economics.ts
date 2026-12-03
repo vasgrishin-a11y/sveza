@@ -15,6 +15,7 @@ export const COST_LABELS: Record<keyof CostBreakdown, string> = {
   rail: "Железнодорожный транспорт",
   sea: "Морской транспорт",
   holding: "Хранение",
+  transitions: "Дополнительные переходы кампаний",
 };
 export const blankCosts = (): CostBreakdown => ({
   raw: 0,
@@ -25,6 +26,7 @@ export const blankCosts = (): CostBreakdown => ({
   rail: 0,
   sea: 0,
   holding: 0,
+  transitions: 0,
 });
 export function businessEconomics(d: Data, p: Plan, c: Config): Plan {
   if (!d.business_settings) return p;
@@ -155,4 +157,57 @@ export function businessEconomics(d: Data, p: Plan, c: Config): Plan {
   p.margin = sum(p.allocations, (a) => a.margin);
   p.revenue = sum(p.allocations, (a) => a.cost + a.margin);
   return p;
+}
+
+/** Replace, never accumulate, the detailed transition overlay for this month.
+ * Original route setup costs remain inside conversion costs. Only synthetic
+ * extra transition service is charged here. Unsold output is shown separately. */
+export function campaignEconomics(
+  w: import("./types").Workspace,
+  month: string,
+) {
+  if (!w.plan) return;
+  for (const a of w.plan.allocations.filter((a) => a.month === month)) {
+    const old = a.costs?.transitions || 0;
+    a.cost -= old;
+    a.margin += old;
+    if (a.costs) a.costs.transitions = 0;
+  }
+  const rows = new Map<
+    string,
+    { month: string; plant: string; item: string; cost: number; setup: number }
+  >();
+  for (const o of w.operations.filter((o) => o.start.startsWith(month))) {
+    const lot = w.campaigns?.find((c) => c.id === o.batch);
+    if (!lot) continue;
+    const key = o.plant + "|" + lot.item;
+    const r = rows.get(key) || {
+      month,
+      plant: o.plant,
+      item: lot.item,
+      cost: 0,
+      setup: 0,
+    };
+    r.cost += o.transitionCost || 0;
+    r.setup += o.setup;
+    rows.set(key, r);
+  }
+  w.campaignEconomics = [
+    ...(w.campaignEconomics || []).filter((r) => r.month !== month),
+    ...rows.values(),
+  ];
+  for (const r of rows.values()) {
+    const aa = w.plan.allocations.filter(
+      (a) => a.month === month && a.plant === r.plant && a.item === r.item,
+    );
+    const total = sum(aa, (a) => a.qty);
+    for (const a of aa) {
+      const extra = total ? (r.cost * a.qty) / total : 0;
+      a.cost += extra;
+      a.margin -= extra;
+      if (a.costs) a.costs.transitions = extra;
+    }
+  }
+  w.plan.margin = sum(w.plan.allocations, (a) => a.margin);
+  w.plan.revenue = sum(w.plan.allocations, (a) => a.cost + a.margin);
 }

@@ -1,3 +1,4 @@
+import { previewCampaignChange } from "./campaign-transaction";
 /// <reference lib="webworker" />
 import { calculateIBP } from "./ibp";
 import { initialBusiness, calculateBusiness } from "./business-engine";
@@ -7,21 +8,28 @@ self.onmessage = (e) => {
   const { id, data, config, orders } = e.data;
   try {
     const result =
-      e.data.kind === "initial"
-        ? initialBusiness(data)
-        : e.data.kind === "business"
-          ? buildCampaigns(
-              configuredData(data, e.data.workspace.config),
-              calculateBusiness(data, e.data.workspace),
-              e.data.month,
-            )
-          : e.data.kind === "campaigns"
+      e.data.kind === "campaign-command"
+        ? previewCampaignChange(
+            data,
+            e.data.workspace,
+            e.data.month,
+            e.data.command,
+          )
+        : e.data.kind === "initial"
+          ? initialBusiness(data)
+          : e.data.kind === "business"
             ? buildCampaigns(
                 configuredData(data, e.data.workspace.config),
-                e.data.workspace,
+                calculateBusiness(data, e.data.workspace),
                 e.data.month,
               )
-            : null;
+            : e.data.kind === "campaigns"
+              ? buildCampaigns(
+                  configuredData(data, e.data.workspace.config),
+                  e.data.workspace,
+                  e.data.month,
+                )
+              : null;
     self.postMessage(
       result
         ? { id, workspace: result }

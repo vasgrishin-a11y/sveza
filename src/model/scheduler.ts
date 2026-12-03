@@ -1,3 +1,5 @@
+import type { SupplyFlow, ProductionOutput } from "./campaign-types";
+import { operationStage, familyKey } from "./campaign-planning";
 import {
   type Data,
   type Row,
@@ -30,6 +32,7 @@ export interface SchedulingInput {
   downs: Down[];
   earliest?: string;
   forceProduction?: boolean;
+  planning?: { id: string; family: string; source: string };
   replan?: boolean;
   config?: Config;
 }
@@ -93,6 +96,8 @@ export function scheduleBatch(input: SchedulingInput): {
   reservations: Reservation[];
   ready: string;
   cause: string;
+  flows: SupplyFlow[];
+  outputs: ProductionOutput[];
 } {
   const { d, scenario, mode, order, plant, qty, batch } = input,
     c = getCache(d),
@@ -118,6 +123,31 @@ export function scheduleBatch(input: SchedulingInput): {
           }))
       : []),
   ];
+  const flows: SupplyFlow[] = [];
+  const outputs: ProductionOutput[] = [];
+  const flow = (
+    item: string,
+    loc: string,
+    qty: number,
+    source: SupplyFlow["source"],
+    from: string,
+    available: string,
+  ) => {
+    flows.push({
+      id: batch + "-F" + flows.length,
+      batch,
+      planningId: input.planning?.id || "",
+      item,
+      loc,
+      unit: d.item.find((i) => i.item === item)?.baseuom || "",
+      qty,
+      source,
+      from,
+      to: "",
+      available,
+      needed: "",
+    });
+  };
   let counter = 0,
     cause = "";
   const initial = stamp(
@@ -185,7 +215,15 @@ export function scheduleBatch(input: SchedulingInput): {
     q: number,
     needed: number,
     forceMake = false,
-  ): { time: number; predecessor: string; label: string } {
+  ): {
+    time: number;
+    predecessor: string;
+    label: string;
+    flowIds: string[];
+    dependencies: string[];
+  } {
+    const flowIds: string[] = [];
+    const remember = () => flowIds.push(flows.at(-1)!.id);
     const stock = availability(item, loc);
     const used = [...input.reservations, ...reservations]
       .filter((r) => r.item === item && r.loc === loc && r.source === "STOCK")
@@ -202,11 +240,17 @@ export function scheduleBatch(input: SchedulingInput): {
         source: "STOCK",
         date: local(stock.date).slice(0, 10),
       });
+    if (take > EPS) {
+      flow(item, loc, take, "stock", loc, local(stock.date));
+      remember();
+    }
     if (q - take <= EPS)
       return {
         time: Math.max(needed, stock.date),
         predecessor: "",
         label: `${item} · ${loc} · запас`,
+        flowIds,
+        dependencies: [],
       };
     const need = q - take,
       source = (c.sources.get(plant + "|" + item) || [])
@@ -214,10 +258,20 @@ export function scheduleBatch(input: SchedulingInput): {
         .sort((a, b) => a.prodsource.localeCompare(b.prodsource))[0];
     if (source) {
       const built = manufacture(source, need, needed);
+      const produced = built.ids
+        .map((id) => ops.find((o) => o.id === id)!)
+        .filter(Boolean);
+      const total = produced.reduce((s, o) => s + o.qty, 0);
+      for (const op of produced) {
+        flow(item, loc, (need * op.qty) / total, "production", op.id, op.end);
+        remember();
+      }
       return {
         time: built.time,
         predecessor: built.id,
         label: `${item} · ${source.prodsource}`,
+        flowIds,
+        dependencies: built.ids,
       };
     }
     const purch = d.purchsource_sp.find(
@@ -252,10 +306,14 @@ export function scheduleBatch(input: SchedulingInput): {
       source: purch.purchsource,
       date,
     });
+    flow(item, loc, need, "purchase", purch.purchsource, date + "T00:00");
+    remember();
     return {
       time: stamp(date),
       predecessor: "",
       label: `${item} · закупка ${date}`,
+      flowIds,
+      dependencies: [],
     };
   }
   const occupiedByResource = grouped(input.existing, (o) => o.res);
@@ -267,6 +325,11 @@ export function scheduleBatch(input: SchedulingInput): {
     inputLabel: string,
     item: string,
   ): Operation {
+    const operationFamily = input.planning
+      ? d.item.find((i) => i.item === item)?.itemtype === "FG"
+        ? input.planning.family
+        : familyKey(d, plant, item)
+      : undefined;
     const control = mode === "control" && order.id === "D-104";
     const stage = r.res.replace(plant + "_", "");
     const rate = control
@@ -305,9 +368,36 @@ export function scheduleBatch(input: SchedulingInput): {
               ]
             : [];
         });
-    let best: { start: number; end: number; res: string } | undefined;
+    let best:
+      | {
+          start: number;
+          end: number;
+          res: string;
+          transition: number;
+          cost: number;
+        }
+      | undefined;
     for (let line = 1; line <= n; line++) {
       const res = n === 1 ? r.res : r.res + "#" + line;
+      const previous = [
+        ...(occupiedByResource.get(res) || []),
+        ...ops.filter((o) => o.res === res),
+      ]
+        .sort((a, b) => a.end.localeCompare(b.end))
+        .at(-1);
+      const policy = d.campaign_policy?.find(
+        (p) => p.stage === operationStage({ pool: r.res }),
+      );
+      const same =
+        previous?.family === operationFamily && previous?.item === item;
+      const transition = input.planning
+        ? same
+          ? 0
+          : num(previous ? policy?.change_hours : policy?.start_hours)
+        : 0;
+      const actualDuration = duration + Math.ceil(transition * 60) * 60000;
+      const appendFrom =
+        input.planning && previous ? Date.parse(previous.end + "Z") : 0;
       const occupied = [
         ...(occupiedByResource.get(res) || []),
         ...(line === 1 && res !== r.res
@@ -322,16 +412,23 @@ export function scheduleBatch(input: SchedulingInput): {
         ]);
       occupied.sort((a, b) => a[0] - b[0]);
       for (const [ws, we] of windows) {
-        let start = Math.ceil(Math.max(ws, earliest) / 60000) * 60000;
+        let start =
+          Math.ceil(Math.max(ws, earliest, appendFrom) / 60000) * 60000;
         if (best && start >= best.start) break;
         for (const [bs, be] of occupied) {
           if (be <= start) continue;
-          if (bs >= start + duration) break;
+          if (bs >= start + actualDuration) break;
           start = Math.max(start, be);
         }
-        if (start + duration <= we + 1) {
+        if (start + actualDuration <= we + 1) {
           if (!best || start < best.start)
-            best = { start, end: start + duration, res };
+            best = {
+              start,
+              end: start + actualDuration,
+              res,
+              transition,
+              cost: transition * num(policy?.service_rub_hour),
+            };
           break;
         }
       }
@@ -355,7 +452,11 @@ export function scheduleBatch(input: SchedulingInput): {
       predecessor,
       input: inputLabel,
       sourceRows: r.source_rows,
-      setup,
+      setup: setup + best.transition,
+      transitionHours: best.transition,
+      transitionCost: best.cost,
+      planningId: input.planning?.id,
+      family: operationFamily,
       rate,
       fixed: false,
       materialDate: local(earliest),
@@ -367,7 +468,7 @@ export function scheduleBatch(input: SchedulingInput): {
     source: Row,
     volume: number,
     earliest: number,
-  ): { time: number; id: string } {
+  ): { time: number; id: string; ids: string[] } {
     const version = c.versions.get(source.prodsource)!;
     const increment = num(version.qty_increment) || 0.1;
     volume = Math.max(
@@ -376,6 +477,10 @@ export function scheduleBatch(input: SchedulingInput): {
     );
     let at = earliest;
     const inputs: string[] = [];
+    const componentFlows: string[] = [];
+    const componentPreds: string[] = [];
+    const firstOps: Operation[] = [];
+    const lastIds: string[] = [];
     let materialPred = "";
     for (const comp of c.comps.get(source.prodsource) || []) {
       const result = reserve(
@@ -394,6 +499,8 @@ export function scheduleBatch(input: SchedulingInput): {
             "FACE_REPAIR",
           ].includes(comp.component),
       );
+      componentFlows.push(...result.flowIds);
+      componentPreds.push(...result.dependencies);
       at = Math.max(at, result.time);
       inputs.push(result.label);
       if (result.predecessor) materialPred = result.predecessor;
@@ -410,15 +517,46 @@ export function scheduleBatch(input: SchedulingInput): {
         lt = at;
       for (const r of c.ops.get(v.routing) || []) {
         const op = place(r, q, lt, prev, inputs.join("; "), source.item);
+        if (prev === materialPred) {
+          op.dependencies = [...componentPreds];
+          firstOps.push(op);
+        } else op.dependencies = [prev];
         lt = Date.parse(op.end + "Z");
         prev = op.id;
+      }
+      if (prev) {
+        lastIds.push(prev);
+        outputs.push({
+          id: batch + "-OUT" + outputs.length,
+          batch,
+          planningId: input.planning?.id || "",
+          operationId: prev,
+          item: source.item,
+          loc: source.default_output_loc,
+          unit: d.item.find((i) => i.item === source.item)?.baseuom || "",
+          qty: q,
+          consumed: 0,
+          allocated: 0,
+          residual: 0,
+        });
       }
       if (lt >= end) {
         end = lt;
         last = prev;
       }
     }
-    return { time: end, id: last };
+    for (const fid of componentFlows) {
+      const f = flows.find((f) => f.id === fid)!;
+      const original = f.qty;
+      firstOps.forEach((op, i) => {
+        const link = i === 0 ? f : { ...f, id: batch + "-F" + flows.length };
+        if (i > 0) flows.push(link);
+        link.qty = (original * op.qty) / volume;
+        link.to = op.id;
+        link.needed = op.start;
+      });
+    }
+    return { time: end, id: last, ids: lastIds };
   }
   // Stock of the exact FG SKU is used only for network orders; none is supplied in the D-104 lab.
   let fgTake = 0;
@@ -455,11 +593,15 @@ export function scheduleBatch(input: SchedulingInput): {
         reservations,
         ready: local(Math.max(initial, stock.date)).slice(0, 10),
         cause: "",
+        flows,
+        outputs,
       };
     }
   }
-  const sources = (c.sources.get(plant + "|" + order.item) || []).filter((r) =>
-    enabled.has(r.prodsource),
+  const sources = (c.sources.get(plant + "|" + order.item) || []).filter(
+    (r) =>
+      enabled.has(r.prodsource) &&
+      (!input.planning?.source || r.prodsource === input.planning.source),
   );
   if (!sources.length)
     throw new Error(`Нет допуска ${plant}/${order.item} в ${scenario}`);
@@ -467,6 +609,8 @@ export function scheduleBatch(input: SchedulingInput): {
   let lastError = "Нет подходящего маршрута";
   for (const source of sources) {
     ops.length = 0;
+    flows.length = 0;
+    outputs.length = 0;
     reservations.length = 0;
     counter = 0;
     try {
@@ -484,6 +628,22 @@ export function scheduleBatch(input: SchedulingInput): {
             : "2027-01-01",
         });
       const result = manufacture(source, qty - fgTake, initial);
+      let toAllocate = qty - fgTake;
+      for (const output of outputs) {
+        output.consumed = flows
+          .filter(
+            (f) => f.source === "production" && f.from === output.operationId,
+          )
+          .reduce((s, f) => s + f.qty, 0);
+        if (result.ids.includes(output.operationId)) {
+          output.allocated = Math.min(toAllocate, output.qty);
+          toAllocate -= output.allocated;
+        }
+        output.residual = Math.max(
+          0,
+          output.qty - output.consumed - output.allocated,
+        );
+      }
       if (downs.some((x) => x.plant === plant && x.res.includes("LAM")))
         cause = "Простой ламинирования";
       return {
@@ -491,6 +651,8 @@ export function scheduleBatch(input: SchedulingInput): {
         reservations: [...reservations],
         ready: local(result.time).slice(0, 10),
         cause,
+        flows,
+        outputs,
       };
     } catch (e) {
       lastError = (e as Error).message;
@@ -509,6 +671,10 @@ export function checkSchedule(ops: Operation[], downs: Down[] = []): string[] {
   }
   for (const o of ops) {
     if (o.end <= o.start) errors.push(`Длительность ${o.id}`);
+    for (const dep of o.dependencies || []) {
+      const parent = ids.get(dep);
+      if (parent && parent.end > o.start) errors.push(`Зависимость ${o.id}`);
+    }
     const p = ids.get(o.predecessor);
     if (p && p.end > o.start) errors.push(`Предшествование ${o.id}`);
     if (o.materialDate > o.start) errors.push(`Материал ${o.id}`);

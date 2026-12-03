@@ -192,7 +192,7 @@ export function ordersScreen(c: Context) {
  }
  ${
    active
-     ? `<div class="action-row separated">${btn("Показать на Ганте " + icon("arrow", 15), "order-gantt", "primary")}${btn("Отменить неотгружённое", "cancel-order", "danger")}<span class="secondary small-text">Исходное обещание: ${esc(committed?.originalPromise)}</span></div>${lines
+     ? `<div class="action-row separated">${btn("Показать на Ганте " + icon("arrow", 15), "order-gantt", "primary")}${btn("Плановые кампании", "order-planning", "outline")}${btn("Отменить неотгружённое", "cancel-order", "danger")}<span class="secondary small-text">Исходное обещание: ${esc(committed?.originalPromise)}</span></div>${lines
          .filter((l) => l.forecast > l.promised)
          .map(
            (l) =>

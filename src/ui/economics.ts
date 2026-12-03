@@ -75,7 +75,7 @@ export function economicsScreen(c: Context) {
     "Взаимоисключающие статьи; сырьё и полуфабрикаты не считаются повторно",
     `<div class="cost-bars">${Object.entries(COST_LABELS)
       .map(([key, label]) => {
-        const value = costs[key as keyof typeof costs];
+        const value = costs[key as keyof typeof costs] || 0;
         return `<button data-action="cost-detail" data-id="${key}"><span>${label}</span><i style="width:${costTotal ? (value / costTotal) * 65 : 0}%"></i><strong>${fmt(value / 1e6, 2)} млн ₽</strong><small>${fmt(costTotal ? (value / costTotal) * 100 : 0, 1)}%</small></button>`;
       })
       .join(
