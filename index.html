@@ -1,1 +1,116 @@
-<!doctype html><html lang="ru"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1.0"/><meta name="theme-color" content="#123e35"/><title>In.Plan × Свеза — планирование дивизиона</title></head><body><div id="app"><div class="boot">In.Plan <span>Загружаем модель дивизиона…</span></div></div><script type="module" src="./src/main.ts"></script></body></html>
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#123e35" />
+    <title>In.Plan × Свеза — планирование дивизиона</title>
+    <style>
+      .boot {
+        min-height: 90vh;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 16px;
+        padding: 24px;
+        box-sizing: border-box;
+        font:
+          30px system-ui,
+          sans-serif;
+        color: #173e33;
+        text-align: center;
+      }
+      .boot span,
+      .boot p {
+        max-width: 680px;
+        font-size: 15px;
+        line-height: 1.7;
+      }
+      .boot h1 {
+        font-size: 26px;
+      }
+      .boot button {
+        padding: 12px 18px;
+        border: 1px solid #b1c79b;
+        border-radius: 5px;
+        background: #f4f7ee;
+        color: #234e35;
+        cursor: pointer;
+        font:
+          14px system-ui,
+          sans-serif;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="app" data-startup="loading">
+      <div class="boot" role="status" aria-live="polite">
+        In.Plan <span id="boot-status">Загружаем модель дивизиона…</span>
+      </div>
+    </div>
+    <!-- Plain JavaScript deliberately runs BEFORE the module graph. It also
+         handles an unbuilt repository served with a .ts MIME type error. -->
+    <script>
+      (function () {
+        var root = document.getElementById("app");
+        var finished = false;
+        var timer = setTimeout(function () {
+          fail(
+            "Запуск занял слишком много времени. Проверьте соединение и повторите загрузку. На статический хостинг нужно публиковать содержимое dist/ после команды npm run build, а не исходники TypeScript.",
+          );
+        }, 90000);
+        function fail(detail) {
+          if (finished) return;
+          finished = true;
+          clearTimeout(timer);
+          root.dataset.startup = "error";
+          var panel = document.createElement("div");
+          panel.className = "boot error";
+          panel.setAttribute("role", "alert");
+          var title = document.createElement("h1");
+          title.textContent = "Не удалось загрузить дашборд";
+          var text = document.createElement("p");
+          text.textContent = detail;
+          var retry = document.createElement("button");
+          retry.textContent = "Повторить загрузку";
+          retry.onclick = function () {
+            location.reload();
+          };
+          panel.append(title, text, retry);
+          root.replaceChildren(panel);
+        }
+        window.addEventListener("inplan:ready", function () {
+          finished = true;
+          clearTimeout(timer);
+          root.dataset.startup = "ready";
+        });
+        window.addEventListener("inplan:boot-error", function (event) {
+          fail(String(event.detail || "Неизвестная ошибка запуска"));
+        });
+        window.addEventListener(
+          "error",
+          function (event) {
+            if (
+              event.target instanceof HTMLScriptElement &&
+              event.target.type === "module"
+            ) {
+              fail(
+                "Не удалось загрузить JavaScript приложения. Публикуйте готовую папку dist/ после npm run build. Для GitHub Pages выберите источник GitHub Actions: workflow собирает и публикует приложение автоматически.",
+              );
+            } else if (event.error) {
+              fail("Ошибка запуска: " + event.message);
+            }
+          },
+          true,
+        );
+      })();
+    </script>
+    <noscript
+      ><div class="boot">
+        <p>Для работы In.Plan необходимо включить JavaScript в браузере.</p>
+      </div></noscript
+    >
+    <script type="module" src="./src/bootstrap.ts"></script>
+  </body>
+</html>
