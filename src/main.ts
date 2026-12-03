@@ -1,146 +1,145 @@
 import "./style.css";
-import { createCalculator } from "./calculator";
-import { fetchText } from "./model/http";
 import { loadData } from "./data-loader";
+import { fetchText } from "./model/http";
 import { validateData } from "./model/data";
+import {
+  businessData,
+  configuredData,
+  monthlySchedulingData,
+} from "./model/business-data";
+import { businessCalculator } from "./business-calculator";
 import {
   type Data,
   type Workspace,
-  type Mode,
-  type Scenario,
   type Order,
   type Offer,
-  type Plan,
+  type Config,
   type Down,
-  defaults,
+  sum,
   num,
   addDays,
-  sum,
 } from "./model/types";
-import { controlIBP, checkPlan } from "./model/ibp";
-import {
-  createWorkspace,
-  offerOrder,
-  confirmOffer,
-  cancelOrder,
-  quotas,
-  quotaRemaining,
-  replan,
-  forecastDeviations,
-  publishPlan,
-  changePromise,
-  checkWorkspace,
-  transferQuota,
-  shipLine,
-} from "./model/orders";
 import {
   loadWorkspaces,
   saveWorkspaces,
   loadUI,
   saveUI,
   resetStorage,
-  workspaceKey,
 } from "./store";
-import type { UIState, Context } from "./ui/context";
 import {
-  esc,
-  fmt,
-  date,
-  month,
-  icon,
-  badge,
-  btn,
-  groupNames,
-  scenarioNames,
-} from "./ui/helpers";
+  createWorkspace,
+  offerOrder,
+  confirmOffer,
+  cancelOrder,
+  quotas,
+  quotaUsage,
+  publishPlan,
+  changePromise,
+  shipLine,
+} from "./model/orders";
+import { controlIBP } from "./model/ibp";
+import { moveCampaign } from "./model/campaigns";
+import { checkSchedule } from "./model/scheduler";
+import { esc, fmt, month, date, icon, btn, groupNames } from "./ui/helpers";
+import type { UIState, Context } from "./ui/context";
 import { overview } from "./ui/overview";
-import { serviceScreen } from "./ui/service";
-import { economicsScreen } from "./ui/economics";
-import { loadDemoPortfolio } from "./model/demo-portfolio";
 import { planScreen, compareScreen } from "./ui/plan";
+import { serviceScreen } from "./ui/service";
 import { ordersScreen } from "./ui/orders";
 import { ganttScreen } from "./ui/gantt";
 import { routesScreen, sourcesScreen } from "./ui/routes";
+import { mapNodeDetails } from "./ui/map";
+import { COST_LABELS } from "./model/economics";
+import { parameters, workspaceStrip, approvalReview } from "./ui/workspace";
 import { exportWorkspace } from "./export";
 const root = document.querySelector<HTMLDivElement>("#app")!;
 const ui: UIState = {
   screen: "overview",
   mode: "network",
   scenario: "BASE",
-  month: "2027-04",
+  month: "2027-01",
   plant: "ALL",
   group: "ALL",
-  orderId: "D-104",
+  orderId: "",
   role: "Руководитель",
   redistributed: false,
-  ganttStart: "2027-04-14",
+  ganttStart: "2027-01-01",
   ganttOnly: false,
   routeItem: "FILM",
-  compare: "TM_RESTART",
+  compare: "",
   detailTab: "plan",
   search: "",
-  mapRoutes: false,
+  mapRoutes: true,
+  editionId: "ED-2027-01",
+  caseId: "CASE-BASE",
+  analyticsUnit: "M3",
+  granularity: "group",
+  ganttDays: 31,
+  ganttLinks: true,
+  ganttCascade: true,
+  ganttSelected: [],
   ...loadUI(),
 };
+let originalData: Data;
 let data: Data,
   world: any,
   workspaces = loadWorkspaces(),
-  offer: Offer | undefined,
-  draft: Order | undefined,
-  comparison: Plan | undefined,
   busy = false,
   modal = "",
-  errors: string[] = [];
-const currentKey = () => workspaceKey(ui.mode, ui.scenario);
-const ws = () => workspaces[currentKey()];
+  offer: Offer | undefined,
+  draft: Order | undefined;
+const engine = businessCalculator();
+const key = () => ui.caseId || "CASE-BASE";
+const ws = () => workspaces[key()];
 const nav = [
   ["overview", "grid", "Обзор дивизиона"],
   ["plan", "chart", "Месячный план IBP"],
-  ["service", "check", "Сервис и риски"],
-  ["economics", "chart", "Экономика и спрос"],
-  ["orders", "orders", "Квоты и заказы"],
-  ["gantt", "gantt", "Суточное расписание"],
-  ["routes", "route", "Технология"],
-  ["compare", "compare", "Сравнение A/B"],
+  ["service", "check", "Клиентский сервис и риски"],
+  ["orders", "orders", "Управление заказами"],
+  ["gantt", "gantt", "Графикование кампаний"],
+  ["compare", "compare", "Сравнение решений"],
+  ["routes", "route", "Технологии"],
 ];
 const titles: Record<string, [string, string]> = {
-  economics: [
-    "Экономика и спрос",
-    "Продуктовые направления, покупатели и обеспеченный спрос",
+  overview: [
+    "Обзор дивизиона",
+    "Бизнес-план, экономика, клиентский сервис и ограничения",
+  ],
+  plan: [
+    "Месячный план IBP",
+    "Спрос → выпуск → материалы → ресурсы → обязательства",
   ],
   service: [
     "Клиентский сервис и риски",
-    "Прогноз исполнения исходных обязательств · без подмены факта",
+    "Прогноз отгрузок относительно исходных обещаний",
   ],
-  overview: [
-    "Обзор дивизиона",
-    "План продаж, производства и запасов в едином контуре",
-  ],
-  plan: ["Месячный план IBP", "От спроса и ресурсов — к согласованному плану"],
   orders: [
-    "Квоты и клиентские заказы",
-    "Коммерческая квота и физическая доступность — раздельно",
+    "Управление заказами",
+    "Портфель, квоты, обеспечение и обещания клиентам",
   ],
   gantt: [
-    "Суточное расписание",
-    "От обещания клиенту — к конкретной линии и дню",
-  ],
-  routes: [
-    "Технологические маршруты",
-    "Материалы, операции и альтернативы изготовления",
+    "Графикование кампаний",
+    "Заказы и прогноз в едином ресурсном расписании",
   ],
   compare: [
-    "Сравнение сценариев",
-    "Оцените влияние решений на выпуск, сервис и маржу",
+    "Сравнение решений",
+    "Версии и сценарии: экономика, сервис и параметры",
   ],
-  sources: [
-    "Данные и источники",
-    "Прозрачные допущения и проверяемая расчётная модель",
-  ],
+  routes: ["Технологии", "Продукты, материалы и производственные переделы"],
+  sources: ["Данные и методика", "Учебная модель, источники и допущения"],
 };
-const calculatePlan = createCalculator();
-function calculate(config = ws().config, orders = ws().orders): Promise<Plan> {
-  return calculatePlan(data, config, orders);
+function context(): Context {
+  return {
+    d: data,
+    w: ws(),
+    ui,
+    world,
+    busy,
+    offer,
+    draft,
+    dataErrors: [],
+    workspaces: Object.values(workspaces),
+  };
 }
 function persist() {
   try {
@@ -148,251 +147,23 @@ function persist() {
     saveUI(ui);
   } catch {
     toast(
-      "Не удалось сохранить состояние: проверьте доступное место браузера.",
+      "Состояние не сохранено: недостаточно места в браузере. Экспортируйте Excel.",
       "error",
     );
   }
 }
 function toast(text: string, kind = "success") {
-  let el = document.querySelector(".toast");
-  if (el) el.remove();
-  el = document.createElement("div");
+  document.querySelector(".toast")?.remove();
+  const el = document.createElement("div");
   el.className = "toast " + kind;
   el.setAttribute("role", "status");
   el.textContent = text;
   document.body.append(el);
-  setTimeout(() => el?.remove(), 6500);
-}
-function context(): Context {
-  return {
-    d: data,
-    w: ws(),
-    ui,
-    offer,
-    draft,
-    world,
-    busy,
-    comparison,
-    dataErrors: errors,
-  };
-}
-function controlPlan(w: Workspace): Plan {
-  const r = controlIBP(ui.redistributed, w.config.capacityFactor * 580);
-  const cfg = { ...w.config };
-  return {
-    id: "CONTROL-" + w.scenario,
-    config: cfg,
-    rows: r.rows.map((x) => ({
-      month: "2027-04",
-      plant: x.plant,
-      item: "FILM",
-      group: "PLY",
-      unit: "M3",
-      opening: x.opening,
-      production: x.production,
-      shipments: x.shipments,
-      closing: x.closing,
-      reference: x.plant === "KS" ? 680 : 300,
-    })),
-    demand: r.rows.map((x) => ({
-      id: "CTRL-" + x.plant,
-      month: "2027-04",
-      item: "FILM",
-      customer: "C011",
-      segment: "DIST",
-      unit: "M3",
-      requested: x.shipments,
-      covered: x.shipments,
-      reason: "",
-      allocations: [
-        {
-          plant: x.plant,
-          qty: x.shipments,
-          source: "CONTROL",
-          path: [x.plant + "_FG", "C011"],
-          cost: 0,
-          margin: 0,
-          segment: "DIST",
-          item: "FILM",
-          month: "2027-04",
-          customer: "C011",
-        },
-      ],
-    })),
-    allocations: r.rows.flatMap((x) => [
-      {
-        plant: x.plant,
-        qty: x.shipments * 0.3,
-        source: "CONTROL",
-        path: [x.plant + "_FG", "C011"],
-        cost: 0,
-        margin: 0,
-        segment: "DIST",
-        item: "FILM",
-        month: "2027-04",
-        customer: "C011",
-      },
-      {
-        plant: x.plant,
-        qty: x.shipments * 0.7,
-        source: "CONTROL",
-        path: [x.plant + "_FG", "C011"],
-        cost: 0,
-        margin: 0,
-        segment: "OTHER",
-        item: "FILM",
-        month: "2027-04",
-        customer: "C011",
-      },
-    ]),
-    loads: [],
-    materials: [],
-    margin: 0,
-    revenue: 0,
-    warnings: [],
-  };
-}
-async function ensureWorkspace(inherit = true) {
-  const k = currentKey();
-  if (!workspaces[k]) {
-    const base = workspaces[workspaceKey(ui.mode, "BASE")];
-    if (inherit && ui.scenario !== "BASE" && base) {
-      const copy = structuredClone(base);
-      copy.scenario = ui.scenario;
-      copy.config = {
-        ...copy.config,
-        scenario: ui.scenario,
-        name: ui.scenario,
-      };
-      copy.versions = [];
-      delete copy.plan;
-      workspaces[k] = copy;
-      if (ui.scenario === "LAM_OUTAGE")
-        workspaces[k] = replan(data, copy, ui.mode, {
-          id: "SCENARIO-LAM",
-          plant: "KS",
-          res: "KS_LAM",
-          start: "2027-04-18T00:00",
-          end: "2027-04-20T00:00",
-          reason: "Сценарий LAM_OUTAGE",
-        });
-    } else workspaces[k] = createWorkspace(data, ui.scenario, ui.mode);
-  }
-  ws().mode = ui.mode;
-  if (ui.mode === "control") {
-    ws().plan = controlPlan(ws());
-    ws().calculatedAt = new Date().toISOString();
-    return;
-  }
-  if (!ws().plan) {
-    busy = true;
-    render();
-    try {
-      workspaces[k].plan = await calculate(
-        workspaces[k].config,
-        workspaces[k].orders,
-      );
-      workspaces[k].calculatedAt = new Date().toISOString();
-    } finally {
-      busy = false;
-    }
-    persist();
-  }
-}
-function render() {
-  if (!data || !ws()) return;
-  const w = ws(),
-    c = context(),
-    [title, subtitle] = titles[ui.screen] || titles.overview;
-  const content =
-    ui.screen === "overview"
-      ? overview(c)
-      : ui.screen === "economics"
-        ? economicsScreen(c)
-        : ui.screen === "service"
-          ? serviceScreen(c)
-          : ui.screen === "plan"
-            ? planScreen(c)
-            : ui.screen === "orders"
-              ? ordersScreen(c)
-              : ui.screen === "gantt"
-                ? ganttScreen(c)
-                : ui.screen === "routes"
-                  ? routesScreen(c)
-                  : ui.screen === "compare"
-                    ? compareScreen(c)
-                    : sourcesScreen(c);
-  root.innerHTML = `<a class="skip-link" href="#main-content">Перейти к содержимому</a><aside class="sidebar" aria-label="Основная навигация"><a class="brand" href="#overview" data-action="navigate" data-id="overview"><img class="inplan-logo" src="${import.meta.env.BASE_URL}brand/inplan-logo.png" width="158" height="42" alt="In.Plan"/></a><div class="workspace-brand"><div class="sveza-logo">свеза<span>↗</span></div><div>Плитный дивизион<span>Планирование цепочки поставок</span></div></div><div class="nav-label">РАБОЧЕЕ ПРОСТРАНСТВО</div><nav>${nav.map(([id, ic, label]) => `<button data-action="navigate" data-id="${id}" class="nav-item ${ui.screen === id ? "active" : ""}">${icon(ic, 19)}<span>${label}</span>${id === "orders" ? '<span class="nav-count">' + w.orders.filter((o) => o.status === "REQUEST").length + "</span>" : ""}</button>`).join("")}</nav><div class="sidebar-demo"><span class="demo-symbol">${icon("leaf", 19)}</span><span class="eyebrow">СКВОЗНОЙ СЦЕНАРИЙ</span><strong>Один заказ.<br>Весь контур планирования.</strong><p>Д‑104 · 120 м³<br>Ламинированная фанера</p><button data-action="control-demo">Начать показ ${icon("arrow", 16)}</button></div><div class="sidebar-bottom"><button class="nav-item ${ui.screen === "sources" ? "active" : ""}" data-action="navigate" data-id="sources">${icon("help", 18)}<span>Данные и источники</span></button><button class="nav-item" data-action="reset">${icon("refresh", 18)}<span>Сбросить демо</span></button><div class="offline"><i></i> Автономное демо<span>v1.0</span></div></div></aside>
- <div class="main-shell"><header class="topbar"><div class="breadcrumb">Рабочее пространство ${icon("chevron", 13)} <strong>Свеза</strong> <span class="environment">DEMO</span></div><div class="topbar-right"><span class="local-status"><i></i> Сохранение в браузере</span><span class="divider"></span>${icon("user", 18)}<select id="role" aria-label="Роль">${["Руководитель", "Тактический планировщик", "Менеджер продаж", "Планировщик производства"].map((r) => `<option ${r === ui.role ? "selected" : ""}>${r}</option>`).join("")}</select><span class="avatar">СП</span></div></header>
- <main id="main-content" tabindex="-1"><div class="page-heading"><div><div class="eyebrow">ИНТЕГРИРОВАННОЕ ПЛАНИРОВАНИЕ <span>/</span> 2027</div><h1>${title}</h1><p>${subtitle}</p></div><div class="heading-actions">${btn(icon("download", 16) + " Экспорт Excel", "export", "outline")}${btn(icon("settings", 16) + " Параметры расчёта", "config", "primary")}</div></div>
- <div class="filterbar"><label>Режим<select id="mode"><option value="network" ${ui.mode === "network" ? "selected" : ""}>Сеть · 7 комбинатов</option><option value="control" ${ui.mode === "control" ? "selected" : ""}>Контрольный Д‑104</option></select></label><label>Период<select id="month">${Array.from(
-   { length: 12 },
-   (_, i) => `2027-${String(i + 1).padStart(2, "0")}`,
- )
-   .map(
-     (m) =>
-       `<option value="${m}" ${ui.month === m ? "selected" : ""}>${month(m)}</option>`,
-   )
-   .join(
-     "",
-   )}</select></label><label>Площадка<select id="plant"><option value="ALL">Все комбинаты</option>${data.loc
-   .filter((l) => l.loc_type === "PLANT")
-   .map(
-     (l) =>
-       `<option value="${l.loc}" ${ui.plant === l.loc ? "selected" : ""}>${esc(l.locdescr.replace("Свеза ", ""))}</option>`,
-   )
-   .join(
-     "",
-   )}</select></label><label>Продуктовая группа<select id="group">${Object.entries(
-   groupNames,
- )
-   .filter(([k]) => k !== "FILM")
-   .map(
-     ([k, v]) =>
-       `<option value="${k}" ${ui.group === k ? "selected" : ""}>${v}</option>`,
-   )
-   .join(
-     "",
-   )}</select></label><label class="scenario-select">Сценарий<select id="scenario">${Object.entries(
-   scenarioNames,
- )
-   .map(
-     ([k, v]) =>
-       `<option value="${k}" ${ui.scenario === k ? "selected" : ""}>${v}</option>`,
-   )
-   .join("")}</select></label></div>
- <div class="versionbar"><span><i class="status-dot"></i> ${ui.mode === "control" ? "Контрольный стенд ТЗ 1.1" : "Демонстрационный сетевой план"} <span class="separator">/</span> <b>${esc(w.versions.at(-1)?.id || "Исходная публикация CSV")}</b>${busy ? ' <span class="calculating">· Расчёт…</span>' : ""}</span><span>Горизонт: январь — декабрь 2027 <span class="separator">·</span> ${w.plan ? "Расчёт: " + esc((w.calculatedAt || "").slice(0, 10)) : "Загрузка модели"}</span></div>
- ${busy && !w.plan ? `<div class="loading-panel"><div class="spinner"></div><h2>Считаем сквозной план</h2><p>7 комбинатов · 104 варианта изготовления · все уровни состава материалов (BOM)</p></div>` : content}
- <footer><span>In.Plan × Свеза <i>·</i> Демонстрационные данные, не отчётность компании</span><button data-action="navigate" data-id="sources">Методика и источники ${icon("external", 12)}</button></footer></main></div><div id="modal-root">${modal}</div>`;
-  root
-    .querySelectorAll<HTMLElement>(".table-wrap,.gantt-scroll")
-    .forEach((el) => {
-      el.tabIndex = 0;
-      el.setAttribute("role", "region");
-      el.setAttribute(
-        "aria-label",
-        el.querySelector("caption")?.textContent ||
-          el.closest("section")?.querySelector("h2")?.textContent ||
-          "Таблица данных, горизонтальная прокрутка",
-      );
-    });
-}
-function openModal(title: string, body: string, wide = false) {
-  modal = `<div class="modal-backdrop"><section class="modal ${wide ? "wide" : ""}" role="dialog" aria-modal="true" aria-label="${esc(title)}"><div class="modal-head"><h2>${title}</h2><button class="icon-btn" data-action="close-modal" aria-label="Закрыть">${icon("close")}</button></div>${body}</section></div>`;
-  render();
-  setTimeout(
-    () =>
-      document
-        .querySelector<HTMLElement>(".modal input,.modal button")
-        ?.focus(),
-    0,
-  );
-}
-function closeModal() {
-  modal = "";
-  render();
+  setTimeout(() => el.remove(), 6500);
 }
 function navigate(id: string) {
+  const finance = id === "economics";
+  if (finance) id = "overview";
   if (["stocks", "loads", "shortage", "versions"].includes(id)) {
     ui.detailTab = id;
     ui.screen = "plan";
@@ -400,288 +171,378 @@ function navigate(id: string) {
     ui.screen = id;
     if (id === "plan") ui.detailTab = "plan";
   }
+  modal = "";
   offer = undefined;
   draft = undefined;
   persist();
   render();
-  window.scrollTo(0, 0);
+  if (finance)
+    document.getElementById("cost-panel")?.scrollIntoView({ block: "start" });
+  else window.scrollTo(0, 0);
 }
-async function runCalculation() {
-  const k = currentKey();
+function modalOpen(title: string, body: string, wide = false) {
+  modal = `<div class="modal-backdrop"><section class="modal ${wide ? "wide" : ""}" role="dialog" aria-modal="true" aria-label="${esc(title)}"><div class="modal-head"><h2>${esc(title)}</h2><button class="icon-btn" data-action="close-modal" aria-label="Закрыть">×</button></div><div class="modal-body">${body}</div></section></div>`;
+  render();
+  setTimeout(
+    () =>
+      document
+        .querySelector<HTMLElement>(".modal input,.modal select,.modal button")
+        ?.focus(),
+    0,
+  );
+}
+function render() {
+  if (!data || !ws()) {
+    root.innerHTML =
+      '<div class="boot"><h1>In.Plan</h1><p>Формируем Бизнес-план, портфель и январские кампании…</p></div>';
+    return;
+  }
+  const w = ws(),
+    c = context(),
+    [title, sub] = titles[ui.screen] || titles.overview;
+  document.body.dataset.nav = ui.navTop
+    ? "top"
+    : ui.navCollapsed
+      ? "collapsed"
+      : "left";
+  const content =
+    ui.screen === "overview"
+      ? overview(c)
+      : ui.screen === "plan"
+        ? workspaceStrip(c) + planScreen(c)
+        : ui.screen === "orders"
+          ? ordersScreen(c)
+          : ui.screen === "gantt"
+            ? ganttScreen(c)
+            : ui.screen === "service"
+              ? serviceScreen(c)
+              : ui.screen === "compare"
+                ? compareScreen(c)
+                : ui.screen === "routes"
+                  ? routesScreen(c)
+                  : sourcesScreen(c);
+  const editions = [
+    ...new Map(
+      Object.values(workspaces).map((w) => [w.meta!.editionId, w.meta!]),
+    ).values(),
+  ];
+  root.innerHTML = `<a class="skip-link" href="#main-content">Перейти к содержимому</a><aside class="sidebar" aria-label="Основная навигация"><a class="brand" href="#overview" data-action="navigate" data-id="overview"><img class="inplan-logo" src="${import.meta.env.BASE_URL}brand/inplan-logo.png" alt="In.Plan" width="158" height="42"/></a><div class="workspace-brand"><div class="sveza-logo">свеза<span>↗</span></div><div>Плитный дивизион<span>Интегрированное планирование</span></div></div><nav>${nav.map(([id, ic, label]) => `<button class="nav-item ${ui.screen === id ? "active" : ""}" data-action="navigate" data-id="${id}" title="${label}">${icon(ic, 19)}<span>${label}</span></button>`).join("")}</nav><div class="sidebar-bottom"><button class="nav-item" data-action="navigate" data-id="sources">${icon("help", 18)}<span>Данные и методика</span></button><button class="nav-item" data-action="reset">${icon("refresh", 18)}<span>Сбросить демо</span></button><div class="offline">Учебные данные · автономно</div></div></aside><div class="main-shell"><header class="topbar"><div class="navigation-tools"><button class="icon-btn" data-action="nav-collapse" aria-label="${ui.navCollapsed ? "Развернуть" : "Свернуть"} меню" aria-expanded="${!ui.navCollapsed}">☰</button><button class="icon-btn" data-action="nav-position" aria-label="${ui.navTop ? "Перенести меню влево" : "Перенести меню наверх"}">▤</button><span>Свеза / Планирование 2027</span></div><span class="environment">УЧЕБНАЯ МОДЕЛЬ · на 01.01.2027</span></header><main id="main-content" tabindex="-1"><div class="page-heading"><div><div class="eyebrow">IN.PLAN / ПЛИТНЫЙ ДИВИЗИОН</div><h1>${title}</h1><p>${sub}</p></div><div class="heading-actions">${btn("↓ Экспорт Excel", "export", "outline")}${btn("Создать решение", "config", "primary")}</div></div><div class="filterbar"><label>Версия<select id="edition" aria-label="Версия">${editions.map((e) => `<option value="${esc(e.editionId)}" ${e.editionId === w.meta?.editionId ? "selected" : ""}>${esc(e.editionName)}</option>`).join("")}</select></label><label>Период<select id="month">${Array.from(
+    { length: 12 },
+    (_, i) => `2027-${String(i + 1).padStart(2, "0")}`,
+  )
+    .map(
+      (m) =>
+        `<option value="${m}" ${ui.month === m ? "selected" : ""}>${month(m)}</option>`,
+    )
+    .join(
+      "",
+    )}</select></label><label>Комбинат<select id="plant"><option value="ALL">Все комбинаты</option>${data.loc
+    .filter((l) => l.loc_type === "PLANT")
+    .map(
+      (l) =>
+        `<option value="${l.loc}" ${ui.plant === l.loc ? "selected" : ""}>${esc(l.locdescr.replace("Свеза ", ""))}</option>`,
+    )
+    .join(
+      "",
+    )}</select></label><label>Продукция<select id="group">${Object.entries(
+    groupNames,
+  )
+    .filter(([g]) => g !== "FILM")
+    .map(
+      ([g, name]) =>
+        `<option value="${g}" ${ui.group === g ? "selected" : ""}>${name}</option>`,
+    )
+    .join(
+      "",
+    )}</select></label><label>Единица объёмов<select id="analytics-unit"><option value="M3" ${ui.analyticsUnit === "M3" ? "selected" : ""}>м³</option><option value="T" ${ui.analyticsUnit === "T" ? "selected" : ""}>т</option></select></label></div><div class="versionbar"><span>Сценарий: <b>${esc(w.meta?.caseName)}</b> · ${w.versions.length ? "Есть утверждённый снимок" : "Черновик"} ${busy ? '<span class="calculating">· Расчёт…</span>' : ""}</span><span>Все Δ к <b>Бизнес-плану 2027</b> · ${btn("Параметры", "show-parameters", "subtle")}</span></div>${content}<footer><span>In.Plan × Свеза · Синтетические БП, заказы и условия, не отчётность компании</span><button data-action="navigate" data-id="sources">Методика и источники</button></footer></main></div><div id="modal-root">${modal}</div>${busy ? '<div class="busy-curtain" role="status">Пересчитываем план и ресурсные кампании…</div>' : ""}`;
+  root
+    .querySelectorAll<HTMLElement>(".table-wrap,.gantt-scroll")
+    .forEach((el) => {
+      el.tabIndex = 0;
+      el.setAttribute("role", "region");
+      el.setAttribute(
+        "aria-label",
+        el.closest("section")?.querySelector("h2")?.textContent ||
+          "Таблица данных",
+      );
+    });
+}
+async function ensureCampaigns() {
+  if (!(ws().reconciliation || []).some((r) => r.month === ui.month)) {
+    busy = true;
+    render();
+    try {
+      workspaces[key()] = await engine(data, "campaigns", ui.month, ws());
+      persist();
+    } finally {
+      busy = false;
+      render();
+    }
+  }
+}
+function configModal() {
+  const cfg = ws().config;
+  modalOpen(
+    "Создать версию или сценарий",
+    `<form id="config-form"><div class="form-grid"><label>Что создать<select name="createType"><option value="case">Сценарий в текущей версии</option><option value="edition">Новую версию</option></select></label><label>Название решения<input name="name" value="${esc(ws().meta?.caseName + " · вариант")}" required/></label><label>Название новой версии<input name="editionName" value="${esc(ws().meta?.editionName + " · пересмотр")}" required/></label><label>Горизонт<select name="horizon"><option value="year">Весь 2027 год</option><option value="month">Выбранный месяц</option></select></label><label>Доступность площадок<select name="profile"><option value="BASE" ${cfg.scenario === "BASE" ? "selected" : ""}>Базовая · Тюмень законсервирована</option><option value="TM_RESTART" ${cfg.scenario === "TM_RESTART" ? "selected" : ""}>Перезапуск Тюмени</option><option value="LAM_OUTAGE" ${cfg.scenario === "LAM_OUTAGE" ? "selected" : ""}>Плановый ремонт ламинирования</option></select></label><label>Приоритет сегмента<select name="prioritySegment"><option value="">Исходные приоритеты</option>${data.demand_stream.map((s) => `<option value="${s.dmdstream}" ${cfg.prioritySegment === s.dmdstream ? "selected" : ""}>${esc(s.descr)}</option>`).join("")}</select></label>${[
+      ["demandFactor", "Входной спрос"],
+      ["capacityFactor", "Доступные часы"],
+      ["productionFactor", "Лимит выпуска"],
+      ["supplyFactor", "Поставки сырья"],
+      ["veneerFactor", "Начальные запасы шпона"],
+      ["priceFactor", "Цены реализации"],
+      ["costFactor", "Производственная себестоимость"],
+      ["logisticsFactor", "Пропускная способность логистики · вся сеть"],
+      ["energyFactor", "Тариф электроэнергии"],
+      ["holdingFactor", "Тариф хранения"],
+    ]
+      .map(
+        ([k, label]) =>
+          `<label>${label}, %<input type="number" name="${k}" min="1" max="300" step="1" value="${Math.round(((cfg as unknown as Record<string, number>)[k] ?? 1) * 100)}" required/></label>`,
+      )
+      .join(
+        "",
+      )}</div><p class="panel-note">Исходный сценарий не перезаписывается. Область: ${ui.plant === "ALL" ? "все площадки" : esc(data.loc.find((l) => l.loc === ui.plant)?.locdescr)}, ${groupNames[ui.group]}. Заказы и исходные обещания копируются, квоты не публикуются автоматически. Бизнес-план не меняется.</p><div class="action-row"><button class="btn primary" type="submit">Создать и рассчитать</button>${btn("Отмена", "close-modal")}</div></form>`,
+    true,
+  );
+}
+function readOrder(): Order {
+  const form = document.querySelector<HTMLFormElement>("#order-form");
+  const old =
+    draft || ws().orders.find((o) => o.id === ui.orderId) || ws().orders[0];
+  if (!form || old.status === "CONFIRMED" || old.status === "SHIPPED")
+    return old;
+  const f = new FormData(form);
+  return {
+    ...old,
+    id: String(f.get("id")),
+    customer: String(f.get("customer")),
+    segment: String(f.get("segment")),
+    item: String(f.get("item")),
+    qty: num(f.get("qty")),
+    requested: String(f.get("requested")),
+    split: f.has("split"),
+    multiplant: f.has("multiplant"),
+    startFrom: String(f.get("startFrom")) as "log" | "veneer",
+  };
+}
+async function recalcMonth() {
   busy = true;
   modal = "";
   render();
   try {
-    if (ui.mode === "control") ws().plan = controlPlan(ws());
-    else {
-      workspaces[k].plan = await calculate(
-        workspaces[k].config,
-        workspaces[k].orders,
-      );
-      workspaces[k].calculatedAt = new Date().toISOString();
-      const issues = checkPlan(workspaces[k].plan!);
-      if (issues.length) throw new Error(issues.slice(0, 5).join(", "));
-    }
-    ws().calculatedAt = new Date().toISOString();
-    toast("План пересчитан. Опубликованные квоты и обещания не изменены.");
+    workspaces[key()] = await engine(data, "business", ui.month, ws());
     persist();
   } finally {
     busy = false;
     render();
   }
 }
-function readOrderForm() {
-  const form = document.querySelector<HTMLFormElement>("#order-form");
-  if (!form) return draft || ws().orders.find((o) => o.id === ui.orderId)!;
-  const fields = new FormData(form);
-  const old =
-    draft || ws().orders.find((o) => o.id === ui.orderId) || ws().orders[0];
-  if (old.status === "CONFIRMED" || old.status === "SHIPPED") return old;
-  return {
-    ...old,
-    id: String(fields.get("id")),
-    customer: String(fields.get("customer")),
-    segment: String(fields.get("segment")),
-    item: String(fields.get("item")),
-    qty: num(fields.get("qty")),
-    requested: String(fields.get("requested")),
-    split: fields.has("split"),
-    multiplant: fields.has("multiplant"),
-    startFrom: String(fields.get("startFrom")) as "log" | "veneer",
-    status: "REQUEST" as const,
-    revision: old.revision + 1,
-  };
-}
-function operationModal(id: string) {
-  const o = ws().operations.find((x) => x.id === id);
-  if (!o) return;
-  const prev = ws().operations.find((x) => x.id === o.predecessor);
-  openModal(
-    "Технологическая операция",
-    `<div class="modal-body"><div class="eyebrow">${esc(o.batch)} / ${esc(o.item)}</div><h3>${esc(o.name)}</h3><dl class="details-grid"><dt>Ресурс / пул</dt><dd>${esc(o.res)} / ${esc(o.pool)}</dd><dt>Начало</dt><dd>${esc(o.start.replace("T", " "))}</dd><dt>Конец</dt><dd>${esc(o.end.replace("T", " "))}</dd><dt>Предшественник</dt><dd>${esc(prev?.name || "Материальное обеспечение / старт")} ${prev ? esc(prev.end) : ""}</dd><dt>Входной материал</dt><dd>${esc(o.input)}</dd><dt>Доступен не позднее</dt><dd>${esc(o.materialDate.replace("T", " "))}</dd><dt>Норма и переналадка</dt><dd>${fmt(o.rate, 2)} ед./ч + ${fmt(o.setup, 2)} ч</dd><dt>Объём партии</dt><dd>${fmt(o.qty, 1)} ${data.item.find((i) => i.item === o.item)?.baseuom}</dd><dt>Источник технологии</dt><dd>${o.sourceRows
-      .split(",")
-      .map((r) =>
-        /^\d+$/.test(r)
-          ? `<a href="./reference/process.xlsx#Лист1!A${r}" download>Лист1!A${r}</a>`
-          : esc(r),
-      )
-      .join(
-        ", ",
-      )}</dd><dt>Состояние</dt><dd>${o.fixed ? "Зафиксирована: сохраняется при пересчёте" : "Плановая: допускает пересчёт"}</dd></dl><div class="action-row">${btn("К заказу " + esc(o.order) + " " + icon("arrow", 15), "open-order", "primary", 'data-id="' + o.order + '"')}${btn(o.fixed ? "Снять фиксацию" : "Зафиксировать операцию", "fix-operation", "", 'data-id="' + o.id + '"')}</div></div>`,
-  );
-}
-function configModal() {
-  const w = ws();
-  openModal(
-    "Параметры сценария",
-    `<form id="config-form" class="modal-body"><div class="callout"><p>Изменения применяются к ${month(ui.month)}, ${ui.plant === "ALL" ? "всем площадкам" : ui.plant}, группе «${groupNames[ui.group]}». Черновик не изменяет утверждённые квоты.</p></div><div class="form-grid"><label class="full">Название версии<input name="name" value="${esc(w.config.name)}" required maxlength="60"/></label><label>Спрос, % к CSV<input name="demandFactor" type="number" min="0" max="300" step="1" value="${w.config.demandFactor * 100}"/></label><label>Доступная мощность, %<input name="capacityFactor" type="number" min="0" max="200" step="1" value="${w.config.capacityFactor * 100}"/></label><label>Переменные затраты, %<input name="costFactor" type="number" min="0" max="300" step="1" value="${w.config.costFactor * 100}"/></label><label>Начальный запас шпона, %<input name="veneerFactor" type="number" min="0" max="200" step="1" value="${w.config.veneerFactor * 100}"/></label></div><p class="secondary small-text">Фильтр группы ограничивает изменение спроса. Мощность и затраты меняются по всем переделам выбранной площадки в выбранном месяце. Запас шпона — на начало года по всей сети. В контрольном стенде спрос и материалы фиксированы, мощность меняет лимит Костромы 580 м³.</p><div class="action-row"><button class="btn primary" type="submit">Рассчитать черновик ${icon("refresh", 15)}</button>${btn("Отмена", "close-modal")}</div></form>`,
-  );
-}
-function downtimeModal() {
-  const plant = ui.plant === "ALL" ? "KS" : ui.plant;
-  openModal(
-    "Остановка оборудования",
-    `<form id="down-form" class="modal-body"><div class="form-grid"><label class="full">Производственная линия<select name="res">${data.res.map((r) => `<option value="${r.res}" ${r.res === plant + "_LAM" ? "selected" : ""}>${r.loc} · ${esc(r.resdescr)} (${r.res})</option>`).join("")}</select></label><label>Первый день простоя<input type="date" name="start" value="2027-04-18" min="2027-01-01" max="2027-12-31" required/></label><label>Последний день включительно<input type="date" name="end" value="2027-04-19" min="2027-01-01" max="2027-12-31" required/></label><label class="full">Причина<input name="reason" value="Внеплановая остановка оборудования" required/></label></div><p class="secondary">Пересчитываются плановые операции. Зафиксированные операции остаются на месте и требуют ручного решения при конфликте.</p><div class="action-row"><button class="btn primary" type="submit">Применить и пересчитать</button>${btn("Отмена", "close-modal")}</div></form>`,
-  );
-}
-function applyDown(down: Down) {
-  workspaces[currentKey()] = replan(data, ws(), ui.mode, down);
-  offer = undefined;
-  persist();
-  render();
-  toast("Прогноз обновлён. Подтверждённые даты сохранены.");
-}
-async function action(action: string, id: string) {
-  if (action === "navigate") {
-    closeModal();
+async function action(a: string, id: string) {
+  if (busy && a !== "close-modal") return;
+  if (a === "navigate") {
     navigate(id);
-  } else if (action === "analytics-unit") {
+    return;
+  }
+  if (a === "close-modal") {
+    modal = "";
+    render();
+    return;
+  }
+  if (a === "config") {
+    configModal();
+    return;
+  }
+  if (a === "show-parameters") {
+    modalOpen(
+      "Параметры сценария и утверждённые снимки",
+      `<h3>${esc(ws().meta?.editionName)} → ${esc(ws().meta?.caseName)}</h3><p class="panel-note">Создан ${esc(ws().meta?.createdAt.slice(0, 10))} · источник: ${esc(ws().meta?.parent)}</p>${parameters(ws().config)}${ws()
+        .versions.map(
+          (v) =>
+            `<details><summary>Утверждение ${esc(v.approvedAt.slice(0, 10))} · ${esc(v.name)}</summary>${parameters(v.plan.config)}</details>`,
+        )
+        .join("")}`,
+      true,
+    );
+    return;
+  }
+  if (a === "nav-collapse") {
+    ui.navCollapsed = !ui.navCollapsed;
+    ui.navTop = false;
+    persist();
+    render();
+    return;
+  }
+  if (a === "nav-position") {
+    ui.navTop = !ui.navTop;
+    persist();
+    render();
+    return;
+  }
+  if (a === "analytics-unit") {
     ui.analyticsUnit = id === "T" ? "T" : "M3";
     persist();
     render();
-  } else if (action === "economics-group") {
+    return;
+  }
+  if (a === "expand-chart") {
+    const el = document.getElementById(id);
+    const active = el?.classList.toggle("chart-expanded");
+    el?.querySelector("button")?.setAttribute("aria-expanded", String(active));
+    return;
+  }
+  if (a === "month") {
+    ui.month = id;
+    ui.ganttStart = id + "-01";
+    persist();
+    render();
+    await ensureCampaigns();
+    return;
+  }
+  if (a === "chart-detail") {
+    const [m, g] = id.split("|");
+    if (m) {
+      ui.month = m;
+      ui.ganttStart = m + "-01";
+    }
+    navigate(g || "plan");
+    return;
+  }
+  if (a === "plant" || a === "resource") {
+    ui.plant = id;
+    navigate(a === "resource" ? "loads" : "plan");
+    return;
+  }
+  if (a === "plan-tab") {
+    ui.detailTab = id;
+    persist();
+    render();
+    return;
+  }
+  if (a === "granularity") {
+    ui.granularity = id;
+    persist();
+    render();
+    return;
+  }
+  if (a === "clear-plant") {
+    ui.plant = "ALL";
+    persist();
+    render();
+    return;
+  }
+  if (a === "economics-group") {
     ui.group = id;
     ui.analyticsUnit = id === "BIO" ? "T" : "M3";
-    navigate("economics");
-  } else if (action === "workload-day") {
-    ui.ganttStart = id;
-    ui.ganttOnly = false;
-    navigate("gantt");
-  } else if (action === "resource") {
-    ui.plant = id;
-    navigate("loads");
-  } else if (action === "expand-chart") {
-    const panel = document.getElementById(id);
-    const expanded = panel?.classList.toggle("chart-expanded");
-    panel
-      ?.querySelector("button.expand-chart")
-      ?.setAttribute("aria-expanded", String(!!expanded));
-    const label = panel?.querySelector("button.expand-chart span");
-    if (label) label.textContent = expanded ? "Свернуть" : "Развернуть";
-  } else if (action === "demo-portfolio") {
-    openModal(
-      "Загрузить живой пример?",
-      `<div class="modal-body"><p>Будут добавлены 7 заказов DEMO-* (фанера и ламинированная фанера), реальные резервы квот и операции. Затем учебный ремонт пресса в Костроме 13–17 апреля изменит прогноз исполнения. Это синтетический пример, не реальные обязательства.</p><p>Исходные заявки Д-* и опубликованные версии сохраняются. При невозможности подтвердить любой заказ не изменится ничего. Повторная загрузка заблокирована.</p><div class="action-row">${btn("Загрузить и пересчитать", "demo-portfolio-confirm", "primary")}${btn("Отмена", "close-modal")}</div></div>`,
+    navigate("overview");
+    return;
+  }
+  if (a === "export") {
+    exportWorkspace(
+      data,
+      ws(),
+      "network",
+      ui.month,
+      ui.plant,
+      ui.group,
+      true,
+      ui.analyticsUnit || "M3",
     );
-  } else if (action === "demo-portfolio-confirm") {
-    if (busy) return;
-    const k = currentKey();
-    const original = workspaces[k];
-    const candidate = loadDemoPortfolio(data, original);
+    return;
+  }
+  if (a === "approve") {
+    const review = approvalReview(context());
+    modalOpen(
+      "Проверка перед утверждением",
+      review.html +
+        `<div class="action-row">${btn(review.over.length ? "Принять коммерческие превышения и утвердить" : "Утвердить план", "approve-confirm", "primary")}${btn("Отмена", "close-modal")}</div>`,
+      true,
+    );
+    return;
+  }
+  if (a === "approve-confirm") {
+    const issues = checkSchedule(ws().operations, ws().downs);
+    if (issues.length)
+      throw new Error("Есть конфликты расписания: " + issues[0]);
+    workspaces[key()] = publishPlan(data, ws(), ws().plan!, true);
+    modal = "";
+    persist();
+    render();
+    toast("План утверждён, параметры и квоты зафиксированы.");
+    return;
+  }
+  if (a === "delete-case" || a === "delete-edition") {
+    modalOpen(
+      "Удалить " +
+        (a === "delete-edition" ? "версию со всеми сценариями" : "сценарий") +
+        "?",
+      `<p>Будут удалены его локальные расчёты, заказы и снимки. Остальные независимые решения сохранятся.</p><div class="action-row">${btn("Подтвердить удаление", a + "-confirm", "primary")}${btn("Отмена", "close-modal")}</div>`,
+    );
+    return;
+  }
+  if (a === "delete-case-confirm" || a === "delete-edition-confirm") {
+    const ed = ws().meta?.editionId;
+    for (const [k, w] of Object.entries(workspaces))
+      if (
+        a === "delete-edition-confirm" ? w.meta?.editionId === ed : k === key()
+      )
+        delete workspaces[k];
+    if (!Object.keys(workspaces).length) {
+      busy = true;
+      modal = "";
+      render();
+      const initial = await engine(data, "initial", "2027-01");
+      workspaces = { "CASE-BASE": initial };
+      busy = false;
+    }
+    ui.caseId = Object.keys(workspaces)[0];
+    ui.editionId = ws().meta?.editionId;
+    modal = "";
+    persist();
+    render();
+    return;
+  }
+  if (a === "reset") {
+    modalOpen(
+      "Вернуть исходное демо?",
+      `<p>Все созданные версии и сценарии, ручные изменения и заказы будут заменены исходным наполненным январским циклом. Бизнес-план останется исходным.</p>${btn("Сбросить всё", "reset-confirm", "primary")}${btn("Отмена", "close-modal")}`,
+    );
+    return;
+  }
+  if (a === "reset-confirm") {
     busy = true;
     modal = "";
     render();
     try {
-      candidate.plan = await calculate(candidate.config, candidate.orders);
-      candidate.calculatedAt = new Date().toISOString();
-      workspaces[k] = candidate;
-      ui.month = "2027-04";
+      const w = await engine(data, "initial", "2027-01");
+      resetStorage();
+      workspaces = { "CASE-BASE": w };
+      ui.caseId = "CASE-BASE";
+      ui.editionId = w.meta?.editionId;
+      ui.month = "2027-01";
+      ui.screen = "overview";
       ui.plant = "ALL";
       ui.group = "ALL";
-      ui.analyticsUnit = "M3";
       persist();
-      toast(
-        "Демо-портфель загружен: проверьте OTIF, сервис и суточное расписание.",
-      );
     } finally {
       busy = false;
       render();
     }
-  } else if (action === "close-modal") closeModal();
-  else if (action === "config") configModal();
-  else if (action === "quota-transfer") {
-    const qs = quotas(data, ws()).filter(
-      (q) =>
-        q.month === ui.month && (ui.plant === "ALL" || q.plant === ui.plant),
-    );
-    const options = qs
-      .map(
-        (q) =>
-          `<option value="${esc(q.key)}">${q.plant} · ${q.group} · ${q.segment}: свободно ${fmt(quotaRemaining(ws(), q), 1)}</option>`,
-      )
-      .join("");
-    openModal(
-      "Ручное перераспределение квоты",
-      `<form id="quota-form" class="modal-body"><p>Допускается перенос свободного объёма между сегментами одной площадки, группы и месяца. Общий лимит отгрузок не меняется; создаётся новая версия и запись решения.</p><div class="form-grid"><label class="full">Источник<select name="from">${options}</select></label><label class="full">Получатель<select name="to">${options}</select></label><label>Объём<input name="qty" type="number" min="0.1" step="0.1" required/></label><label>Владелец решения<input name="owner" value="${esc(ui.role)}" required/></label><label class="full">Причина<input name="reason" required/></label></div><div class="action-row"><button class="btn primary" type="submit">Сохранить решение</button>${btn("Отмена", "close-modal")}</div></form>`,
-    );
-  } else if (action === "ship-line") {
-    openModal(
-      "Зафиксировать демонстрационную отгрузку?",
-      `<div class="modal-body"><p>Это ввод условного факта на прогнозную дату. Объём останется в потреблении квоты и не освободится при отмене заказа.</p><div class="action-row">${btn("Зафиксировать факт", "ship-confirm", "primary", 'data-id="' + id + '"')}${btn("Отмена", "close-modal")}</div></div>`,
-    );
-  } else if (action === "ship-confirm") {
-    workspaces[currentKey()] = shipLine(ws(), ui.orderId, id);
-    modal = "";
-    draft = undefined;
-    offer = undefined;
-    persist();
-    render();
-    toast("Демо-отгрузка зафиксирована. Квота по-прежнему потреблена.");
-  } else if (action === "export") {
-    exportWorkspace(
-      data,
-      ws(),
-      ui.mode,
-      ui.month,
-      ui.plant,
-      ui.group,
-      ui.redistributed,
-      ui.analyticsUnit || "M3",
-    );
-    toast("Excel сформирован из текущего расчётного состояния.");
-  } else if (action === "plant") {
-    ui.plant = id;
-    ui.screen = "plan";
-    ui.detailTab = "plan";
-    persist();
-    render();
-  } else if (action === "clear-plant") {
-    ui.plant = "ALL";
-    persist();
-    render();
-  } else if (action === "month") {
-    ui.month = id;
-    persist();
-    render();
-  } else if (action === "map-routes") {
-    ui.mapRoutes = !ui.mapRoutes;
-    persist();
-    render();
-  } else if (action === "plan-tab") {
-    ui.detailTab = id;
-    persist();
-    render();
-  } else if (action === "control-demo") {
-    ui.mode = "control";
-    ui.scenario = "BASE";
-    ui.month = "2027-04";
-    ui.plant = "ALL";
-    ui.group = "ALL";
-    ui.screen = "plan";
-    ui.detailTab = "plan";
-    ui.orderId = "D-104";
-    draft = undefined;
-    offer = undefined;
-    await ensureWorkspace(false);
-    persist();
-    render();
-  } else if (action === "redistribute") {
-    ui.redistributed = true;
-    ws().plan = controlPlan(ws());
-    persist();
-    render();
-    toast("100 м³ перераспределены в Мантурово. Баланс сохранён.");
-  } else if (action === "approve") {
-    if (ui.mode === "control" && !ui.redistributed)
-      throw new Error(
-        "Сначала устраните перегрузку и перераспределите выпуск.",
-      );
-    if (!ws().plan) throw new Error("Сначала рассчитайте план.");
-    try {
-      workspaces[currentKey()] = publishPlan(data, ws(), ws().plan!);
-    } catch (e) {
-      openModal(
-        "Превышения принятых обязательств",
-        `<div class="modal-body"><div class="callout warn">${icon("alert")}<p>Новые лимиты ниже действующих обязательств. Они не будут отменены. Новые подтверждения сверх лимита будут заблокированы.</p></div><pre class="warning-list">${esc((e as Error).message)}</pre><div class="action-row">${btn("Опубликовать с превышениями", "approve-over", "primary")}${btn("Вернуться к плану", "close-modal")}</div></div>`,
-        true,
-      );
-      return;
-    }
-    offer = undefined;
-    persist();
-    render();
-    toast("Версия утверждена. Квоты опубликованы из согласованных отгрузок.");
-  } else if (action === "approve-over") {
-    workspaces[currentKey()] = publishPlan(data, ws(), ws().plan!, true);
-    offer = undefined;
-    modal = "";
-    persist();
-    render();
-    toast("План опубликован; превышения сохранены в истории версии.");
-  } else if (action === "quota-from-plan") {
-    ui.plant = id;
-    ui.screen = "orders";
-    ui.orderId = "D-104";
-    draft = undefined;
-    offer = undefined;
-    persist();
-    render();
-  } else if (action === "open-order") {
-    modal = "";
-    ui.screen = "orders";
+    return;
+  }
+  if (a === "open-order") {
     ui.orderId = id;
-    draft = undefined;
-    offer = undefined;
-    persist();
-    render();
-  } else if (action === "new-order") {
+    navigate("orders");
+    return;
+  }
+  if (a === "new-order") {
     draft = {
-      id: "D-" + (300 + ws().orders.length),
+      id: "ЗАЯВКА-" + Date.now(),
       customer: "C011",
       segment: "DIST",
-      item: "FILM",
-      qty: 30,
-      requested: "2027-04-20",
+      item: "FSF",
+      qty: 20,
+      requested: ui.month + "-25",
       split: true,
       multiplant: true,
       status: "REQUEST",
@@ -691,229 +552,333 @@ async function action(action: string, id: string) {
       startFrom: "veneer",
     };
     ui.orderId = draft.id;
-    ws().orders.push(structuredClone(draft));
     offer = undefined;
-    persist();
     render();
-  } else if (action === "check-order") {
-    draft = readOrderForm();
-    if (
-      ws().orders.some(
-        (o) =>
-          o.id === draft!.id &&
-          (o.status === "CONFIRMED" || o.status === "SHIPPED"),
-      )
-    )
+    return;
+  }
+  if (a === "check-order") {
+    draft = readOrder();
+    if (!draft.requested.startsWith(ui.month))
       throw new Error(
-        "Заказ с таким номером уже подтверждён. Откройте его карточку.",
+        "Выберите месяц заказа в общем фильтре и повторите проверку",
       );
-    ui.orderId = draft.id;
-    offer = offerOrder(data, ws(), draft, ui.mode);
-    render();
-    if (!offer.complete)
-      toast(
-        "Полное предложение недоступно. Причины показаны в карточке.",
-        "error",
-      );
-  } else if (action === "confirm-order") {
-    if (!draft || !offer) throw new Error("Сначала проверьте доступность.");
-    workspaces[currentKey()] = confirmOffer(data, ws(), draft, offer);
-    draft = undefined;
-    offer = undefined;
-    const errs = checkWorkspace(data, ws(), ui.mode);
-    if (errs.length) toast(errs.join(", "), "error");
-    persist();
-    render();
-    toast("Заказ подтверждён: квота, обеспечение и партии закреплены.");
-  } else if (action === "cancel-order") {
-    openModal(
-      "Отменить неотгружённый объём?",
-      `<div class="modal-body"><p>Квота и физическое обеспечение ${esc(ui.orderId)} будут освобождены. Отгруженный объём не возвращается.</p><div class="action-row">${btn("Отменить заказ", "cancel-confirm", "danger")}${btn("Не отменять", "close-modal")}</div></div>`,
+    offer = offerOrder(
+      monthlySchedulingData(configuredData(data, ws().config), ws(), ui.month),
+      ws(),
+      draft,
+      "network",
     );
-  } else if (action === "cancel-confirm") {
-    workspaces[currentKey()] = cancelOrder(ws(), ui.orderId);
-    draft = undefined;
-    offer = undefined;
-    modal = "";
-    persist();
     render();
-    toast("Неотгружённый объём отменён. Квоты и резервы освобождены.");
-  } else if (action === "order-gantt" || action === "batch") {
-    ui.screen = "gantt";
-    ui.ganttOnly = true;
-    const ops = ws().operations.filter((o) =>
-      action === "batch" ? o.batch === id : o.order === ui.orderId,
+    return;
+  }
+  if (a === "confirm-order") {
+    if (!offer || !draft) throw new Error("Сначала проверьте заказ");
+    const candidate = confirmOffer(
+      monthlySchedulingData(configuredData(data, ws().config), ws(), ui.month),
+      ws(),
+      draft,
+      offer,
     );
-    if (ops.length) {
-      ui.ganttStart = addDays(
-        ops.map((o) => o.start.slice(0, 10)).sort()[0],
-        -1,
-      );
-      if (action === "batch") ui.orderId = ops[0].order;
-    }
-    modal = "";
-    persist();
-    render();
-  } else if (action === "operation") operationModal(id);
-  else if (action === "fix-operation") {
-    const op = ws().operations.find((o) => o.id === id)!;
-    op.fixed = !op.fixed;
-    ws().revision++;
-    persist();
-    operationModal(id);
-  } else if (action === "gantt-all" || action === "gantt-order") {
-    ui.ganttOnly = action === "gantt-order";
-    persist();
-    render();
-  } else if (action === "gantt-prev" || action === "gantt-next") {
-    ui.ganttStart = addDays(ui.ganttStart, action === "gantt-prev" ? -14 : 14);
-    persist();
-    render();
-  } else if (action === "gantt-latest") {
-    const ops = ws().operations.filter(
-      (o) => !ui.ganttOnly || o.order === ui.orderId,
-    );
-    if (ops.length)
-      ui.ganttStart = addDays(
-        ops
-          .map((o) => o.end.slice(0, 10))
-          .sort()
-          .at(-1)!,
-        -7,
-      );
-    persist();
-    render();
-  } else if (action === "downtime") downtimeModal();
-  else if (action === "preset-outage" || action === "preset-may") {
-    if (!ws().orders.some((o) => o.id === "D-104" && o.status === "CONFIRMED"))
-      throw new Error("Сначала подтвердите заказ Д‑104 в контрольном режиме.");
-    applyDown({
-      id: action,
-      plant: "KS",
-      res: "KS_LAM",
-      start: "2027-04-18T00:00",
-      end: action === "preset-may" ? "2027-05-02T00:00" : "2027-04-20T00:00",
-      reason:
-        action === "preset-may"
-          ? "Контроль переноса в май"
-          : "Остановка ламинирования 18–19 апреля",
-    });
-  } else if (action === "change-promise") {
-    workspaces[currentKey()] = changePromise(data, ws(), ui.orderId, id);
-    draft = undefined;
-    persist();
-    render();
-    toast(
-      "Новый срок согласован после проверки квоты. Исходное обещание сохранено.",
-    );
-  } else if (action === "compare-calc") {
     busy = true;
     render();
     try {
-      if (ui.compare.startsWith("VERSION:")) {
-        const v = ws().versions.find((v) => v.id === ui.compare.slice(8));
-        if (!v) throw new Error("Версия не найдена");
-        comparison = structuredClone(v.plan);
-      } else if (ui.mode === "control") {
-        comparison = controlPlan({
-          ...ws(),
-          scenario: ui.compare as Scenario,
-          config: {
-            ...ws().config,
-            scenario: ui.compare as Scenario,
-            name: ui.compare,
-          },
-        });
-      } else
-        comparison = await calculate(
-          {
-            ...ws().config,
-            scenario: ui.compare as Scenario,
-            name: ui.compare,
-          },
-          ws().orders,
-        );
+      workspaces[key()] = await engine(data, "business", ui.month, candidate);
+      offer = undefined;
+      draft = undefined;
+      persist();
+      toast(
+        "Заказ подтверждён; прогнозная часть программы уменьшена, месячный план и кампании пересчитаны.",
+      );
     } finally {
       busy = false;
       render();
     }
-  } else if (action === "route-operation") {
-    const [routing, opernum] = id.split("|");
-    const o = data.routing_operation.find(
-      (o) => o.routing === routing && o.opernum === opernum,
-    )!;
-    openModal(
-      esc(o.operdescrc),
-      `<div class="modal-body"><dl class="details-grid"><dt>Маршрут</dt><dd>${esc(o.routing)}</dd><dt>Ресурс</dt><dd>${esc(o.res)}</dd><dt>Предшественник</dt><dd>${esc(o.predecessor || "Старт")}</dd><dt>Длительность</dt><dd>${o.duration} ч / ${o.oper_quantity} ${o.oper_quantity_buom}</dd><dt>Переналадка</dt><dd>${o.setupduration} ч</dd><dt>Исходные строки</dt><dd>${o.source_rows
-        .split(",")
-        .map((s) =>
-          /^\d+$/.test(s)
-            ? `<a href="./reference/process.xlsx#Лист1!A${s}" download>Лист1!A${s}</a>`
-            : esc(s),
-        )
-        .join(
-          ", ",
-        )}</dd></dl><p class="secondary">Норма сетевого режима. Для Д‑104 контрольные скорости ТЗ §6 переопределяют эту норму.</p></div>`,
+    return;
+  }
+  if (a === "cancel-order") {
+    modalOpen(
+      "Отменить неотгруженный объём?",
+      `<p>Резервы будут освобождены, месячная потребность останется прогнозом.</p>${btn("Отменить заказ", "cancel-confirm", "primary")}${btn("Назад", "close-modal")}`,
     );
-  } else if (action === "reset") {
-    openModal(
-      "Восстановить исходные данные?",
-      `<div class="modal-body"><p>Будут удалены пользовательские версии, подтверждения, простои и резервы во всех сценариях. Исходные CSV не изменятся.</p><div class="action-row">${btn("Сбросить всё", "reset-confirm", "danger")}${btn("Сохранить изменения", "close-modal")}</div></div>`,
-    );
-  } else if (action === "reset-confirm") {
-    resetStorage();
-    workspaces = {};
-    offer = undefined;
-    draft = undefined;
-    comparison = undefined;
-    ui.scenario = "BASE";
-    ui.mode = "network";
-    ui.month = "2027-04";
-    ui.plant = "ALL";
-    ui.group = "ALL";
-    ui.redistributed = false;
-    ui.screen = "overview";
+    return;
+  }
+  if (a === "cancel-confirm") {
+    busy = true;
     modal = "";
-    await ensureWorkspace(false);
+    render();
+    try {
+      const cancelled = cancelOrder(ws(), ui.orderId);
+      workspaces[key()] = await engine(data, "business", ui.month, cancelled);
+      persist();
+    } finally {
+      busy = false;
+      render();
+    }
+    return;
+  }
+  if (a === "order-gantt") {
+    const o = ws().orders.find((o) => o.id === ui.orderId);
+    ui.ganttSelected = o ? [o.id] : [];
+    ui.ganttStart = ui.month + "-01";
+    navigate("gantt");
+    return;
+  }
+  if (a === "order-quick") {
+    ui.orderQuick = id;
     persist();
     render();
-    toast("Исходные данные восстановлены.");
+    return;
+  }
+  if (a === "order-source") {
+    ui.orderSource = id;
+    persist();
+    render();
+    return;
+  }
+  if (a === "gantt-links" || a === "gantt-cascade") {
+    if (a === "gantt-links") ui.ganttLinks = !ui.ganttLinks;
+    else ui.ganttCascade = !ui.ganttCascade;
+    persist();
+    render();
+    return;
+  }
+  if (a === "gantt-pool") {
+    const pools = ui.ganttPools || [];
+    ui.ganttPools = pools.includes(id)
+      ? pools.filter((x) => x !== id)
+      : [...pools, id];
+    persist();
+    render();
+    return;
+  }
+  if (a === "gantt-order") {
+    const selected = ui.ganttSelected || [];
+    ui.ganttSelected = selected.includes(id)
+      ? selected.filter((x) => x !== id)
+      : [...selected, id];
+    persist();
+    render();
+    return;
+  }
+  if (a === "gantt-prev" || a === "gantt-next") {
+    ui.ganttStart = addDays(ui.ganttStart, a === "gantt-prev" ? -7 : 7);
+    persist();
+    render();
+    return;
+  }
+  if (a === "gantt-reset") {
+    if (ws().campaignOriginal)
+      ws().operations = structuredClone(ws().campaignOriginal!);
+    await recalcMonth();
+    return;
+  }
+  if (a === "operation" || a === "campaign") {
+    const op =
+      ws().operations.find((o) => o.id === id) ||
+      ws().operations.find((o) => o.batch === id);
+    const campaign = ws().campaigns?.find((c) => c.id === (op?.batch || id));
+    modalOpen(
+      "Производственная кампания",
+      `<h3>${esc(data.item.find((i) => i.item === (op?.item || campaign?.item))?.proddescr)}</h3><p>${esc(op?.name || campaign?.reason)} · ${esc(op?.start)} — ${esc(op?.end)}</p><p>Заказ: ${esc(campaign?.orderId || "Под прогнозный спрос")} · объём ${fmt(campaign?.qty || op?.qty || 0, 1)}</p><p class="panel-note">${esc(op?.input)} · первоисточник операции: ${esc(op?.sourceRows)}</p>${op ? `<div class="action-row">${btn("← На час", "shift-campaign", "outline", `data-id="${op.batch}|-1"`)}${btn("На час →", "shift-campaign", "outline", `data-id="${op.batch}|1"`)}</div>` : ""}`,
+    );
+    return;
+  }
+  if (a === "shift-campaign") {
+    const [batch, hours] = id.split("|");
+    workspaces[key()] = moveCampaign(
+      ws(),
+      batch,
+      Number(hours),
+      !!ui.ganttCascade,
+      monthlySchedulingData(configuredData(data, ws().config), ws(), ui.month),
+    );
+    modal = "";
+    persist();
+    render();
+    return;
+  }
+  if (a === "workload-day") {
+    ui.ganttStart = id;
+    navigate("gantt");
+    return;
+  }
+  if (a === "map-routes") {
+    ui.mapRoutes = !ui.mapRoutes;
+    persist();
+    render();
+    return;
+  }
+  if (a === "map-zoom") {
+    ui.mapZoom = Math.max(0.7, Math.min(3, (ui.mapZoom || 1) + Number(id)));
+    persist();
+    render();
+    return;
+  }
+  if (a === "map-node") {
+    const loc = data.loc.find((l) => l.loc === id);
+    modalOpen(
+      loc?.locdescr || id,
+      `${mapNodeDetails(context(), id)}${btn("Открыть план узла", "plant", "primary", `data-id="${loc?.loc_type === "PLANT" ? id : "ALL"}"`)}`,
+    );
+    return;
+  }
+  if (a === "flow-detail") {
+    const [from, to] = id.split("|");
+    modalOpen(
+      "Поток между узлами",
+      `<h3>${esc(data.loc.find((l) => l.loc === from)?.locdescr)} → ${esc(data.loc.find((l) => l.loc === to)?.locdescr)}</h3>${mapNodeDetails(context(), from)}${mapNodeDetails(context(), to)}`,
+    );
+    return;
+  }
+  if (a === "toggle-series") {
+    const button = document.querySelector<HTMLElement>(
+      `button.legend-toggle[data-id="${id}"]:focus`,
+    );
+    const panel = button?.closest(".panel");
+    if (panel && button) {
+      const hidden = button.getAttribute("aria-pressed") === "true";
+      panel
+        .querySelector<SVGElement>(`[data-series="${id}"]`)
+        ?.style.setProperty("display", hidden ? "none" : "");
+      button.setAttribute("aria-pressed", String(!hidden));
+    }
+    return;
+  }
+  if (a === "cost-detail") {
+    modalOpen(
+      (COST_LABELS as Record<string, string>)[id] || "Выручка",
+      `<p>Статья рассчитана для выбранных периода, площадки и группы. В сравнении мост показывает экономию затрат со знаком плюс.</p><p>${id === "electricity" ? "Учебная доля электроэнергии — 18% стоимости производственных переделов. Извлечена из затрат, не начисляется повторно." : id === "holding" ? "Хранение: средний начальный и конечный запас готовой продукции × суточный тариф × дни месяца. Распределяется по отгруженной продукции." : "Производственные затраты разделены по составу BOM; логистические — по каждому участку маршрута и виду транспорта."}</p>`,
+    );
+    return;
+  }
+  if (a === "plan-product" || a === "material-detail") {
+    modalOpen(
+      data.item.find((i) => i.item === id)?.proddescr || id,
+      `<p>Детализация баланса за ${month(ui.month)}. Единица: ${data.item.find((i) => i.item === id)?.baseuom === "T" ? "т" : "м³"}.</p><div class="table-wrap"><table><thead><tr><th>Площадка / склад</th><th>Выпуск / произведено</th><th>Расход / отгрузка</th><th>Конечный запас</th></tr></thead><tbody>${(a ===
+      "plan-product"
+        ? ws()
+            .plan!.rows.filter((r) => r.month === ui.month && r.item === id)
+            .map((r) => ({
+              loc: r.plant,
+              production: r.production,
+              consumed: r.shipments,
+              closing: r.closing,
+            }))
+        : ws()
+            .plan!.materials.filter(
+              (r) => r.month === ui.month && r.item === id,
+            )
+            .map((r) => ({
+              loc: r.loc,
+              production: r.produced,
+              consumed: r.consumed,
+              closing: r.closing,
+            }))
+      )
+        .filter(
+          (r) =>
+            ui.plant === "ALL" ||
+            r.loc === ui.plant ||
+            r.loc.startsWith(ui.plant + "_"),
+        )
+        .map(
+          (r) =>
+            `<tr><td>${esc(data.loc.find((l) => l.loc === r.loc)?.locdescr)}</td><td>${fmt(r.production, 1)}</td><td>${fmt(r.consumed, 1)}</td><td>${fmt(r.closing, 1)}</td></tr>`,
+        )
+        .join("")}</tbody></table></div>`,
+      true,
+    );
+    return;
+  }
+  if (a === "resource-schedule") {
+    ui.ganttPools = [id];
+    ui.ganttStart = ui.month + "-01";
+    navigate("gantt");
+    return;
+  }
+  if (a === "gantt-clear") {
+    ui.ganttSelected = [];
+    ui.ganttPools = [];
+    render();
+    return;
+  }
+  if (a === "batch") {
+    await action("campaign", id);
+    return;
+  }
+  if (a === "verify-control") {
+    const w = createWorkspace(originalData, "BASE", "control"),
+      order = w.orders.find((o) => o.id === "D-104")!,
+      proposal = offerOrder(originalData, w, order, "control");
+    const test = confirmOffer(originalData, w, order, proposal),
+      errors = checkSchedule(test.operations, test.downs),
+      balance = controlIBP(true);
+    modalOpen(
+      "Контрольный стенд Д‑104 · ТЗ §6",
+      `<p>Отдельный стенд: не изменяет бизнес-сценарий и не подменяет сетевые нормы. Результат вычислен по маршруту; fixture остаётся проверкой.</p><p>${proposal.complete && !errors.length ? "✓ Проверка пройдена" : "! Есть расхождения"} · ${test.operations.length} операций</p><div class="table-wrap"><table><thead><tr><th>Комбинат</th><th>Объём, м³</th><th>Обещание</th><th>Готовность</th></tr></thead><tbody>${proposal.lines.map((l) => `<tr><td>${esc(data.loc.find((p) => p.loc === l.plant)?.locdescr)}</td><td>${fmt(l.qty)}</td><td>${date(l.promised)}</td><td>${date(l.ready)}</td></tr>`).join("")}</tbody></table></div><p>Баланс после перераспределения вычислен: ${balance.rows.length} строк. Потребность Д‑104 — 120 м³; исходный запрос не меняется.</p>`,
+      true,
+    );
+    return;
+  }
+  if (a === "change-promise") {
+    modalOpen(
+      "Согласовать новое обещание?",
+      `<p>Текущий прогноз станет новым обещанием после проверки квоты. Исходное обещание для OTIF и отклонений не изменится.</p>${btn("Подтвердить новый срок", "change-promise-confirm", "primary", `data-id="${id}"`)}`,
+    );
+    return;
+  }
+  if (a === "change-promise-confirm") {
+    workspaces[key()] = changePromise(data, ws(), ui.orderId, id);
+    modal = "";
+    persist();
+    render();
+    return;
+  }
+  if (a === "compare-calc") {
+    render();
+    return;
+  }
+  if (a === "route-operation") {
+    const [routing, n] = id.split("|"),
+      r = data.routing_operation.find(
+        (r) => r.routing === routing && r.opernum === n,
+      );
+    modalOpen(
+      r?.operdescrc || "Операция",
+      `<p>${esc(data.res.find((x) => x.res === r?.res)?.resdescr)}</p><p>Норма ${esc(r?.duration)} ч/ед., переналадка ${esc(r?.setupduration)} ч.</p><p>Excel: Лист1!A${esc(r?.source_rows)}</p>`,
+    );
+    return;
   }
 }
 document.addEventListener("click", (e) => {
-  const target = (e.target as HTMLElement).closest<HTMLElement>(
-    "[data-action]",
-  );
-  if (!target) return;
+  const t = (e.target as Element).closest<HTMLElement>("[data-action]");
+  if (!t) return;
   e.preventDefault();
-  if (target instanceof HTMLButtonElement && target.disabled) return;
-  action(target.dataset.action!, target.dataset.id || "").catch((e) =>
+  if (t instanceof HTMLButtonElement && t.disabled) return;
+  void action(t.dataset.action!, t.dataset.id || "").catch((e) =>
     toast(e.message, "error"),
   );
 });
 document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape" && modal) closeModal();
-  if (e.key === "Escape")
-    document.querySelectorAll(".chart-expanded").forEach((panel) => {
-      panel.classList.remove("chart-expanded");
-      panel
-        .querySelector("button.expand-chart")
-        ?.setAttribute("aria-expanded", "false");
-      const label = panel.querySelector("button.expand-chart span");
-      if (label) label.textContent = "Развернуть";
-    });
+  if (e.key === "Escape") {
+    modal = "";
+    document
+      .querySelectorAll(".chart-expanded")
+      .forEach((el) => el.classList.remove("chart-expanded"));
+    render();
+  }
   if (
     (e.key === "Enter" || e.key === " ") &&
-    (e.target as Element).matches(".map-point")
+    (e.target as Element).matches('[role="button"][data-action]')
   ) {
     e.preventDefault();
     const t = e.target as HTMLElement;
-    action(t.dataset.action!, t.dataset.id || "");
+    void action(t.dataset.action!, t.dataset.id || "");
   }
   if (e.key === "Tab" && modal) {
     const nodes = [
       ...document.querySelectorAll<HTMLElement>(
-        ".modal button,.modal input,.modal select,.modal a",
+        ".modal button,.modal input,.modal select",
       ),
     ].filter((x) => !(x as HTMLInputElement).disabled);
     if (e.shiftKey && document.activeElement === nodes[0]) {
@@ -928,64 +893,64 @@ document.addEventListener("keydown", (e) => {
 document.addEventListener("change", async (e) => {
   const el = e.target as HTMLInputElement;
   try {
-    if (el.closest("#order-form")) {
-      const oldId = ui.orderId;
-      draft = readOrderForm();
-      if (
-        ws().orders.some(
-          (o) =>
-            o.id === draft!.id &&
-            (o.status === "CONFIRMED" || o.status === "SHIPPED"),
-        )
-      ) {
-        toast("Номер уже занят подтверждённым заказом.", "error");
-        render();
-        return;
+    if (busy) return;
+    if (el.id === "edition" || el.id === "case-select") {
+      const target =
+        el.id === "edition"
+          ? Object.values(workspaces).find(
+              (w) => w.meta?.editionId === el.value,
+            )
+          : workspaces[el.value];
+      if (target) {
+        ui.caseId = target.meta!.caseId;
+        ui.editionId = target.meta!.editionId;
+        ui.scenario = target.scenario;
       }
-      ws().orders = ws()
-        .orders.filter((o) => o.id !== oldId && o.id !== draft!.id)
-        .concat(structuredClone(draft));
-      ui.orderId = draft.id;
-      offer = undefined;
-      persist();
-      render();
-      return;
-    }
-    if (el.id === "mode" || el.id === "scenario") {
-      if (busy) {
-        render();
-        return;
-      }
-      if (el.id === "mode") ui.mode = el.value as Mode;
-      else ui.scenario = el.value as Scenario;
       offer = undefined;
       draft = undefined;
-      comparison = undefined;
-      await ensureWorkspace();
       persist();
       render();
-    } else if (["month", "plant", "group", "role"].includes(el.id)) {
-      (ui as unknown as Record<string, string>)[el.id] = el.value;
+      await ensureCampaigns();
+    } else if (
+      [
+        "month",
+        "plant",
+        "group",
+        "role",
+        "gantt-start",
+        "analytics-unit",
+        "granularity",
+        "compare-a",
+        "compare-b",
+        "gantt-days",
+      ].includes(el.id)
+    ) {
+      if (el.id === "gantt-start") ui.ganttStart = el.value;
+      else if (el.id === "gantt-days") ui.ganttDays = Number(el.value);
+      else if (el.id === "analytics-unit")
+        ui.analyticsUnit = el.value as "M3" | "T";
+      else if (el.id === "compare-a") ui.compareA = el.value;
+      else if (el.id === "compare-b") ui.compareB = el.value;
+      else if (el.id === "granularity") ui.granularity = el.value;
+      else (ui as any)[el.id] = el.value;
       if (el.id === "group") ui.analyticsUnit = el.value === "BIO" ? "T" : "M3";
+      if (el.id === "month") ui.ganttStart = el.value + "-01";
       persist();
       render();
+      if (el.id === "month") await ensureCampaigns();
     } else if (el.id === "route-item") {
       ui.routeItem = el.value;
-      persist();
-      render();
-    } else if (el.id === "gantt-start") {
-      ui.ganttStart = el.value;
-      persist();
-      render();
-    } else if (el.id === "compare-scenario") {
-      ui.compare = el.value;
-      comparison = undefined;
-      persist();
       render();
     } else if (el.id === "map-routes") {
       ui.mapRoutes = el.checked;
-      persist();
       render();
+    } else if (el.closest("#order-form")) {
+      draft = readOrder();
+      offer = undefined;
+      document
+        .querySelector('[data-action="confirm-order"]')
+        ?.setAttribute("disabled", "");
+      if (el.name === "item" || el.name === "customer") render();
     }
   } catch (e) {
     toast((e as Error).message, "error");
@@ -997,81 +962,196 @@ document.addEventListener("input", (e) => {
     ui.search = el.value;
     const pos = el.selectionStart;
     render();
-    const input = document.querySelector<HTMLInputElement>("#order-search")!;
-    input.focus();
-    input.setSelectionRange(pos, pos);
+    const next = document.getElementById("order-search") as HTMLInputElement;
+    next?.focus();
+    next?.setSelectionRange(pos, pos);
   }
 });
 document.addEventListener("submit", async (e) => {
-  const form = e.target as HTMLFormElement;
   e.preventDefault();
+  const form = e.target as HTMLFormElement,
+    f = new FormData(form);
   try {
-    const fields = new FormData(form);
     if (form.id === "config-form") {
-      ws().config = {
-        ...ws().config,
-        name: String(fields.get("name")),
-        demandFactor: num(fields.get("demandFactor")) / 100,
-        capacityFactor: num(fields.get("capacityFactor")) / 100,
-        costFactor: num(fields.get("costFactor")) / 100,
-        veneerFactor: num(fields.get("veneerFactor")) / 100,
+      const old = ws(),
+        w = structuredClone(old),
+        id = "CASE-" + crypto.randomUUID(),
+        edition = f.get("createType") === "edition";
+      const config = {
+        ...w.config,
+        name: String(f.get("name")),
+        scenario: String(f.get("profile")) as Config["scenario"],
+        horizon: String(f.get("horizon")) as "year" | "month",
         month: ui.month,
         plant: ui.plant,
         group: ui.group,
+        prioritySegment: String(f.get("prioritySegment")),
       };
-      await runCalculation();
-    }
-    if (form.id === "quota-form") {
-      workspaces[currentKey()] = transferQuota(
-        data,
-        ws(),
-        String(fields.get("from")),
-        String(fields.get("to")),
-        num(fields.get("qty")),
-        String(fields.get("owner")),
-        String(fields.get("reason")),
-      );
+      for (const k of [
+        "demandFactor",
+        "capacityFactor",
+        "productionFactor",
+        "supplyFactor",
+        "veneerFactor",
+        "priceFactor",
+        "costFactor",
+        "logisticsFactor",
+        "energyFactor",
+        "holdingFactor",
+      ])
+        (config as any)[k] = num(f.get(k)) / 100;
+      if (!config.name.trim()) throw new Error("Укажите название решения");
+      for (const k of [
+        "demandFactor",
+        "capacityFactor",
+        "productionFactor",
+        "supplyFactor",
+        "veneerFactor",
+        "priceFactor",
+        "costFactor",
+        "logisticsFactor",
+        "energyFactor",
+        "holdingFactor",
+      ])
+        if (
+          !Number.isFinite((config as any)[k]) ||
+          (config as any)[k] < 0.01 ||
+          (config as any)[k] > 3
+        )
+          throw new Error("Параметры должны быть в диапазоне 1–300%");
+      w.config = config;
+      w.scenario = config.scenario;
+      w.meta = {
+        editionId: edition ? "ED-" + crypto.randomUUID() : old.meta!.editionId,
+        editionName: edition
+          ? String(f.get("editionName"))
+          : old.meta!.editionName,
+        caseId: id,
+        caseName: String(f.get("name")),
+        parent: old.meta!.editionName + " / " + old.meta!.caseName,
+        createdAt: new Date().toISOString(),
+        parameters: structuredClone(config),
+      };
+      w.versions = [];
+      busy = true;
       modal = "";
-      offer = undefined;
-      persist();
       render();
-      toast("Корректировка квоты опубликована, решение записано в журнал.");
-    }
-    if (form.id === "down-form") {
-      const start = String(fields.get("start")),
-        end = String(fields.get("end"));
-      if (end < start)
-        throw new Error("Конец простоя должен быть не раньше начала");
-      const res = String(fields.get("res"));
-      modal = "";
-      applyDown({
-        id: "DOWN-" + Date.now(),
-        plant: res.slice(0, 2),
-        res,
-        start: start + "T00:00",
-        end: addDays(end, 1) + "T00:00",
-        reason: String(fields.get("reason")),
-      });
+      try {
+        const calculated = await engine(data, "business", ui.month, w);
+        workspaces[id] = calculated;
+        ui.caseId = id;
+        ui.editionId = w.meta.editionId;
+        ui.scenario = w.scenario;
+        persist();
+      } finally {
+        busy = false;
+        render();
+      }
     }
   } catch (e) {
     toast((e as Error).message, "error");
   }
 });
+// Campaign drag uses the same validated transaction as keyboard shifts.
+let pan:
+  | { x: number; y: number; ox: number; oy: number; sx: number; sy: number }
+  | undefined;
+document.addEventListener("pointerdown", (e) => {
+  const t = e.target as Element;
+  if (!t.closest(".business-map") || t.closest("[data-action]")) return;
+  const box = t.closest("svg")?.getBoundingClientRect();
+  if (box)
+    pan = {
+      x: e.clientX,
+      y: e.clientY,
+      ox: ui.mapX || 0,
+      oy: ui.mapY || 0,
+      sx: 1000 / box.width,
+      sy: 460 / box.height,
+    };
+});
+document.addEventListener("pointermove", (e) => {
+  if (!pan) return;
+  ui.mapX = pan.ox + (e.clientX - pan.x) * pan.sx;
+  ui.mapY = pan.oy + (e.clientY - pan.y) * pan.sy;
+  document
+    .getElementById("map-layer")
+    ?.setAttribute(
+      "transform",
+      `translate(${ui.mapX} ${ui.mapY}) scale(${ui.mapZoom || 1})`,
+    );
+});
+document.addEventListener("pointerup", () => {
+  if (pan) {
+    pan = undefined;
+    persist();
+  }
+});
+let drag: { batch: string; x: number; pixels: number } | undefined;
+document.addEventListener("pointerdown", (e) => {
+  const t = (e.target as Element).closest<HTMLElement>("[data-drag-batch]");
+  if (t)
+    drag = {
+      batch: t.dataset.dragBatch!,
+      x: e.clientX,
+      pixels: Number(t.dataset.pixelsHour) || 44 / 24,
+    };
+});
+document.addEventListener("pointerup", (e) => {
+  if (!drag) return;
+  const distance = e.clientX - drag.x;
+  if (Math.abs(distance) > 15) {
+    const hours = Math.round(distance / drag.pixels);
+    try {
+      workspaces[key()] = moveCampaign(
+        ws(),
+        drag.batch,
+        hours,
+        !!ui.ganttCascade,
+        monthlySchedulingData(
+          configuredData(data, ws().config),
+          ws(),
+          ui.month,
+        ),
+      );
+      persist();
+      render();
+    } catch (e) {
+      toast((e as Error).message, "error");
+    }
+  }
+  drag = undefined;
+});
 async function boot() {
   try {
-    [data, world] = await Promise.all([
-      loadData((completed, total) => {
-        const status = document.querySelector("#boot-status");
-        if (status)
-          status.textContent = `Загружаем данные: ${completed} из ${total} файлов…`;
+    const [raw, geo] = await Promise.all([
+      loadData((n, total) => {
+        const s = document.getElementById("boot-status");
+        if (s) s.textContent = `Загружаем данные: ${n} из ${total}…`;
       }),
       fetchText(import.meta.env.BASE_URL + "reference/world.geojson", 10000)
-        .then((text) => JSON.parse(text))
+        .then(JSON.parse)
         .catch(() => null),
     ]);
-    errors = validateData(data);
-    if (errors.length) throw new Error(errors.slice(0, 5).join("; "));
-    await ensureWorkspace();
+    const issues = validateData(raw);
+    if (issues.length) throw new Error(issues.slice(0, 4).join("; "));
+    originalData = raw;
+    data = businessData(raw);
+    world = geo;
+    if (!ws()) {
+      if (Object.keys(workspaces).length) {
+        ui.caseId = Object.keys(workspaces)[0];
+        ui.editionId = ws().meta?.editionId;
+      } else {
+        render();
+        const initial = await engine(data, "initial", "2027-01");
+        workspaces = { "CASE-BASE": initial };
+        ui.caseId = "CASE-BASE";
+        ui.editionId = initial.meta?.editionId;
+      }
+    }
+    ui.orderId = ui.orderId || ws().orders[0]?.id || "";
+    persist();
     render();
     window.dispatchEvent(new Event("inplan:ready"));
   } catch (e) {
@@ -1080,4 +1160,4 @@ async function boot() {
     );
   }
 }
-boot();
+void boot();

@@ -8,6 +8,23 @@ import type {
   Plan,
 } from "../model/types";
 export interface UIState {
+  editionId?: string;
+  caseId?: string;
+  navCollapsed?: boolean;
+  navTop?: boolean;
+  granularity?: string;
+  orderQuick?: string;
+  orderSource?: string;
+  ganttDays?: number;
+  ganttPools?: string[];
+  ganttLinks?: boolean;
+  ganttCascade?: boolean;
+  ganttSelected?: string[];
+  mapZoom?: number;
+  mapX?: number;
+  mapY?: number;
+  compareA?: string;
+  compareB?: string;
   analyticsUnit?: "M3" | "T";
   screen: string;
   mode: Mode;
@@ -27,6 +44,7 @@ export interface UIState {
   mapRoutes: boolean;
 }
 export interface Context {
+  workspaces?: Workspace[];
   d: Data;
   w: Workspace;
   ui: UIState;

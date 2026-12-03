@@ -1,3 +1,4 @@
+import { budgetPlan, serviceTarget } from "./model/business-plan";
 import { zipSync, strToU8 } from "fflate";
 import { type Workspace, type Data, type Mode } from "./model/types";
 import { quotas, quotaUsage, forecastDeviations, risk } from "./model/orders";
@@ -89,7 +90,7 @@ export function exportWorkspace(
   const summary = p ? metrics(d, p, slice) : undefined;
   const baseline = comparison(d, w, slice);
   const otif = service(d, w, slice);
-  const sheets = [
+  const sheets: { name: string; rows: object[] }[] = [
     {
       name: "Параметры",
       rows: [
@@ -99,7 +100,11 @@ export function exportWorkspace(
           месяц: month,
           площадка: plant,
           группа: group,
-          версия: w.versions.at(-1)?.id || "CSV-" + w.scenario,
+          версия:
+            w.meta?.editionName || w.versions.at(-1)?.id || "CSV-" + w.scenario,
+          бизнес_сценарий: w.meta?.caseName || w.scenario,
+          родитель: w.meta?.parent || "",
+          ...w.config,
           данные: "Демонстрационные",
           область:
             "План, квоты, материалы и загрузка — текущий срез; заказы, расписание, маршруты и отклонения — весь рабочий портфель",
@@ -208,7 +213,7 @@ export function exportWorkspace(
               OTIF_прогноз_проц: otif.rate ?? "Нет обязательств",
               OTIF_успешных_заказов: otif.good,
               OTIF_всего_заказов: otif.total,
-              OTIF_цель_проц: SERVICE_TARGET,
+              OTIF_цель_проц: serviceTarget(d, month, plant),
               цель: "Демонстрационная, не норматив Свезы",
               статус: "План и прогноз, не факт",
             },
@@ -236,6 +241,53 @@ export function exportWorkspace(
       })),
     },
   ];
+  const bp = budgetPlan(d);
+  if (bp)
+    sheets.push(
+      { name: "Бизнес-план", rows: bp.rows.filter(filter) },
+      { name: "БП загрузка", rows: bp.loads.filter(filter) },
+      {
+        name: "БП материалы",
+        rows: bp.materials.filter(
+          (r) =>
+            r.month === month &&
+            (plant === "ALL" || r.loc.startsWith(plant + "_")),
+        ),
+      },
+    );
+  sheets.push(
+    {
+      name: "Структура затрат",
+      rows: (p?.allocations || [])
+        .filter(
+          (a) =>
+            a.month === month &&
+            (plant === "ALL" || a.plant === plant) &&
+            (group === "ALL" ||
+              d.item.find((i) => i.item === a.item)?.itemgroup === group),
+        )
+        .map((a) => ({
+          month: a.month,
+          plant: a.plant,
+          item: a.item,
+          qty: a.qty,
+          unit: unit(a.item),
+          revenue: a.cost + a.margin,
+          margin: a.margin,
+          ...a.costs,
+        })),
+    },
+    { name: "Кампании", rows: w.campaigns || [] },
+    { name: "Сверка программы", rows: w.reconciliation || [] },
+    {
+      name: "Параметры утверждений",
+      rows: w.versions.map((v) => ({
+        id: v.id,
+        approvedAt: v.approvedAt,
+        ...v.plan.config,
+      })),
+    },
+  );
   const bytes = workbook(sheets);
   const blob = new Blob([bytes as BlobPart], {
     type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -243,7 +295,9 @@ export function exportWorkspace(
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
-  a.download = `InPlan_Свеза_${mode}_${w.scenario}_${month}.xlsx`;
+  a.download = `InPlan_Sveza_${mode}_${w.scenario}_${month}.xlsx`;
+  document.body.append(a);
   a.click();
+  a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }

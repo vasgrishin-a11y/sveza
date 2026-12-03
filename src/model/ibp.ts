@@ -6,6 +6,7 @@ import {
   type PlanRow,
   type DemandResult,
   type Allocation,
+  type Constraint,
   type Material,
   type Order,
   num,
@@ -165,6 +166,7 @@ export function calculateIBP(
     loads: Plan["loads"] = [],
     materials: Material[] = [];
   let lastReason = "";
+  let lastConstraint: Constraint | undefined;
   const months = Array.from(
     { length: 12 },
     (_, i) => `2027-${String(i + 1).padStart(2, "0")}`,
@@ -173,7 +175,7 @@ export function calculateIBP(
     d.demand_stream.map((r) => [r.dmdstream, num(r.priority)]),
   );
   for (const month of months) {
-    const changed = month === config.month;
+    const changed = config.horizon === "year" || month === config.month;
     const capFactor = changed ? config.capacityFactor : 1;
     const costFactor = changed ? config.costFactor : 1;
     const affects = (plant: string) =>
@@ -206,7 +208,10 @@ export function calculateIBP(
     ))
       state.limits.set(
         key(r.loc, r.group),
-        num(r.max_qty) * (affects(r.loc) ? capFactor : 1),
+        num(r.max_qty) *
+          (affects(r.loc)
+            ? capFactor * (changed ? (config.productionFactor ?? 1) : 1)
+            : 1),
       );
     function consume(item: string, loc: string, q: number, depth = 0): boolean {
       if (q <= EPS) return true;
@@ -231,6 +236,14 @@ export function calculateIBP(
           (state.bought.get(ps.purchsource) || 0);
         if (rem + EPS < need) {
           lastReason = `Лимит закупки ${item} (${loc})`;
+          lastConstraint = {
+            kind: "material",
+            object: item,
+            plant: loc.split("_")[0],
+            required: need,
+            available: Math.max(0, rem),
+            unit: items.get(item)?.baseuom || "",
+          };
           return false;
         }
         inc(state.bought, ps.purchsource, need);
@@ -276,6 +289,14 @@ export function calculateIBP(
         const lk = key(s.loc, group);
         if ((state.limits.get(lk) || 0) + EPS < q) {
           lastReason = `Лимит выпуска ${s.loc}/${group}`;
+          lastConstraint = {
+            kind: "production",
+            object: s.item,
+            plant: s.loc,
+            required: q,
+            available: state.limits.get(lk) || 0,
+            unit: product.baseuom,
+          };
           return false;
         }
         inc(state.limits, lk, -q);
@@ -287,6 +308,14 @@ export function calculateIBP(
           lots * num(c.setup_hours);
         if ((state.hours.get(c.res) || 0) + EPS < h) {
           lastReason = `Мощность ${c.res}`;
+          lastConstraint = {
+            kind: "capacity",
+            object: c.res,
+            plant: s.loc,
+            required: h,
+            available: state.hours.get(c.res) || 0,
+            unit: "H",
+          };
           return false;
         }
         inc(state.hours, c.res, -h);
@@ -337,20 +366,38 @@ export function calculateIBP(
     }
     demand.sort(
       (a, b) =>
-        (priorities.get(a.dmdstream) || 9) -
-          (priorities.get(b.dmdstream) || 9) ||
+        (a.dmdstream === config.prioritySegment
+          ? 0
+          : priorities.get(a.dmdstream) || 9) -
+          (b.dmdstream === config.prioritySegment
+            ? 0
+            : priorities.get(b.dmdstream) || 9) ||
         a.demand_id.localeCompare(b.demand_id),
     );
     for (const r of demand) {
       const group = items.get(r.item)!.itemgroup;
-      const desired =
+      const scaled =
         num(r.demandqty) *
         (changed && (config.group === "ALL" || config.group === group)
           ? config.demandFactor
           : 1);
+      // A reduction of forecast never shrinks already accepted commitments. Distribute
+      // their floor across matching demand rows (rather than adding the orders twice).
+      const demandTotal = sum(
+        demand.filter(
+          (x) =>
+            x.loc === r.loc && x.item === r.item && x.dmdstream === r.dmdstream,
+        ),
+        (x) => num(x.demandqty),
+      );
+      const floor =
+        (firm.get([r.loc, r.item, r.dmdstream].join("|")) || 0) *
+        (demandTotal ? num(r.demandqty) / demandTotal : 0);
+      const desired = d.business_settings ? Math.max(scaled, floor) : scaled;
       let left = desired;
       const entries: Allocation[] = [];
       let reason = "Нет допустимого маршрута поставки";
+      const constraints = new Map<string, Constraint>();
       const origins = [
         ...new Set(
           d.sku
@@ -435,6 +482,18 @@ export function calculateIBP(
         }
         if (max < EPS) {
           reason = "Лимит отгрузки/пропускной способности";
+          const object =
+            c.path.find((x) => x.to_loc.startsWith("W_"))?.to_loc ||
+            c.path[0]?.to_loc ||
+            r.loc;
+          constraints.set("logistics" + object, {
+            kind: "logistics",
+            object,
+            plant: c.plant,
+            required: left,
+            available: Math.max(0, max),
+            unit: r.unit,
+          });
           continue;
         }
         const snap = clone(state);
@@ -445,6 +504,10 @@ export function calculateIBP(
         let feasible = trial(max);
         if (!feasible) {
           reason = lastReason;
+          if (lastConstraint)
+            constraints.set(lastConstraint.kind + lastConstraint.object, {
+              ...lastConstraint,
+            });
           let lo = 0,
             hi = max;
           for (let i = 0; i < 16; i++) {
@@ -494,6 +557,7 @@ export function calculateIBP(
         requested: round(desired),
         covered: round(desired - Math.max(0, left)),
         reason: left > 0.05 ? reason : "",
+        constraints: left > 0.05 ? [...constraints.values()] : [],
         allocations: entries,
       });
     }
