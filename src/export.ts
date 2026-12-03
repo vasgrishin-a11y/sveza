@@ -2,6 +2,12 @@ import { zipSync, strToU8 } from "fflate";
 import { type Workspace, type Data, type Mode } from "./model/types";
 import { quotas, quotaUsage, forecastDeviations, risk } from "./model/orders";
 import { controlIBP } from "./model/ibp";
+import {
+  metrics,
+  comparison,
+  service,
+  SERVICE_TARGET,
+} from "./model/analytics";
 const xml = (x: unknown) =>
   String(x ?? "").replace(
     /[<>&"']/g,
@@ -70,6 +76,7 @@ export function exportWorkspace(
   plant: string,
   group: string,
   redistributed = true,
+  analyticsUnit: "M3" | "T" = "M3",
 ) {
   const p = w.plan;
   const filter = (r: { month: string; plant: string; group?: string }) =>
@@ -78,6 +85,10 @@ export function exportWorkspace(
     (group === "ALL" || !r.group || r.group === group);
   const unit = (item: string) =>
     d.item.find((i) => i.item === item)?.baseuom || "";
+  const slice = { month, plant, group, unit: analyticsUnit };
+  const summary = p ? metrics(d, p, slice) : undefined;
+  const baseline = comparison(d, w, slice);
+  const otif = service(d, w, slice);
   const sheets = [
     {
       name: "Параметры",
@@ -172,6 +183,58 @@ export function exportWorkspace(
       ] as Record<string, unknown>[],
     },
     { name: "Журнал", rows: w.journal },
+    {
+      name: "Обзор KPI",
+      rows: summary
+        ? [
+            {
+              месяц: month,
+              площадка: plant,
+              группа: group,
+              единица_объёма: analyticsUnit,
+              выпуск: summary.production,
+              отгрузки: summary.shipments,
+              конечный_запас: summary.stock,
+              покрытие_или_вклад_в_спрос_сети_проц:
+                summary.coverage ?? "Нет спроса",
+              выручка_руб: summary.revenue,
+              МД_руб: summary.margin,
+              финансовый_срез:
+                "Все единицы выбранной группы, обеспеченные распределения спроса",
+              база_сравнения: baseline?.label || "Нет базы",
+              отгрузки_база: baseline?.metrics.shipments ?? "Нет базы",
+              выручка_база_руб: baseline?.metrics.revenue ?? "Нет базы",
+              МД_база_руб: baseline?.metrics.margin ?? "Нет базы",
+              OTIF_прогноз_проц: otif.rate ?? "Нет обязательств",
+              OTIF_успешных_заказов: otif.good,
+              OTIF_всего_заказов: otif.total,
+              OTIF_цель_проц: SERVICE_TARGET,
+              цель: "Демонстрационная, не норматив Свезы",
+              статус: "План и прогноз, не факт",
+            },
+          ]
+        : [],
+    },
+    {
+      name: "Сервис OTIF",
+      rows: otif.rows.map((r) => ({
+        заказ: r.order.id,
+        клиент:
+          d.loc.find((l) => l.loc === r.order.customer)?.locdescr ||
+          r.order.customer,
+        продукция:
+          d.item.find((i) => i.item === r.order.item)?.proddescr ||
+          r.order.item,
+        месяц_исходного_обещания: r.due.slice(0, 7),
+        исходное_обещание: r.due,
+        прогноз: r.forecast || "Нет прогноза",
+        вовремя_и_полностью: r.good ? "Да" : "Нет",
+        дефицит_объёма: r.incomplete ? "Да" : "Нет",
+        нет_прогноза: r.missing ? "Да" : "Нет",
+        метод:
+          "Целый подтверждённый заказ; все партии против исходного обещания, не фактический OTIF",
+      })),
+    },
   ];
   const bytes = workbook(sheets);
   const blob = new Blob([bytes as BlobPart], {

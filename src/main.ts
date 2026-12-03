@@ -54,6 +54,9 @@ import {
   scenarioNames,
 } from "./ui/helpers";
 import { overview } from "./ui/overview";
+import { serviceScreen } from "./ui/service";
+import { economicsScreen } from "./ui/economics";
+import { loadDemoPortfolio } from "./model/demo-portfolio";
 import { planScreen, compareScreen } from "./ui/plan";
 import { ordersScreen } from "./ui/orders";
 import { ganttScreen } from "./ui/gantt";
@@ -68,7 +71,7 @@ const ui: UIState = {
   plant: "ALL",
   group: "ALL",
   orderId: "D-104",
-  role: "Тактический планировщик",
+  role: "Руководитель",
   redistributed: false,
   ganttStart: "2027-04-14",
   ganttOnly: false,
@@ -93,12 +96,22 @@ const ws = () => workspaces[currentKey()];
 const nav = [
   ["overview", "grid", "Обзор дивизиона"],
   ["plan", "chart", "Месячный план IBP"],
+  ["service", "check", "Сервис и риски"],
+  ["economics", "chart", "Экономика и спрос"],
   ["orders", "orders", "Квоты и заказы"],
   ["gantt", "gantt", "Суточное расписание"],
   ["routes", "route", "Технология"],
   ["compare", "compare", "Сравнение A/B"],
 ];
 const titles: Record<string, [string, string]> = {
+  economics: [
+    "Экономика и спрос",
+    "Продуктовые направления, покупатели и обеспеченный спрос",
+  ],
+  service: [
+    "Клиентский сервис и риски",
+    "Прогноз исполнения исходных обязательств · без подмены факта",
+  ],
   overview: [
     "Обзор дивизиона",
     "План продаж, производства и запасов в едином контуре",
@@ -191,7 +204,20 @@ function controlPlan(w: Workspace): Plan {
       requested: x.shipments,
       covered: x.shipments,
       reason: "",
-      allocations: [],
+      allocations: [
+        {
+          plant: x.plant,
+          qty: x.shipments,
+          source: "CONTROL",
+          path: [x.plant + "_FG", "C011"],
+          cost: 0,
+          margin: 0,
+          segment: "DIST",
+          item: "FILM",
+          month: "2027-04",
+          customer: "C011",
+        },
+      ],
     })),
     allocations: r.rows.flatMap((x) => [
       {
@@ -281,20 +307,24 @@ function render() {
   const content =
     ui.screen === "overview"
       ? overview(c)
-      : ui.screen === "plan"
-        ? planScreen(c)
-        : ui.screen === "orders"
-          ? ordersScreen(c)
-          : ui.screen === "gantt"
-            ? ganttScreen(c)
-            : ui.screen === "routes"
-              ? routesScreen(c)
-              : ui.screen === "compare"
-                ? compareScreen(c)
-                : sourcesScreen(c);
-  root.innerHTML = `<aside class="sidebar"><a class="brand" href="#overview" data-action="navigate" data-id="overview"><span class="brand-mark"><i></i><i></i><i></i><i></i></span>In.Plan<span class="brand-dot">●</span></a><div class="workspace-brand"><div class="sveza-logo">свеза<span>↗</span></div><div>Плитный дивизион<span>Планирование цепочки поставок</span></div></div><div class="nav-label">РАБОЧЕЕ ПРОСТРАНСТВО</div><nav>${nav.map(([id, ic, label]) => `<button data-action="navigate" data-id="${id}" class="nav-item ${ui.screen === id ? "active" : ""}">${icon(ic, 19)}<span>${label}</span>${id === "orders" ? '<span class="nav-count">' + w.orders.filter((o) => o.status === "REQUEST").length + "</span>" : ""}</button>`).join("")}</nav><div class="sidebar-demo"><span class="demo-symbol">${icon("leaf", 19)}</span><span class="eyebrow">СКВОЗНОЙ СЦЕНАРИЙ</span><strong>Один заказ.<br>Весь контур планирования.</strong><p>Д‑104 · 120 м³<br>Ламинированная фанера</p><button data-action="control-demo">Начать показ ${icon("arrow", 16)}</button></div><div class="sidebar-bottom"><button class="nav-item ${ui.screen === "sources" ? "active" : ""}" data-action="navigate" data-id="sources">${icon("help", 18)}<span>Данные и источники</span></button><button class="nav-item" data-action="reset">${icon("refresh", 18)}<span>Сбросить демо</span></button><div class="offline"><i></i> Автономное демо<span>v1.0</span></div></div></aside>
+      : ui.screen === "economics"
+        ? economicsScreen(c)
+        : ui.screen === "service"
+          ? serviceScreen(c)
+          : ui.screen === "plan"
+            ? planScreen(c)
+            : ui.screen === "orders"
+              ? ordersScreen(c)
+              : ui.screen === "gantt"
+                ? ganttScreen(c)
+                : ui.screen === "routes"
+                  ? routesScreen(c)
+                  : ui.screen === "compare"
+                    ? compareScreen(c)
+                    : sourcesScreen(c);
+  root.innerHTML = `<a class="skip-link" href="#main-content">Перейти к содержимому</a><aside class="sidebar" aria-label="Основная навигация"><a class="brand" href="#overview" data-action="navigate" data-id="overview"><img class="inplan-logo" src="${import.meta.env.BASE_URL}brand/inplan-logo.png" width="158" height="42" alt="In.Plan"/></a><div class="workspace-brand"><div class="sveza-logo">свеза<span>↗</span></div><div>Плитный дивизион<span>Планирование цепочки поставок</span></div></div><div class="nav-label">РАБОЧЕЕ ПРОСТРАНСТВО</div><nav>${nav.map(([id, ic, label]) => `<button data-action="navigate" data-id="${id}" class="nav-item ${ui.screen === id ? "active" : ""}">${icon(ic, 19)}<span>${label}</span>${id === "orders" ? '<span class="nav-count">' + w.orders.filter((o) => o.status === "REQUEST").length + "</span>" : ""}</button>`).join("")}</nav><div class="sidebar-demo"><span class="demo-symbol">${icon("leaf", 19)}</span><span class="eyebrow">СКВОЗНОЙ СЦЕНАРИЙ</span><strong>Один заказ.<br>Весь контур планирования.</strong><p>Д‑104 · 120 м³<br>Ламинированная фанера</p><button data-action="control-demo">Начать показ ${icon("arrow", 16)}</button></div><div class="sidebar-bottom"><button class="nav-item ${ui.screen === "sources" ? "active" : ""}" data-action="navigate" data-id="sources">${icon("help", 18)}<span>Данные и источники</span></button><button class="nav-item" data-action="reset">${icon("refresh", 18)}<span>Сбросить демо</span></button><div class="offline"><i></i> Автономное демо<span>v1.0</span></div></div></aside>
  <div class="main-shell"><header class="topbar"><div class="breadcrumb">Рабочее пространство ${icon("chevron", 13)} <strong>Свеза</strong> <span class="environment">DEMO</span></div><div class="topbar-right"><span class="local-status"><i></i> Сохранение в браузере</span><span class="divider"></span>${icon("user", 18)}<select id="role" aria-label="Роль">${["Руководитель", "Тактический планировщик", "Менеджер продаж", "Планировщик производства"].map((r) => `<option ${r === ui.role ? "selected" : ""}>${r}</option>`).join("")}</select><span class="avatar">СП</span></div></header>
- <main><div class="page-heading"><div><div class="eyebrow">INTEGRATED BUSINESS PLANNING <span>/</span> 2027</div><h1>${title}</h1><p>${subtitle}</p></div><div class="heading-actions">${btn(icon("download", 16) + " Экспорт Excel", "export", "outline")}${btn(icon("settings", 16) + " Параметры расчёта", "config", "primary")}</div></div>
+ <main id="main-content" tabindex="-1"><div class="page-heading"><div><div class="eyebrow">ИНТЕГРИРОВАННОЕ ПЛАНИРОВАНИЕ <span>/</span> 2027</div><h1>${title}</h1><p>${subtitle}</p></div><div class="heading-actions">${btn(icon("download", 16) + " Экспорт Excel", "export", "outline")}${btn(icon("settings", 16) + " Параметры расчёта", "config", "primary")}</div></div>
  <div class="filterbar"><label>Режим<select id="mode"><option value="network" ${ui.mode === "network" ? "selected" : ""}>Сеть · 7 комбинатов</option><option value="control" ${ui.mode === "control" ? "selected" : ""}>Контрольный Д‑104</option></select></label><label>Период<select id="month">${Array.from(
    { length: 12 },
    (_, i) => `2027-${String(i + 1).padStart(2, "0")}`,
@@ -332,8 +362,20 @@ function render() {
    )
    .join("")}</select></label></div>
  <div class="versionbar"><span><i class="status-dot"></i> ${ui.mode === "control" ? "Контрольный стенд ТЗ 1.1" : "Демонстрационный сетевой план"} <span class="separator">/</span> <b>${esc(w.versions.at(-1)?.id || "Исходная публикация CSV")}</b>${busy ? ' <span class="calculating">· Расчёт…</span>' : ""}</span><span>Горизонт: январь — декабрь 2027 <span class="separator">·</span> ${w.plan ? "Расчёт: " + esc((w.calculatedAt || "").slice(0, 10)) : "Загрузка модели"}</span></div>
- ${busy && !w.plan ? `<div class="loading-panel"><div class="spinner"></div><h2>Считаем сквозной план</h2><p>7 комбинатов · 104 варианта изготовления · все уровни BOM</p></div>` : content}
+ ${busy && !w.plan ? `<div class="loading-panel"><div class="spinner"></div><h2>Считаем сквозной план</h2><p>7 комбинатов · 104 варианта изготовления · все уровни состава материалов (BOM)</p></div>` : content}
  <footer><span>In.Plan × Свеза <i>·</i> Демонстрационные данные, не отчётность компании</span><button data-action="navigate" data-id="sources">Методика и источники ${icon("external", 12)}</button></footer></main></div><div id="modal-root">${modal}</div>`;
+  root
+    .querySelectorAll<HTMLElement>(".table-wrap,.gantt-scroll")
+    .forEach((el) => {
+      el.tabIndex = 0;
+      el.setAttribute("role", "region");
+      el.setAttribute(
+        "aria-label",
+        el.querySelector("caption")?.textContent ||
+          el.closest("section")?.querySelector("h2")?.textContent ||
+          "Таблица данных, горизонтальная прокрутка",
+      );
+    });
 }
 function openModal(title: string, body: string, wide = false) {
   modal = `<div class="modal-backdrop"><section class="modal ${wide ? "wide" : ""}" role="dialog" aria-modal="true" aria-label="${esc(title)}"><div class="modal-head"><h2>${title}</h2><button class="icon-btn" data-action="close-modal" aria-label="Закрыть">${icon("close")}</button></div>${body}</section></div>`;
@@ -453,6 +495,58 @@ async function action(action: string, id: string) {
   if (action === "navigate") {
     closeModal();
     navigate(id);
+  } else if (action === "analytics-unit") {
+    ui.analyticsUnit = id === "T" ? "T" : "M3";
+    persist();
+    render();
+  } else if (action === "economics-group") {
+    ui.group = id;
+    ui.analyticsUnit = id === "BIO" ? "T" : "M3";
+    navigate("economics");
+  } else if (action === "workload-day") {
+    ui.ganttStart = id;
+    ui.ganttOnly = false;
+    navigate("gantt");
+  } else if (action === "resource") {
+    ui.plant = id;
+    navigate("loads");
+  } else if (action === "expand-chart") {
+    const panel = document.getElementById(id);
+    const expanded = panel?.classList.toggle("chart-expanded");
+    panel
+      ?.querySelector("button.expand-chart")
+      ?.setAttribute("aria-expanded", String(!!expanded));
+    const label = panel?.querySelector("button.expand-chart span");
+    if (label) label.textContent = expanded ? "Свернуть" : "Развернуть";
+  } else if (action === "demo-portfolio") {
+    openModal(
+      "Загрузить живой пример?",
+      `<div class="modal-body"><p>Будут добавлены 7 заказов DEMO-* (фанера и ламинированная фанера), реальные резервы квот и операции. Затем учебный ремонт пресса в Костроме 13–17 апреля изменит прогноз исполнения. Это синтетический пример, не реальные обязательства.</p><p>Исходные заявки Д-* и опубликованные версии сохраняются. При невозможности подтвердить любой заказ не изменится ничего. Повторная загрузка заблокирована.</p><div class="action-row">${btn("Загрузить и пересчитать", "demo-portfolio-confirm", "primary")}${btn("Отмена", "close-modal")}</div></div>`,
+    );
+  } else if (action === "demo-portfolio-confirm") {
+    if (busy) return;
+    const k = currentKey();
+    const original = workspaces[k];
+    const candidate = loadDemoPortfolio(data, original);
+    busy = true;
+    modal = "";
+    render();
+    try {
+      candidate.plan = await calculate(candidate.config, candidate.orders);
+      candidate.calculatedAt = new Date().toISOString();
+      workspaces[k] = candidate;
+      ui.month = "2027-04";
+      ui.plant = "ALL";
+      ui.group = "ALL";
+      ui.analyticsUnit = "M3";
+      persist();
+      toast(
+        "Демо-портфель загружен: проверьте OTIF, сервис и суточное расписание.",
+      );
+    } finally {
+      busy = false;
+      render();
+    }
   } else if (action === "close-modal") closeModal();
   else if (action === "config") configModal();
   else if (action === "quota-transfer") {
@@ -492,6 +586,7 @@ async function action(action: string, id: string) {
       ui.plant,
       ui.group,
       ui.redistributed,
+      ui.analyticsUnit || "M3",
     );
     toast("Excel сформирован из текущего расчётного состояния.");
   } else if (action === "plant") {
@@ -798,6 +893,15 @@ document.addEventListener("click", (e) => {
 });
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape" && modal) closeModal();
+  if (e.key === "Escape")
+    document.querySelectorAll(".chart-expanded").forEach((panel) => {
+      panel.classList.remove("chart-expanded");
+      panel
+        .querySelector("button.expand-chart")
+        ?.setAttribute("aria-expanded", "false");
+      const label = panel.querySelector("button.expand-chart span");
+      if (label) label.textContent = "Развернуть";
+    });
   if (
     (e.key === "Enter" || e.key === " ") &&
     (e.target as Element).matches(".map-point")
@@ -862,6 +966,7 @@ document.addEventListener("change", async (e) => {
       render();
     } else if (["month", "plant", "group", "role"].includes(el.id)) {
       (ui as unknown as Record<string, string>)[el.id] = el.value;
+      if (el.id === "group") ui.analyticsUnit = el.value === "BIO" ? "T" : "M3";
       persist();
       render();
     } else if (el.id === "route-item") {

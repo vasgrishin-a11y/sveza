@@ -26,7 +26,7 @@ export function networkMap(c: Context) {
           : f.geometry.type === "MultiPolygon"
             ? f.geometry.coordinates
             : [];
-      return `<path d="${coords.map((p: number[][][]) => p.map(ring).join("")).join("")}" fill="${["Russia", "Russian Federation"].includes(f.properties.ADMIN) ? "#dce7d9" : "#eeede4"}" stroke="#c4d3c4" stroke-width=".9"/>`;
+      return `<path d="${coords.map((p: number[][][]) => p.map(ring).join("")).join("")}" fill="${["Russia", "Russian Federation"].includes(f.properties.ADMIN) ? "#dfe6f2" : "#eff2f8"}" stroke="#c4cedf" stroke-width=".9"/>`;
     })
     .join("");
   const paths = ui.mapRoutes
@@ -49,7 +49,7 @@ export function networkMap(c: Context) {
           if (!a || !b) return "";
           const [x1, y1] = project([num(a.lon), num(a.lat)]),
             [x2, y2] = project([num(b.lon), num(b.lat)]);
-          return `<path d="M${x1} ${y1}Q${(x1 + x2) / 2} ${(y1 + y2) / 2 - 28} ${x2} ${y2}" fill="none" stroke="#6c9786" stroke-width="1" stroke-dasharray="4 5" opacity=".32"/>`;
+          return `<path d="M${x1} ${y1}Q${(x1 + x2) / 2} ${(y1 + y2) / 2 - 28} ${x2} ${y2}" fill="none" stroke="#4769ff" stroke-width="1" stroke-dasharray="4 5" opacity=".32"/>`;
         })
         .join("")
     : "";
@@ -62,18 +62,22 @@ export function networkMap(c: Context) {
     VS: [0, -28, "middle"],
     TM: [0, 34, "middle"],
   };
-  return `<div class="map-wrap"><div class="map-zoom"><button data-action="map-routes" aria-label="Показать маршруты" title="Демонстрационные маршруты">${ui.mapRoutes ? "−" : "+"}</button><span>Сеть</span></div><svg class="network-map" viewBox="0 0 900 370" role="img" aria-label="Семь комбинатов Свеза: интерактивная карта"><defs><pattern id="map-grid" width="38" height="38" patternUnits="userSpaceOnUse"><path d="M38 0H0V38" fill="none" stroke="#c7d5cd" stroke-width=".4"/></pattern></defs><rect width="900" height="370" fill="#e9f0ed"/>${land}<rect width="900" height="370" fill="url(#map-grid)" opacity=".28"/>${paths}<text x="480" y="104" class="map-region">РОССИЯ</text><text x="580" y="335" class="map-region small">КАЗАХСТАН</text>${plants
+  return `<div class="map-wrap"><div class="map-zoom"><button data-action="map-routes" aria-label="Показать маршруты" title="Демонстрационные маршруты">${ui.mapRoutes ? "−" : "+"}</button><span>Сеть</span></div><svg class="network-map" viewBox="0 0 900 370" role="group" aria-label="Семь комбинатов Свеза: интерактивная карта"><defs><pattern id="map-grid" width="38" height="38" patternUnits="userSpaceOnUse"><path d="M38 0H0V38" fill="none" stroke="#c9d3e7" stroke-width=".4"/></pattern></defs><rect width="900" height="370" fill="#f0f3f9"/>${land}<rect width="900" height="370" fill="url(#map-grid)" opacity=".28"/>${paths}<text x="480" y="104" class="map-region">РОССИЯ</text><text x="580" y="335" class="map-region small">КАЗАХСТАН</text>${plants
     .map((p) => {
       const [x, y] = project([num(p.lon), num(p.lat)]),
         [dx, dy, anchor] = labels[p.loc];
       const idle = p.loc === "TM" && w.scenario !== "TM_RESTART";
       const prod = sum(
         w.plan?.rows.filter(
-          (r) => r.plant === p.loc && r.month === ui.month && r.unit === "M3",
+          (r) =>
+            r.plant === p.loc &&
+            r.month === ui.month &&
+            r.unit === (ui.analyticsUnit || "M3") &&
+            (ui.group === "ALL" || r.group === ui.group),
         ) || [],
         (r) => r.production,
       );
-      return `<g class="map-point ${ui.plant !== "ALL" && ui.plant !== p.loc ? "muted" : ""}" data-action="plant" data-id="${p.loc}" tabindex="0" role="button" aria-label="${esc(p.locdescr)}"><title>${esc(p.locdescr)} · ${idle ? "Консервация" : fmt(prod) + " м³"}</title><circle cx="${x}" cy="${y}" r="15" fill="${idle ? "#a5aca5" : "#15745c"}" opacity=".10"/><circle cx="${x}" cy="${y}" r="7" fill="${idle ? "#a5aca5" : "#17775e"}" stroke="white" stroke-width="2.5"/>${p.loc === "UI" ? `<circle cx="${x}" cy="${y}" r="11" stroke="#8d73a0" fill="none" stroke-width="1.5"/>` : ""}<text x="${x + dx}" y="${y + dy}" text-anchor="${anchor}" class="map-label">${esc(p.locdescr.replace("Свеза ", ""))}</text>${idle ? `<text x="${x}" y="${y + 49}" text-anchor="middle" class="map-sub">Консервация</text>` : ""}</g>`;
+      return `<g class="map-point ${ui.plant !== "ALL" && ui.plant !== p.loc ? "muted" : ""}" data-action="plant" data-id="${p.loc}" tabindex="0" role="button" aria-label="${esc(p.locdescr)}"><title>${esc(p.locdescr)} · ${idle ? "Консервация" : fmt(prod) + (ui.analyticsUnit === "T" ? " т" : " м³")}</title><circle cx="${x}" cy="${y}" r="15" fill="${idle ? "#77839b" : "#4769ff"}" opacity=".10"/><circle cx="${x}" cy="${y}" r="7" fill="${idle ? "#77839b" : "#4769ff"}" stroke="white" stroke-width="2.5"/>${p.loc === "UI" ? `<circle cx="${x}" cy="${y}" r="11" stroke="#a5246c" fill="none" stroke-width="1.5"/>` : ""}<text x="${x + dx}" y="${y + dy}" text-anchor="${anchor}" class="map-label">${esc(p.locdescr.replace("Свеза ", ""))}</text>${idle ? `<text x="${x}" y="${y + 49}" text-anchor="middle" class="map-sub">Консервация</text>` : ""}</g>`;
     })
     .join(
       "",

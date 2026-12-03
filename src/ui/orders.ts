@@ -51,18 +51,24 @@ export function ordersScreen(c: Context) {
     .join(
       "",
     )}</tbody></table>${qs.length ? "" : empty("Квот в срезе нет", "Измените фильтры или опубликуйте согласованный план.")}</div></section>
- <div class="order-workspace"><section class="panel order-list"><div class="panel-head"><h2>Заказы <span class="count">${w.orders.length}</span></h2>${btn("+ Новый", "new-order", "subtle")}</div><div class="order-search">${icon("search", 16)}<input id="order-search" aria-label="Поиск заказа" placeholder="Номер или SKU" value="${esc(ui.search)}"/></div>${w.orders
+ <div class="order-workspace"><section class="panel order-list"><div class="panel-head"><h2>Заказы <span class="count">${w.orders.length}</span></h2>${btn("+ Новый", "new-order", "subtle")}</div><p class="panel-note">Список всех заявок и заказов. Фильтры сверху применяются к квотам, но не скрывают выбранную карточку.</p><div class="order-search">${icon("search", 16)}<input id="order-search" aria-label="Поиск заказа" placeholder="Номер, продукт или покупатель" value="${esc(ui.search)}"/></div>${w.orders
    .filter(
      (o) =>
        !ui.search ||
-       [o.id, o.item, o.customer]
+       [
+         o.id,
+         o.item,
+         o.customer,
+         d.item.find((i) => i.item === o.item)?.proddescr || "",
+         d.loc.find((l) => l.loc === o.customer)?.locdescr || "",
+       ]
          .join(" ")
          .toLowerCase()
          .includes(ui.search.toLowerCase()),
    )
    .map(
      (o) =>
-       `<button class="order-row ${order.id === o.id ? "active" : ""}" data-action="open-order" data-id="${esc(o.id)}"><div><strong>${esc(o.id)}</strong>${badge(o.status === "CONFIRMED" ? "Подтверждён" : o.status === "CANCELLED" ? "Отменён" : o.status === "SHIPPED" ? "Отгружен" : "Заявка", o.status === "CONFIRMED" ? "green" : "")}</div><p>${esc(o.item)} <span>${fmt(o.qty, 1)} ${d.item.find((i) => i.item === o.item)?.baseuom === "T" ? "т" : "м³"}</span></p><small>${esc(d.loc.find((l) => l.loc === o.customer)?.locdescr)} · ${date(o.requested)}</small></button>`,
+       `<button class="order-row ${order.id === o.id ? "active" : ""}" data-action="open-order" data-id="${esc(o.id)}"><div><strong>${esc(o.id)}</strong>${badge(o.status === "CONFIRMED" ? "Подтверждён" : o.status === "CANCELLED" ? "Отменён" : o.status === "SHIPPED" ? "Отгружен" : "Заявка", o.status === "CONFIRMED" ? "green" : "")}</div><p>${esc(d.item.find((i) => i.item === o.item)?.proddescr || o.item)} <small>${esc(o.item)}</small> <span>${fmt(o.qty, 1)} ${d.item.find((i) => i.item === o.item)?.baseuom === "T" ? "т" : "м³"}</span></p><small>${esc(d.loc.find((l) => l.loc === o.customer)?.locdescr)} · ${date(o.requested)}</small></button>`,
    )
    .join("")}</section>
  <section class="panel order-card"><div class="panel-head"><div><div class="eyebrow">КАРТОЧКА КЛИЕНТСКОГО ЗАКАЗА</div><h2>${esc(order.id)} <span class="secondary">/</span> ${esc(d.item.find((i) => i.item === order.item)?.proddescr)}</h2></div>${badge(active ? "Обязательство принято" : "Черновик", active ? "green" : "amber")}</div><div class="order-steps"><span class="done">1. Запрос</span>${icon("chevron", 12)}<span class="${offer || active ? "done" : ""}">2. Квота и наличие</span>${icon("chevron", 12)}<span class="${active ? "done" : ""}">3. Подтверждение</span>${icon("chevron", 12)}<span>4. Исполнение</span></div>

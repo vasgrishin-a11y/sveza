@@ -70,7 +70,7 @@ export const btn = (label: string, action: string, kind = "", extra = "") =>
 export const empty = (title: string, text: string) =>
   `<div class="empty">${icon("box", 30)}<h3>${esc(title)}</h3><p>${esc(text)}</p></div>`;
 export const th = (items: string[]) =>
-  `<thead><tr>${items.map((x) => `<th>${x}</th>`).join("")}</tr></thead>`;
+  `<thead><tr>${items.map((x) => `<th scope="col">${x}</th>`).join("")}</tr></thead>`;
 export const groupNames: Record<string, string> = {
   ALL: "Все продукты",
   PLY: "Фанера",

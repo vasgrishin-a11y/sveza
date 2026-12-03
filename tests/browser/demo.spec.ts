@@ -79,9 +79,11 @@ test("network overview → control IBP → quotas → D-104 → Gantt → outage
   const path = await download.path();
   const files = unzipSync(readFileSync(path!));
   expect(strFromU8(files["xl/workbook.xml"])).toContain("Отклонения");
+  expect(strFromU8(files["xl/workbook.xml"])).toContain("Обзор KPI");
+  expect(strFromU8(files["xl/workbook.xml"])).toContain("Сервис OTIF");
   expect(
     Object.keys(files).filter((p) => p.includes("worksheets/sheet")).length,
-  ).toBe(10);
+  ).toBe(12);
   await page
     .locator('[data-action="navigate"][data-id="orders"]')
     .first()
