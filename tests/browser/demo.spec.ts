@@ -19,6 +19,14 @@ test("OOXML export contains independent BP, parameters, campaigns and cost detai
     "Кампании",
     "Сверка программы",
     "Параметры утверждений",
+    "Потребности выпуска",
+    "Плановые кампании",
+    "Распределения выпуска",
+    "Назначения лотов",
+    "Баланс партий",
+    "Связи обеспечения",
+    "Буферы НЗП",
+    "Предложения IBP",
   ])
     expect(book).toContain(name);
   expect(strFromU8(zip["xl/worksheets/sheet1.xml"])).toContain(

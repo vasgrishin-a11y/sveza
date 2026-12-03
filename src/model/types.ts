@@ -1,3 +1,11 @@
+import type {
+  CampaignProgram,
+  SupplyFlow,
+  StageCampaign,
+  CampaignProposal,
+  CampaignAssignment,
+  ProductionOutput,
+} from "./campaign-types";
 export type Row = Record<string, string>;
 export type Data = Record<string, Row[]>;
 export type Scenario = "BASE" | "TM_RESTART" | "LAM_OUTAGE";
@@ -63,6 +71,7 @@ export interface CostBreakdown {
   rail: number;
   sea: number;
   holding: number;
+  transitions?: number;
 }
 export interface Allocation {
   costs?: CostBreakdown;
@@ -149,6 +158,8 @@ export interface PromiseLine {
   cause: string;
 }
 export interface Campaign {
+  planningId?: string;
+  assignments?: CampaignAssignment[];
   id: string;
   month: string;
   plant: string;
@@ -161,6 +172,11 @@ export interface Campaign {
   reason: string;
 }
 export interface Operation {
+  planningId?: string;
+  family?: string;
+  transitionHours?: number;
+  transitionCost?: number;
+  dependencies?: string[];
   id: string;
   batch: string;
   order: string;
@@ -218,6 +234,18 @@ export interface Version {
   overrides: string[];
 }
 export interface Workspace {
+  campaignPrograms?: Record<string, CampaignProgram>;
+  productionOutputs?: ProductionOutput[];
+  supplyFlows?: SupplyFlow[];
+  stageCampaigns?: StageCampaign[];
+  campaignProposals?: CampaignProposal[];
+  campaignEconomics?: {
+    month: string;
+    plant: string;
+    item: string;
+    cost: number;
+    setup: number;
+  }[];
   campaignDispatch?: { month: string; key: string; qty: number }[];
   meta?: {
     editionId: string;

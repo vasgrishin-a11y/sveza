@@ -11,6 +11,12 @@ export function ganttScreen(c: Context) {
     selected = ui.ganttSelected || [],
     filters = ui.ganttPools || [];
   const campaigns = new Map((w.campaigns || []).map((a) => [a.id, a]));
+  const matches = (o: (typeof w.operations)[number]) =>
+    selected.includes(o.order) ||
+    selected.includes(o.planningId || "") ||
+    !!campaigns
+      .get(o.batch)
+      ?.assignments?.some((a) => selected.includes(a.orderId));
   const inScope = w.operations.filter(
     (o) =>
       (ui.plant === "ALL" || o.plant === ui.plant) &&
@@ -50,7 +56,7 @@ export function ganttScreen(c: Context) {
   const connections =
     ui.ganttLinks && selected.length
       ? visible
-          .filter((o) => selected.includes(o.order) && o.predecessor)
+          .filter((o) => matches(o) && o.predecessor)
           .map((o) => {
             const prev = visible.find((p) => p.id === o.predecessor);
             if (!prev) return "";
@@ -62,10 +68,18 @@ export function ganttScreen(c: Context) {
           })
           .join("")
       : "";
-  return `<div class="gantt-toolbar"><div class="date-window">${btn("←", "gantt-prev", "outline")}<label>Начало<input type="date" id="gantt-start" value="${start}"/></label><label>Масштаб<select id="gantt-days">${[7, 14, 31].map((n) => `<option value="${n}" ${days === n ? "selected" : ""}>${n} дней</option>`).join("")}</select></label>${btn("→", "gantt-next", "outline")}</div><div class="action-row">${btn(ui.ganttLinks ? "✓ Связи" : "Связи", "gantt-links", "outline")}${btn(ui.ganttCascade ? "✓ Каскад" : "Без каскада", "gantt-cascade", "outline")}${btn("Сбросить сдвиги", "gantt-reset", "outline")}${btn("Сброс фильтров", "gantt-clear", "subtle")}</div></div><div class="callout"><div><strong>Конечные мощности · все работающие комбинаты · заказы + прогноз</strong><p>Партии делят единые часы и материалы. Входящие остатки — по IBP выбранного месяца, не факт выполнения предыдущих месяцев. Хранится одно месячное расписание. Каскад — зависимые операции маршрута, не автоматическое вытеснение чужих партий. Сдвиг разрешается только после проверок. Исходные обещания не меняются.</p></div>${badge(errors.length ? errors.length + " ошибок" : "✓ Без пересечений", errors.length ? "red" : "green")}</div><details class="panel gantt-filters"><summary>Переделы и выбор заказов · ${filters.length} ресурсов / ${selected.length} заказов</summary><h3>Ресурсные пулы</h3><div class="chip-list">${pools.map((pool) => `<button data-action="gantt-pool" data-id="${pool}" aria-pressed="${filters.includes(pool)}">${esc(plantName(c, d.res.find((r) => r.res === pool)?.loc || ""))} · ${esc(d.res.find((r) => r.res === pool)?.resdescr)}</button>`).join("")}</div><h3>Подсветить заказы (можно несколько)</h3><div class="chip-list order-chips">${[
-    ...new Set(inScope.map((o) => o.order)),
+  return `<div class="action-row">${btn("← Планирование кампаний", "navigate", "outline", 'data-id="planning"')}</div><div class="gantt-toolbar"><div class="date-window">${btn("←", "gantt-prev", "outline")}<label>Начало<input type="date" id="gantt-start" value="${start}"/></label><label>Масштаб<select id="gantt-days">${[7, 14, 31].map((n) => `<option value="${n}" ${days === n ? "selected" : ""}>${n} дней</option>`).join("")}</select></label>${btn("→", "gantt-next", "outline")}</div><div class="action-row">${btn(ui.ganttLinks ? "✓ Связи" : "Связи", "gantt-links", "outline")}${btn(ui.ganttCascade ? "✓ Каскад" : "Без каскада", "gantt-cascade", "outline")}${btn("Сбросить сдвиги", "gantt-reset", "outline")}${btn("Сброс фильтров", "gantt-clear", "subtle")}</div></div><div class="callout"><div><strong>Конечные мощности · все работающие комбинаты · заказы + прогноз</strong><p>Партии делят единые часы и материалы. Входящие остатки — по IBP выбранного месяца, не факт выполнения предыдущих месяцев. Хранится одно месячное расписание. Каскад — зависимые операции маршрута, не автоматическое вытеснение чужих партий. Сдвиг разрешается только после проверок. Исходные обещания не меняются.</p></div>${badge(errors.length ? errors.length + " ошибок" : "✓ Без пересечений", errors.length ? "red" : "green")}</div><details class="panel gantt-filters"><summary>Переделы и выбор заказов · ${filters.length} ресурсов / ${selected.length} заказов</summary><h3>Ресурсные пулы</h3><div class="chip-list">${pools.map((pool) => `<button data-action="gantt-pool" data-id="${pool}" aria-pressed="${filters.includes(pool)}">${esc(plantName(c, d.res.find((r) => r.res === pool)?.loc || ""))} · ${esc(d.res.find((r) => r.res === pool)?.resdescr)}</button>`).join("")}</div><h3>Подсветить заказы (можно несколько)</h3><div class="chip-list order-chips">${[
+    ...new Set(
+      inScope.flatMap(
+        (o) =>
+          campaigns
+            .get(o.batch)
+            ?.assignments?.filter((a) => a.kind === "order")
+            .map((a) => a.orderId) || [o.order],
+      ),
+    ),
   ]
-    .filter((id) => !id.startsWith("ПРОГНОЗ"))
+    .filter((id) => !id.startsWith("ПРОГНОЗ") && !id.startsWith("ПК-"))
     .map(
       (id) =>
         `<button data-action="gantt-order" data-id="${id}" aria-pressed="${selected.includes(id)}">${esc(id)}</button>`,
@@ -91,7 +105,7 @@ export function ganttScreen(c: Context) {
           const camp = campaigns.get(o.batch),
             left = Math.max(0, pct(o.start)),
             right = Math.min(100, pct(o.end));
-          return `<button class="gantt-op ${camp?.kind === "forecast" ? "mint" : ""} ${selected.length && !selected.includes(o.order) ? "dimmed" : ""} ${selected.includes(o.order) ? "selected" : ""}" style="left:${left}%;width:${Math.max(0.2, right - left)}%" data-action="operation" data-id="${o.id}" data-drag-batch="${o.batch}" data-pixels-hour="${44 / 24}" title="${esc(productName(c, camp?.item || o.item) + " · " + o.name + " · " + o.order + " · " + o.start + " — " + o.end)}" aria-label="${esc(o.name + " · " + o.order + " · " + o.start)}"><span>${esc(camp?.kind === "forecast" ? "Прогноз" : o.order)} · ${fmt(o.qty, 1)}</span></button>`;
+          return `<button class="gantt-op ${camp?.kind === "forecast" ? "mint" : ""} ${selected.length && !matches(o) ? "dimmed" : ""} ${matches(o) ? "selected" : ""}" style="left:${left}%;width:${Math.max(0.2, right - left)}%" data-action="operation" data-id="${o.id}" data-drag-batch="${o.batch}" data-pixels-hour="${44 / 24}" title="${esc(productName(c, camp?.item || o.item) + " · " + o.name + " · " + o.order + " · " + o.start + " — " + o.end)}" aria-label="${esc(o.name + " · " + o.order + " · " + o.start)}"><span>${esc(camp?.kind === "forecast" ? "Прогноз" : o.order)} · ${fmt(o.qty, 1)}</span></button>`;
         })
         .join("")}</div></div>`;
     })

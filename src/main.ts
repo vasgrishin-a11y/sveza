@@ -1,3 +1,10 @@
+import {
+  planningScreen,
+  planningCard,
+  planningImpact,
+} from "./ui/campaign-planning";
+import { campaignStateKey } from "./model/campaign-transaction";
+import type { CampaignCommand } from "./model/campaign-types";
 import "./style.css";
 import { loadData } from "./data-loader";
 import { fetchText } from "./model/http";
@@ -88,6 +95,9 @@ let data: Data,
   modal = "",
   offer: Offer | undefined,
   draft: Order | undefined;
+let campaignPreview:
+  | { workspace: Workspace; state: string; caseId: string; month: string }
+  | undefined;
 const engine = businessCalculator();
 const key = () => ui.caseId || "CASE-BASE";
 const ws = () => workspaces[key()];
@@ -96,11 +106,16 @@ const nav = [
   ["plan", "chart", "Месячный план IBP"],
   ["service", "check", "Клиентский сервис и риски"],
   ["orders", "orders", "Управление заказами"],
+  ["planning", "route", "Планирование кампаний"],
   ["gantt", "gantt", "Графикование кампаний"],
   ["compare", "compare", "Сравнение решений"],
   ["routes", "route", "Технологии"],
 ];
 const titles: Record<string, [string, string]> = {
+  planning: [
+    "Планирование кампаний",
+    "Месячный объём → совместимые кампании → лоты → ресурсное расписание",
+  ],
   overview: [
     "Обзор дивизиона",
     "Бизнес-план, экономика, клиентский сервис и ограничения",
@@ -212,15 +227,17 @@ function render() {
         ? workspaceStrip(c) + planScreen(c)
         : ui.screen === "orders"
           ? ordersScreen(c)
-          : ui.screen === "gantt"
-            ? ganttScreen(c)
-            : ui.screen === "service"
-              ? serviceScreen(c)
-              : ui.screen === "compare"
-                ? compareScreen(c)
-                : ui.screen === "routes"
-                  ? routesScreen(c)
-                  : sourcesScreen(c);
+          : ui.screen === "planning"
+            ? workspaceStrip(c) + planningScreen(c)
+            : ui.screen === "gantt"
+              ? ganttScreen(c)
+              : ui.screen === "service"
+                ? serviceScreen(c)
+                : ui.screen === "compare"
+                  ? compareScreen(c)
+                  : ui.screen === "routes"
+                    ? routesScreen(c)
+                    : sourcesScreen(c);
   const editions = [
     ...new Map(
       Object.values(workspaces).map((w) => [w.meta!.editionId, w.meta!]),
@@ -338,14 +355,135 @@ async function recalcMonth() {
     render();
   }
 }
+async function previewPlanning(command: CampaignCommand) {
+  const state = campaignStateKey(ws(), ui.month),
+    caseId = key(),
+    month = ui.month;
+  campaignPreview = undefined;
+  busy = true;
+  modal = "";
+  render();
+  try {
+    const workspace = await engine(
+      data,
+      "campaign-command",
+      month,
+      ws(),
+      command,
+    );
+    if (
+      caseId !== key() ||
+      month !== ui.month ||
+      state !== campaignStateKey(ws(), month)
+    )
+      throw new Error("Сценарий изменился; повторите предпросмотр");
+    campaignPreview = { workspace, state, caseId, month };
+    modalOpen(
+      "Предпросмотр изменения кампаний",
+      planningImpact(context(), { ...context(), w: workspace }),
+      true,
+    );
+  } finally {
+    busy = false;
+    render();
+  }
+}
 async function action(a: string, id: string) {
   if (busy && a !== "close-modal") return;
+  if (a === "planning-stage") {
+    ui.planningStage = id as UIState["planningStage"];
+    persist();
+    render();
+    return;
+  }
+  if (a === "planning-card") {
+    modalOpen("Карточка кампании", planningCard(context(), id), true);
+    return;
+  }
+  if (a === "planning-gantt") {
+    const g = ws().campaignPrograms?.[ui.month]?.campaigns.find(
+      (g) => g.id === id,
+    );
+    ui.ganttSelected = g
+      ? [g.id, ...g.assignments.filter((a) => a.orderId).map((a) => a.orderId)]
+      : [];
+    const op = ws()
+      .operations.filter((o) => o.planningId === id)
+      .sort((a, b) => a.start.localeCompare(b.start))[0];
+    ui.ganttStart = op?.start.slice(0, 10) || ui.month + "-01";
+    modal = "";
+    navigate("gantt");
+    return;
+  }
+  if (a === "planning-order") {
+    ui.orderId = id;
+    modal = "";
+    navigate("orders");
+    return;
+  }
+  if (a === "planning-apply") {
+    if (
+      !campaignPreview ||
+      campaignPreview.caseId !== key() ||
+      campaignPreview.month !== ui.month ||
+      campaignPreview.state !== campaignStateKey(ws(), ui.month)
+    )
+      throw new Error("Предпросмотр устарел — повторите расчёт");
+    workspaces[key()] = campaignPreview.workspace;
+    campaignPreview = undefined;
+    ui.planningSelected = [];
+    modal = "";
+    persist();
+    render();
+    return;
+  }
+  if (a === "planning-form") {
+    await previewPlanning({ type: "regenerate", month: ui.month });
+    return;
+  }
+  if (a === "planning-schedule") {
+    await previewPlanning({ type: "schedule", month: ui.month });
+    return;
+  }
+  if (a === "planning-merge") {
+    await previewPlanning({ type: "merge", ids: ui.planningSelected || [] });
+    return;
+  }
+  if (a === "planning-split") {
+    const g = ws().campaignPrograms?.[ui.month]?.campaigns.find(
+      (g) => g.id === id,
+    );
+    if (g)
+      await previewPlanning({
+        type: "split",
+        id,
+        qty: Math.round(g.qty * 5) / 10,
+      });
+    return;
+  }
+  if (a === "planning-up" || a === "planning-down") {
+    await previewPlanning({
+      type: "sequence",
+      id,
+      direction: a === "planning-up" ? -1 : 1,
+    });
+    return;
+  }
+  if (a === "planning-lock") {
+    await previewPlanning({ type: "lock", id });
+    return;
+  }
+  if (a === "planning-discard") {
+    await previewPlanning({ type: "discard-proposal", id });
+    return;
+  }
   if (a === "navigate") {
     navigate(id);
     return;
   }
   if (a === "close-modal") {
     modal = "";
+    campaignPreview = undefined;
     render();
     return;
   }
@@ -616,6 +754,26 @@ async function action(a: string, id: string) {
     }
     return;
   }
+  if (a === "order-planning") {
+    const o = ws().orders.find((o) => o.id === ui.orderId);
+    if (!o) return;
+    ui.month = o.lines[0]?.promised.slice(0, 7) || ui.month;
+    ui.group = data.item.find((i) => i.item === o.item)?.itemgroup || "ALL";
+    ui.analyticsUnit =
+      data.item.find((i) => i.item === o.item)?.baseuom === "T" ? "T" : "M3";
+    ui.plant = "ALL";
+    navigate("planning");
+    await ensureCampaigns();
+    ui.planningSelected =
+      ws()
+        .campaignPrograms?.[ui.month]?.campaigns.filter((c) =>
+          c.assignments.some((a) => a.orderId === o.id),
+        )
+        .map((c) => c.id) || [];
+    persist();
+    render();
+    return;
+  }
   if (a === "order-gantt") {
     const o = ws().orders.find((o) => o.id === ui.orderId);
     ui.ganttSelected = o ? [o.id] : [];
@@ -679,7 +837,15 @@ async function action(a: string, id: string) {
     const campaign = ws().campaigns?.find((c) => c.id === (op?.batch || id));
     modalOpen(
       "Производственная кампания",
-      `<h3>${esc(data.item.find((i) => i.item === (op?.item || campaign?.item))?.proddescr)}</h3><p>${esc(op?.name || campaign?.reason)} · ${esc(op?.start)} — ${esc(op?.end)}</p><p>Заказ: ${esc(campaign?.orderId || "Под прогнозный спрос")} · объём ${fmt(campaign?.qty || op?.qty || 0, 1)}</p><p class="panel-note">${esc(op?.input)} · первоисточник операции: ${esc(op?.sourceRows)}</p>${op ? `<div class="action-row">${btn("← На час", "shift-campaign", "outline", `data-id="${op.batch}|-1"`)}${btn("На час →", "shift-campaign", "outline", `data-id="${op.batch}|1"`)}</div>` : ""}`,
+      `<h3>${esc(data.item.find((i) => i.item === (op?.item || campaign?.item))?.proddescr)}</h3><p>${esc(op?.name || campaign?.reason)} · ${esc(op?.start)} — ${esc(op?.end)}</p><p>Заказ: ${esc(
+        campaign?.assignments
+          ?.filter((a) => a.orderId)
+          .map((a) => a.orderId)
+          .filter((id, i, ids) => ids.indexOf(id) === i)
+          .join(", ") ||
+          campaign?.orderId ||
+          "Под прогнозный спрос",
+      )} · объём ${fmt(campaign?.qty || op?.qty || 0, 1)}</p><p class="panel-note">${esc(op?.input)} · первоисточник операции: ${esc(op?.sourceRows)}</p>${campaign?.planningId ? btn("Плановая кампания", "planning-card", "outline", `data-id="${esc(campaign.planningId)}"`) : ""}${op ? `<div class="action-row">${btn("← На час", "shift-campaign", "outline", `data-id="${op.batch}|-1"`)}${btn("На час →", "shift-campaign", "outline", `data-id="${op.batch}|1"`)}</div>` : ""}`,
     );
     return;
   }
@@ -894,6 +1060,14 @@ document.addEventListener("change", async (e) => {
   const el = e.target as HTMLInputElement;
   try {
     if (busy) return;
+    if (el.dataset.planningSelect) {
+      const id = el.dataset.planningSelect;
+      ui.planningSelected = el.checked
+        ? [...new Set([...(ui.planningSelected || []), id])]
+        : (ui.planningSelected || []).filter((x) => x !== id);
+      persist();
+      return;
+    }
     if (el.id === "edition" || el.id === "case-select") {
       const target =
         el.id === "edition"
@@ -972,6 +1146,34 @@ document.addEventListener("submit", async (e) => {
   const form = e.target as HTMLFormElement,
     f = new FormData(form);
   try {
+    if (form.id === "planning-split-form") {
+      await previewPlanning({
+        type: "split",
+        id: String(f.get("campaignId")),
+        qty: num(f.get("qty")),
+      });
+      return;
+    }
+    if (form.id === "planning-edit-form") {
+      await previewPlanning({
+        type: "edit",
+        id: String(f.get("campaignId")),
+        lotSize: num(f.get("lotSize")),
+        earliest: String(f.get("earliest")),
+        source: String(f.get("source")),
+      });
+      return;
+    }
+    if (form.id === "planning-proposal-form") {
+      await previewPlanning({
+        type: "proposal",
+        id: String(f.get("campaignId")),
+        toMonth: String(f.get("toMonth")),
+        toPlant: String(f.get("toPlant")),
+        reason: String(f.get("reason")),
+      });
+      return;
+    }
     if (form.id === "config-form") {
       const old = ws(),
         w = structuredClone(old),

@@ -1,6 +1,6 @@
 import { compressSync, decompressSync, strToU8, strFromU8 } from "fflate";
 import type { Workspace, Scenario, Mode } from "./model/types";
-const KEY = "sveza-inplan-business-v5";
+const KEY = "sveza-inplan-business-v6";
 const encode = (s: string) => {
   const bytes = compressSync(strToU8(s));
   let binary = "";

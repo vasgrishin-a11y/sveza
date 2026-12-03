@@ -1,3 +1,11 @@
+import { campaignEconomics } from "./economics";
+import {
+  ensureProgram,
+  takeAssignments,
+  deriveStages,
+  programFingerprint,
+  checkProgram,
+} from "./campaign-planning";
 import { monthlySchedulingData } from "./business-data";
 import { readableReason } from "./diagnostics";
 import { scheduleBatch, checkSchedule } from "./scheduler";
@@ -222,134 +230,148 @@ function buildMonth(d: Data, input: Workspace, month: string): Workspace {
       line.forecast = line.promised;
       line.cause = "";
     }
+  const program = ensureProgram(d, w, month);
+  const validation = checkProgram(w, program);
+  if (validation.length) throw new Error(validation.join("; "));
   const monthOperations: Operation[] = [];
+  w.supplyFlows = [];
+  w.productionOutputs = [];
   let sequence = 0;
-  for (const row of p.rows.filter(
-    (r) => r.month === month && r.production > 0.01,
+  for (const group of [...program.campaigns].sort(
+    (a, b) => a.sequence - b.sequence,
   )) {
-    const orders = monthOrders.filter(
-      (o) =>
-        o.item === row.item &&
-        o.lines.some((l) => l.plant === row.plant && l.source !== "STOCK"),
-    );
-    const desired = orders.flatMap((o) =>
-      o.lines
-        .filter(
-          (l) =>
-            l.plant === row.plant &&
-            l.source !== "STOCK" &&
-            l.promised.startsWith(month),
-        )
-        .map((l) => ({ order: o, line: l, qty: l.qty })),
-    );
-    const firm = Math.min(
-      row.production,
-      sum(desired, (a) => a.qty),
-    );
-    let budget = row.production;
-    const tasks = [
-      ...desired.map((x) => {
-        const qty = Math.min(x.qty, budget);
-        budget -= qty;
-        if (qty < x.qty) {
-          x.line.cause = "Месячный выпуск меньше принятого обязательства";
-        }
-        return { ...x, qty, kind: "order" as const };
-      }),
-      {
-        order: undefined,
-        line: undefined,
-        qty: Math.max(0, row.production - firm),
-        kind: "forecast" as const,
-      },
-    ];
-    let scheduled = 0,
-      lastReason = "";
-    for (const task of tasks) {
-      let remaining = task.qty,
-        lastReady = "",
-        failed = false;
-      while (remaining > 0.009) {
-        // Small lots fit a daily line window and keep all precedence/material checks.
-        const qty = round(Math.min(remaining, row.unit === "T" ? 60 : 100));
-        const id = `КМ-${month}-${row.plant}-${++sequence}`;
-        const order: Order = task.order || {
-          id: "ПРОГНОЗ-" + row.plant + "-" + row.item,
-          customer: "",
-          segment: "",
-          item: row.item,
+    let remaining = group.qty,
+      offset = 0;
+    while (remaining > 0.009) {
+      const qty = round(Math.min(remaining, group.lotSize));
+      const id = `КМ-${month}-${group.plant}-${++sequence}`;
+      const assignments = takeAssignments(group.assignments, offset, qty);
+      const order: Order = {
+        id: group.id,
+        customer: "",
+        segment: "",
+        item: group.item,
+        qty,
+        requested: monthEnd,
+        split: true,
+        multiplant: false,
+        status: "REQUEST",
+        lines: [],
+        revision: 0,
+        forecastConsumption: true,
+        startFrom: group.startFrom,
+      };
+      const lot: Campaign = {
+        id,
+        planningId: group.id,
+        assignments,
+        month,
+        plant: group.plant,
+        item: group.item,
+        qty,
+        scheduled: 0,
+        orderId: assignments.find((a) => a.kind === "order")?.orderId || "",
+        kind: assignments.some((a) => a.kind === "order")
+          ? "order"
+          : "forecast",
+        ready: "",
+        reason: "",
+      };
+      try {
+        const result = scheduleBatch({
+          d,
+          scenario: w.scenario,
+          mode: "network",
+          order,
+          plant: group.plant,
           qty,
-          requested: monthEnd,
-          split: true,
-          multiplant: false,
-          status: "REQUEST",
-          lines: [],
-          revision: 0,
-          forecastConsumption: true,
-          startFrom: "veneer",
-        };
-        let campaign: Campaign = {
-          id,
-          month,
-          plant: row.plant,
-          item: row.item,
-          qty,
-          scheduled: 0,
-          orderId: task.order?.id || "",
-          kind: task.kind,
-          ready: "",
-          reason: "",
-        };
-        try {
-          const result = scheduleBatch({
-            d,
-            scenario: w.scenario,
-            mode: "network",
-            order,
-            plant: row.plant,
-            qty,
-            batch: id,
-            existing: monthOperations,
-            reservations: w.reservations,
-            downs: w.downs,
-            earliest: month + "-01",
-            config: w.config,
-            forceProduction: true,
-          });
-          if (result.ready > monthEnd)
-            throw new Error("Не помещается до конца выбранного месяца");
-          w.operations.push(...result.operations);
-          monthOperations.push(...result.operations);
-          w.reservations.push(...result.reservations);
-          campaign.scheduled = qty;
-          campaign.ready = result.ready;
-          scheduled = round(scheduled + qty);
-          lastReady = [lastReady, result.ready].sort().at(-1)!;
-        } catch (e) {
-          campaign.qty = remaining;
-          campaign.reason = readableReason(d, (e as Error).message);
-          lastReason = campaign.reason;
-          failed = true;
+          batch: id,
+          existing: monthOperations,
+          reservations: w.reservations,
+          downs: w.downs,
+          earliest: group.earliest,
+          config: w.config,
+          forceProduction: true,
+          planning: {
+            id: group.id,
+            family: group.family,
+            source: group.source,
+          },
+        });
+        if (result.ready > monthEnd)
+          throw new Error("Не помещается до конца выбранного месяца");
+        for (const op of result.operations) op.fixed = group.locked;
+        w.operations.push(...result.operations);
+        monthOperations.push(...result.operations);
+        for (const r of result.reservations) {
+          assignments.forEach((a, i) =>
+            w.reservations.push({
+              ...r,
+              id: r.id + "-A" + i,
+              order: a.orderId || group.id,
+              qty: (r.qty * a.qty) / qty,
+            }),
+          );
         }
-        w.campaigns.push(campaign);
-        if (failed) break;
-        remaining = round(remaining - qty);
+        w.supplyFlows.push(...result.flows);
+        w.productionOutputs.push(...result.outputs);
+        lot.scheduled = qty;
+        lot.ready = result.ready;
+      } catch (e) {
+        lot.qty = remaining;
+        lot.assignments = takeAssignments(group.assignments, offset, remaining);
+        lot.reason = readableReason(d, (e as Error).message);
       }
-      if (task.line) {
-        task.line.ready = lastReady;
-        task.line.forecast =
-          failed || task.qty < task.line.qty
-            ? ""
-            : [task.line.promised, addDays(lastReady || month + "-01", 1)]
-                .sort()
-                .at(-1)!;
-        task.line.cause = failed
-          ? lastReason
-          : task.line.forecast > task.line.promised
+      w.campaigns.push(lot);
+      if (!lot.scheduled) break;
+      remaining = round(remaining - qty);
+      offset += qty;
+    }
+  }
+  // Many-to-many line coverage: no single arbitrary owner of a shared lot.
+  for (const order of monthOrders)
+    for (const line of order.lines.filter(
+      (l) => l.source !== "STOCK" && l.promised.startsWith(month),
+    )) {
+      const assigned = w.campaigns.filter((c) =>
+        c.assignments?.some((a) => a.lineId === line.id),
+      );
+      const covered = sum(assigned, (c) =>
+        c.scheduled
+          ? sum(
+              c.assignments!.filter((a) => a.lineId === line.id),
+              (a) => a.qty,
+            )
+          : 0,
+      );
+      line.ready =
+        assigned
+          .filter((c) => c.scheduled)
+          .map((c) => c.ready)
+          .sort()
+          .at(-1) || "";
+      if (covered + 0.011 < line.qty) {
+        line.forecast = "";
+        line.cause =
+          assigned.find((c) => c.reason)?.reason ||
+          "Месячный выпуск меньше обязательства";
+      } else {
+        line.forecast = [line.promised, addDays(line.ready || month + "-01", 1)]
+          .sort()
+          .at(-1)!;
+        line.cause =
+          line.forecast > line.promised
             ? "Кампания завершится позже исходного срока"
             : "";
       }
     }
+  for (const row of p.rows.filter(
+    (r) => r.month === month && r.production > 0.009,
+  )) {
+    const lots = w.campaigns.filter(
+        (c) => c.plant === row.plant && c.item === row.item,
+      ),
+      scheduled = sum(lots, (c) => c.scheduled);
     w.reconciliation.push({
       month,
       plant: row.plant,
@@ -357,9 +379,29 @@ function buildMonth(d: Data, input: Workspace, month: string): Workspace {
       planned: row.production,
       scheduled,
       unplaced: Math.max(0, round(row.production - scheduled)),
-      reason: lastReason,
+      reason: lots.find((c) => c.reason)?.reason || "",
     });
   }
+  program.status = "scheduled";
+  program.fingerprint = programFingerprint(w, month);
+  program.summaries = program.campaigns.map((c) => {
+    const lots = w.campaigns!.filter((l) => l.planningId === c.id),
+      ops = w.operations.filter((o) => o.planningId === c.id);
+    return {
+      id: c.id,
+      qty: c.qty,
+      scheduled: sum(lots, (l) => l.scheduled),
+      setup: sum(ops, (o) => o.setup),
+      extraCost: sum(ops, (o) => o.transitionCost || 0),
+      ready:
+        lots
+          .map((l) => l.ready)
+          .sort()
+          .at(-1) || "",
+      reason: lots.find((l) => l.reason)?.reason || "",
+    };
+  });
+  deriveStages(w, d);
   // Dispatch limits are checked on every edge/day; order promises are NOT moved.
   w.campaignDispatch = [];
   const traffic = new Map<string, number>();
@@ -437,6 +479,21 @@ function buildMonth(d: Data, input: Workspace, month: string): Workspace {
     }
   const errors = checkSchedule(w.operations, w.downs);
   if (errors.length) throw new Error(errors.slice(0, 4).join("; "));
+  for (const old of input.operations.filter(
+    (o) => o.fixed && o.start.startsWith(month),
+  )) {
+    const replacement = w.operations.find((o) => o.id === old.id);
+    if (
+      !replacement ||
+      replacement.start !== old.start ||
+      replacement.end !== old.end ||
+      replacement.res !== old.res
+    )
+      throw new Error(
+        "Пересчёт изменяет фиксированные операции; снимите фиксацию",
+      );
+  }
+  campaignEconomics(w, month);
   w.campaignOriginal = structuredClone(w.operations);
   return w;
 }
@@ -457,7 +514,11 @@ export function moveCampaign(
     while (changed) {
       changed = false;
       for (const o of next.operations)
-        if (selected.has(o.predecessor) && !selected.has(o.id)) {
+        if (
+          (selected.has(o.predecessor) ||
+            (o.dependencies || []).some((id) => selected.has(id))) &&
+          !selected.has(o.id)
+        ) {
           selected.add(o.id);
           changed = true;
         }
@@ -516,7 +577,10 @@ export function moveCampaign(
   for (const o of next.orders.filter((o) => o.status === "CONFIRMED"))
     for (const l of o.lines) {
       const cc = next.campaigns?.filter(
-        (c) => c.orderId === o.id && c.plant === l.plant,
+        (c) =>
+          (c.assignments?.some((a) => a.lineId === l.id) ||
+            c.orderId === o.id) &&
+          c.plant === l.plant,
       );
       if (cc?.length) {
         const ready =
@@ -530,6 +594,36 @@ export function moveCampaign(
           "Сдвиг кампании: требуется пересчёт логистики перед подтверждением прогноза";
       }
     }
+  // A sequence-dependent transition cannot be moved across its resource neighbour.
+  for (const res of new Set(moved.map((o) => o.res))) {
+    const before = w.operations
+      .filter((o) => o.res === res)
+      .sort((a, b) => a.start.localeCompare(b.start))
+      .map((o) => o.id)
+      .join("|");
+    const after = next.operations
+      .filter((o) => o.res === res)
+      .sort((a, b) => a.start.localeCompare(b.start))
+      .map((o) => o.id)
+      .join("|");
+    if (before !== after)
+      throw new Error(
+        "Изменение последовательности требует предпросмотра переходов в планировании кампаний",
+      );
+  }
+  for (const f of next.supplyFlows || []) {
+    const from = next.operations.find((o) => o.id === f.from),
+      to = next.operations.find((o) => o.id === f.to);
+    if (from) f.available = from.end;
+    if (to) f.needed = to.start;
+    if (f.available > f.needed)
+      throw new Error("Нарушена количественная зависимость материала");
+  }
+  deriveStages(next, d);
+  const month = moved[0]?.start.slice(0, 7);
+  if (month && next.campaignPrograms?.[month])
+    next.campaignPrograms[month].status = "stale";
+  next.campaignDispatch = [];
   next.revision++;
   return next;
 }

@@ -8,6 +8,8 @@ import type {
   Plan,
 } from "../model/types";
 export interface UIState {
+  planningStage?: import("../model/campaign-types").CampaignStage;
+  planningSelected?: string[];
   editionId?: string;
   caseId?: string;
   navCollapsed?: boolean;

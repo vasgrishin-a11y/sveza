@@ -1,3 +1,4 @@
+import type { CampaignCommand } from "./model/campaign-types";
 import type { Data, Workspace } from "./model/types";
 export function businessCalculator() {
   let worker: Worker | undefined,
@@ -21,9 +22,10 @@ export function businessCalculator() {
   }
   return (
     data: Data,
-    kind: "initial" | "business" | "campaigns",
+    kind: "initial" | "business" | "campaigns" | "campaign-command",
     month: string,
     workspace?: Workspace,
+    command?: CampaignCommand,
   ) =>
     new Promise<Workspace>((resolve, reject) => {
       try {
@@ -58,7 +60,7 @@ export function businessCalculator() {
             120000,
           ),
         });
-        worker.postMessage({ id: task, data, kind, month, workspace });
+        worker.postMessage({ id: task, data, kind, month, workspace, command });
       } catch (e) {
         reject(e as Error);
         fail(e as Error);

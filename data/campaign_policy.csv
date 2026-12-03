@@ -1,0 +1,5 @@
+﻿stage;descr;start_hours;change_hours;service_rub_hour;max_wait_hours;buffer_limit_m3;origin
+preparation;Подготовка сырья и шпона;0.1;0.2;650;168;30000;SYNTHETIC
+press;Сборка и прессование;0.2;0.65;1200;96;20000;SYNTHETIC
+finish;Отделка и покрытия;0.25;0.9;900;96;12000;SYNTHETIC
+pack;Упаковка и выпуск ГП;0.1;0.3;550;168;12000;SYNTHETIC

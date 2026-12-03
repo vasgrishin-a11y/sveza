@@ -14,6 +14,12 @@ export function calculateBusiness(d: Data, w: Workspace): Workspace {
   );
   const errors = checkPlan(next.plan);
   if (errors.length) throw new Error(errors.slice(0, 5).join("; "));
+  for (const p of Object.values(next.campaignPrograms || {}))
+    p.status = "stale";
+  next.productionOutputs = [];
+  next.supplyFlows = [];
+  next.stageCampaigns = [];
+  next.campaignEconomics = [];
   next.operations = [];
   next.reservations = [];
   next.campaigns = [];
