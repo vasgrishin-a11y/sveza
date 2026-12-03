@@ -105,6 +105,14 @@ export interface Material {
   unit: string;
 }
 export interface Plan {
+  loadDetails?: {
+    month: string;
+    plant: string;
+    res: string;
+    group: string;
+    unit: string;
+    used: number;
+  }[];
   id: string;
   config: Config;
   rows: PlanRow[];

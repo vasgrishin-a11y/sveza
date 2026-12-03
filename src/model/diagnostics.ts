@@ -44,10 +44,13 @@ export function explainConstraint(d: Data, c: Constraint) {
       };
     case "logistics":
       return {
-        title: `Ограничена пропускная способность: ${name}`,
+        title: c.object.startsWith("C")
+          ? `Ограничено окно приёмки покупателя: ${name}`
+          : `Ограничена пропускная способность: ${name}`,
         detail: `Остаток доступного потока ${c.available.toFixed(1)} ${unit}.`,
-        action:
-          "Проверить дополнительный транспорт или другой допустимый маршрут",
+        action: c.object.startsWith("C")
+          ? "Согласовать дополнительные слоты приёмки или другой месяц"
+          : "Проверить дополнительный транспорт или другой допустимый маршрут",
         tab: "shortage",
       };
     default:

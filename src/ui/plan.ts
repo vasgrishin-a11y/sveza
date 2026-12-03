@@ -1,3 +1,13 @@
+import {
+  inPeriod,
+  selectedMonths,
+  lastPeriod,
+  firstPeriod,
+  closingStock,
+  openingStock,
+  periodDays,
+} from "../model/selection";
+import { periodLabel } from "./periods";
 import type { Context } from "./context";
 import {
   budgetPlan,
@@ -38,7 +48,7 @@ export function planScreen(c: Context) {
     group?: string;
     unit?: string;
   }) =>
-    r.month === ui.month &&
+    inPeriod(r.month, ui) &&
     (ui.plant === "ALL" || r.plant === ui.plant) &&
     (ui.group === "ALL" || !r.group || r.group === ui.group) &&
     (!r.unit || r.unit === (ui.analyticsUnit || "M3"));
@@ -70,15 +80,15 @@ export function planScreen(c: Context) {
         const production = sum(rr, (r) => r.production),
           target = sum(bb, (r) => r.production),
           ship = sum(rr, (r) => r.shipments),
-          stock = sum(rr, (r) => r.closing);
+          stock = closingStock(rr, ui);
         const demand = sum(
-            p.demand.filter((r) => r.month === ui.month && items.has(r.item)),
+            p.demand.filter((r) => inPeriod(r.month, ui) && items.has(r.item)),
             (r) => r.requested,
           ),
           covered = sum(
             p.allocations.filter(
               (a) =>
-                a.month === ui.month &&
+                inPeriod(a.month, ui) &&
                 items.has(a.item) &&
                 plants.has(a.plant),
             ),
@@ -89,7 +99,7 @@ export function planScreen(c: Context) {
           (o) =>
             sum(
               o.lines.filter(
-                (l) => l.promised.startsWith(ui.month) && plants.has(l.plant),
+                (l) => inPeriod(l.promised, ui) && plants.has(l.plant),
               ),
               (l) => l.qty,
             ),
@@ -101,11 +111,11 @@ export function planScreen(c: Context) {
           ship,
           sum(bb, (r) => r.shipments),
         )}</td><td>${fmt(stock, 1)}<small>БП ${fmt(
-          sum(bb, (r) => r.closing),
+          closingStock(bb, ui),
           1,
         )}</small>${difference(
           stock,
-          sum(bb, (r) => r.closing),
+          closingStock(bb, ui),
         )}</td><td>${badge(covered + 0.1 < demand ? "! Есть дефицит" : "✓ Обеспечено", covered + 0.1 < demand ? "amber" : "green")}</td></tr>`;
       })
       .join(
@@ -139,7 +149,7 @@ export function planScreen(c: Context) {
     }
     const rows = p.materials.filter(
       (r) =>
-        r.month === ui.month &&
+        inPeriod(r.month, ui) &&
         (ui.plant === "ALL" || r.loc.startsWith(ui.plant + "_")) &&
         (ui.group === "ALL" || relevant.has(r.item)) &&
         (r.consumed || r.opening || r.receipts || r.produced),
@@ -155,20 +165,20 @@ export function planScreen(c: Context) {
             : (item?.itemtype || "OTHER") + "|" + r.unit;
       groups.set(k, [...(groups.get(k) || []), r]);
     }
-    const days = new Date(2027, Number(ui.month.slice(5)), 0).getDate();
+    const days = periodDays(ui);
     body = `<div class="panel-head"><div><h2>Сквозной баланс материалов и дни покрытия</h2><p>Покрытие = запас / среднесуточный расход производственной программы. БП задаёт цель 7 дней и учебный диапазон 3–12 дней. Материалы показаны во всех единицах, без сложения кг, м² и м³; выбор группы включает её компоненты BOM.</p></div>${granularity(c)}</div><div class="table-wrap"><table>${th(["Материал / склад", "Ед.", "Начальный запас", "Поступления", "Произведено", "Потреблено", "Конечный / БП", "Δ к БП", "Покрытие, дней", "Цель / статус"])}<tbody>${[
       ...groups,
     ]
       .map(([key, rr]) => {
-        const stock = sum(rr, (r) => r.closing),
+        const stock = closingStock(rr, ui),
           consume = sum(rr, (r) => r.consumed),
           coverage = consume > 0 ? (stock / consume) * days : null;
         const bb = bp.materials.filter(
             (b) =>
-              b.month === ui.month &&
+              inPeriod(b.month, ui) &&
               rr.some((r) => r.loc === b.loc && r.item === b.item),
           ),
-          target = sum(bb, (r) => r.closing),
+          target = closingStock(bb, ui),
           name =
             ui.granularity === "group"
               ? {
@@ -179,7 +189,7 @@ export function planScreen(c: Context) {
                 "Полуфабрикаты"
               : productName(c, rr[0].item);
         return `<tr><td><button class="text-btn" data-action="material-detail" data-id="${rr[0].item}">${esc(name)}</button><small>${ui.granularity === "plant-sku" ? esc(d.loc.find((l) => l.loc === rr[0].loc)?.locdescr) : rr.length + " позиций/складов"}</small></td><td>${unitName(rr[0].unit)}</td><td>${fmt(
-          sum(rr, (r) => r.opening),
+          openingStock(rr, ui),
           1,
         )}</td><td>${fmt(
           sum(rr, (r) => r.receipts),
@@ -219,13 +229,13 @@ export function planScreen(c: Context) {
       .join("")}</tbody></table></div></div>`;
   }
   if (tab === "loads") {
-    const rows = resourceLoads(d, p, ui);
+    const rows = resourceLoads(d, p, { ...ui, unit: ui.analyticsUnit || "M3" });
     const bpLoads = bp.loads;
-    body = `<div class="panel-head"><div><h2>Загрузка ресурсов и резерв</h2><p>Все продуктовые группы и полуфабрикаты · 100% означает исчерпание доступных часов, не нарисованный индикатор.</p></div>${btn("Открыть кампании", "navigate", "outline", 'data-id="gantt"')}</div><div class="table-wrap"><table>${th(["Комбинат / передел", "Занято, ч", "Доступно, ч", "Резерв, ч", "План", "БП", "Δ, п.п.", "Статус"])}<tbody>${rows
+    body = `<div class="panel-head"><div><h2>Загрузка ресурсов и резерв</h2><p>Физическая занятость ресурсов выбранной продукции — всеми продуктами. Вклад выбранной группы/единицы показан отдельно; общая мощность не делится условно между SKU.</p></div>${btn("Открыть кампании", "navigate", "outline", 'data-id="gantt"')}</div><div class="table-wrap"><table>${th(["Комбинат / передел", "Занято всего / вклад среза, ч", "Доступно, ч", "Резерв, ч", "План", "БП", "Δ, п.п.", "Статус"])}<tbody>${rows
       .map((r) => {
         const b = bpLoads.find((b) => b.month === r.month && b.res === r.res),
           target = b && b.available ? (b.used / b.available) * 100 : 0;
-        return `<tr><td><button class="text-btn" data-action="resource-schedule" data-id="${r.res}">${esc(r.name)}</button><small>${esc(r.plantName)}</small></td><td>${fmt(r.used, 1)}</td><td>${fmt(r.available, 1)}</td><td>${fmt(r.available - r.used, 1)}</td><td><div class="util-cell"><b>${r.rate === null ? "—" : fmt(r.rate, 1) + "%"}</b><div class="mini-progress"><i class="${(r.rate || 0) >= 95 ? "amber" : ""}" style="width:${Math.min(100, r.rate || 0)}%"></i></div></div></td><td>${fmt(target, 1)}%</td><td>${r.rate === null ? "—" : (r.rate > target ? "↑ +" : "↓ ") + fmt(r.rate - target, 1)}</td><td>${badge(r.status, (r.rate || 0) >= 95 ? "amber" : "green")}</td></tr>`;
+        return `<tr><td><button class="text-btn" data-action="resource-schedule" data-id="${r.month}|${r.res}">${esc(r.name)}</button><small>${esc(r.plantName)}</small></td><td>${fmt(r.used, 1)}<small>Срез: ${fmt(r.selectedUsed, 1)}</small></td><td>${fmt(r.available, 1)}</td><td>${fmt(r.available - r.used, 1)}</td><td><div class="util-cell"><b>${r.rate === null ? "—" : fmt(r.rate, 1) + "%"}</b><div class="mini-progress"><i class="${(r.rate || 0) >= 95 ? "amber" : ""}" style="width:${Math.min(100, r.rate || 0)}%"></i></div></div></td><td>${fmt(target, 1)}%</td><td>${r.rate === null ? "—" : (r.rate > target ? "↑ +" : "↓ ") + fmt(r.rate - target, 1)}</td><td>${badge(r.status, (r.rate || 0) >= 95 ? "amber" : "green")}</td></tr>`;
       })
       .join(
         "",
@@ -234,7 +244,7 @@ export function planScreen(c: Context) {
     )
       .filter(
         (r) =>
-          r.month === ui.month &&
+          inPeriod(r.month, ui) &&
           (ui.plant === "ALL" || r.plant === ui.plant) &&
           d.item.find((i) => i.item === r.item)?.baseuom ===
             (ui.analyticsUnit || "M3"),
@@ -248,9 +258,13 @@ export function planScreen(c: Context) {
   if (tab === "shortage") {
     const rows = p.demand.filter(
       (r) =>
-        r.month === ui.month &&
+        inPeriod(r.month, ui) &&
         (ui.group === "ALL" ||
           d.item.find((i) => i.item === r.item)?.itemgroup === ui.group) &&
+        r.unit === (ui.analyticsUnit || "M3") &&
+        (ui.plant === "ALL" ||
+          r.allocations.some((a) => a.plant === ui.plant) ||
+          r.constraints?.some((x) => x.plant === ui.plant)) &&
         r.requested - r.covered > 0.05,
     );
     body = `<div class="panel-head"><div><h2>Непокрытый спрос: причины и решения</h2><p>Дефицит сети не приписывается одному заводу. Показаны ограничения проверенных альтернатив; рекомендация требует пересчёта.</p></div>${badge(rows.length + " кейсов", "amber")}</div><div class="table-wrap"><table>${th(["Продукт / покупатель", "Спрос", "Обеспечено", "Дефицит", "Причины на проверенных маршрутах", "Действие"])}<tbody>${rows
@@ -285,6 +299,7 @@ export function compareScreen(c: Context) {
       a;
   const s = {
       month: c.ui.month,
+      months: c.ui.months,
       plant: c.ui.plant,
       group: c.ui.group,
       unit: c.ui.analyticsUnit || ("M3" as "M3" | "T"),
@@ -318,10 +333,11 @@ export function compareScreen(c: Context) {
       sum(
         w.plan!.allocations.filter(
           (x) =>
-            x.month === s.month &&
+            inPeriod(x.month, s) &&
             (s.plant === "ALL" || x.plant === s.plant) &&
             (s.group === "ALL" ||
-              c.d.item.find((i) => i.item === x.item)?.itemgroup === s.group),
+              c.d.item.find((i) => i.item === x.item)?.itemgroup === s.group) &&
+            c.d.item.find((i) => i.item === x.item)?.baseuom === s.unit,
         ),
         (x) => (x.costs as any)?.[key] || 0,
       );
@@ -355,7 +371,7 @@ export function compareScreen(c: Context) {
         ? (sum(
             (a.reconciliation || []).filter(
               (r) =>
-                r.month === s.month &&
+                inPeriod(r.month, s) &&
                 (s.plant === "ALL" || r.plant === s.plant) &&
                 c.d.item.find((i) => i.item === r.item)?.baseuom === s.unit,
             ),
@@ -368,7 +384,7 @@ export function compareScreen(c: Context) {
         ? (sum(
             (b.reconciliation || []).filter(
               (r) =>
-                r.month === s.month &&
+                inPeriod(r.month, s) &&
                 (s.plant === "ALL" || r.plant === s.plant) &&
                 c.d.item.find((i) => i.item === r.item)?.baseuom === s.unit,
             ),
@@ -391,7 +407,7 @@ export function compareScreen(c: Context) {
       o = service(c.d, w, s),
       recon = (w.reconciliation || []).filter(
         (r) =>
-          r.month === s.month && (s.plant === "ALL" || r.plant === s.plant),
+          inPeriod(r.month, s) && (s.plant === "ALL" || r.plant === s.plant),
       ),
       scheduled = recon.length > 0,
       physical =

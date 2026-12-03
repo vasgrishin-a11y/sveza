@@ -1,3 +1,4 @@
+import { inPeriod, selectedMonths } from "./model/selection";
 import { bufferDiagnostics } from "./model/campaign-planning";
 import { budgetPlan, serviceTarget } from "./model/business-plan";
 import { zipSync, strToU8 } from "fflate";
@@ -9,6 +10,7 @@ import {
   comparison,
   service,
   SERVICE_TARGET,
+  resourceLoads,
 } from "./model/analytics";
 const xml = (x: unknown) =>
   String(x ?? "").replace(
@@ -79,15 +81,26 @@ export function exportWorkspace(
   group: string,
   redistributed = true,
   analyticsUnit: "M3" | "T" = "M3",
+  months?: string[],
 ) {
   const p = w.plan;
   const filter = (r: { month: string; plant: string; group?: string }) =>
-    r.month === month &&
+    inPeriod(r.month, { month, months }) &&
     (plant === "ALL" || r.plant === plant) &&
     (group === "ALL" || !r.group || r.group === group);
   const unit = (item: string) =>
     d.item.find((i) => i.item === item)?.baseuom || "";
-  const slice = { month, plant, group, unit: analyticsUnit };
+  const itemFilter = (item: string) =>
+    unit(item) === analyticsUnit &&
+    (group === "ALL" ||
+      d.item.find((i) => i.item === item)?.itemgroup === group);
+  const planFilter = (r: { month: string; plant: string; item: string }) =>
+    filter(r) && itemFilter(r.item);
+  const materialFilter = (r: { month: string; loc: string; item: string }) =>
+    inPeriod(r.month, { month, months }) &&
+    (plant === "ALL" || r.loc.startsWith(plant + "_")) &&
+    itemFilter(r.item);
+  const slice = { month, months, plant, group, unit: analyticsUnit };
   const summary = p ? metrics(d, p, slice) : undefined;
   const baseline = comparison(d, w, slice);
   const otif = service(d, w, slice);
@@ -98,7 +111,7 @@ export function exportWorkspace(
         {
           режим: mode,
           сценарий: w.scenario,
-          месяц: month,
+          месяцы: selectedMonths({ month, months }).join(", "),
           площадка: plant,
           группа: group,
           версия:
@@ -122,12 +135,15 @@ export function exportWorkspace(
               month: "2027-04",
               unit: "M3",
             }))
-          : p?.rows.filter(filter) || [],
+          : p?.rows.filter(planFilter) || [],
     },
     {
       name: "Квоты",
       rows: quotas(d, w)
-        .filter(filter)
+        .filter(
+          (q) =>
+            filter(q) && (q.group === "BIO" ? "T" : "M3") === analyticsUnit,
+        )
         .map((q) => ({
           ...q,
           занято: quotaUsage(w, q),
@@ -170,15 +186,10 @@ export function exportWorkspace(
         time_zone: "Местное время площадки",
       })),
     },
-    { name: "Загрузка", rows: p?.loads.filter(filter) || [] },
+    { name: "Загрузка", rows: p ? resourceLoads(d, p, slice) : [] },
     {
       name: "Материалы",
-      rows:
-        p?.materials.filter(
-          (r) =>
-            r.month === month &&
-            (plant === "ALL" || r.loc.startsWith(plant + "_")),
-        ) || [],
+      rows: p?.materials.filter((r) => materialFilter(r)) || [],
     },
     { name: "Маршруты", rows: d.routing_operation },
     {
@@ -194,7 +205,7 @@ export function exportWorkspace(
       rows: summary
         ? [
             {
-              месяц: month,
+              месяцы: selectedMonths({ month, months }).join(", "),
               площадка: plant,
               группа: group,
               единица_объёма: analyticsUnit,
@@ -206,7 +217,7 @@ export function exportWorkspace(
               выручка_руб: summary.revenue,
               МД_руб: summary.margin,
               финансовый_срез:
-                "Все единицы выбранной группы, обеспеченные распределения спроса",
+                "Выбранная единица и группа, обеспеченные распределения спроса",
               база_сравнения: baseline?.label || "Нет базы",
               отгрузки_база: baseline?.metrics.shipments ?? "Нет базы",
               выручка_база_руб: baseline?.metrics.revenue ?? "Нет базы",
@@ -245,15 +256,11 @@ export function exportWorkspace(
   const bp = budgetPlan(d);
   if (bp)
     sheets.push(
-      { name: "Бизнес-план", rows: bp.rows.filter(filter) },
-      { name: "БП загрузка", rows: bp.loads.filter(filter) },
+      { name: "Бизнес-план", rows: bp.rows.filter(planFilter) },
+      { name: "БП загрузка", rows: resourceLoads(d, bp, slice) },
       {
         name: "БП материалы",
-        rows: bp.materials.filter(
-          (r) =>
-            r.month === month &&
-            (plant === "ALL" || r.loc.startsWith(plant + "_")),
-        ),
+        rows: bp.materials.filter((r) => materialFilter(r)),
       },
     );
   sheets.push(
@@ -262,10 +269,9 @@ export function exportWorkspace(
       rows: (p?.allocations || [])
         .filter(
           (a) =>
-            a.month === month &&
+            inPeriod(a.month, { month, months }) &&
             (plant === "ALL" || a.plant === plant) &&
-            (group === "ALL" ||
-              d.item.find((i) => i.item === a.item)?.itemgroup === group),
+            itemFilter(a.item),
         )
         .map((a) => ({
           month: a.month,

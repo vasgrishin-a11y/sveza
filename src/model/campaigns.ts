@@ -173,6 +173,13 @@ function buildMonth(d: Data, input: Workspace, month: string): Workspace {
   );
   for (const o of w.orders.filter((o) => o.status === "CONFIRMED"))
     for (const l of o.lines) {
+      const prior = w.campaignPrograms?.[l.promised.slice(0, 7)];
+      if (
+        !l.promised.startsWith(month) &&
+        prior?.status === "scheduled" &&
+        prior.fingerprint === programFingerprint(w, prior.month)
+      )
+        continue;
       l.forecast = "";
       l.ready = "";
       l.cause = l.promised.startsWith(month)

@@ -198,7 +198,7 @@ export function formProgram(
           qty,
           assignments: part,
           sequence: campaigns.length,
-          lotSize: row.unit === "T" ? 60 : policy.lot,
+          lotSize: policy.lot,
           source: "",
           earliest: month + "-01",
           locked: false,

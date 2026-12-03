@@ -1,4 +1,11 @@
 import {
+  MONTHS,
+  selectedMonths,
+  inPeriod,
+  lastPeriod,
+} from "./model/selection";
+import { periodFilter, periodLabel } from "./ui/periods";
+import {
   planningScreen,
   planningCard,
   planningImpact,
@@ -95,6 +102,7 @@ let data: Data,
   modal = "",
   offer: Offer | undefined,
   draft: Order | undefined;
+let periodOpen = false;
 let campaignPreview:
   | { workspace: Workspace; state: string; caseId: string; month: string }
   | undefined;
@@ -176,6 +184,13 @@ function toast(text: string, kind = "success") {
   document.body.append(el);
   setTimeout(() => el.remove(), 6500);
 }
+function normalizeExecutionSelection() {
+  if (ui.screen === "gantt") {
+    ui.months = [ui.month];
+    if (ui.screen === "gantt" && ui.plant === "ALL") ui.plant = "KS";
+    if (!ui.ganttStart.startsWith(ui.month)) ui.ganttStart = ui.month + "-01";
+  }
+}
 function navigate(id: string) {
   const finance = id === "economics";
   if (finance) id = "overview";
@@ -207,6 +222,7 @@ function modalOpen(title: string, body: string, wide = false) {
   );
 }
 function render() {
+  normalizeExecutionSelection();
   if (!data || !ws()) {
     root.innerHTML =
       '<div class="boot"><h1>In.Plan</h1><p>Формируем Бизнес-план, портфель и январские кампании…</p></div>';
@@ -243,17 +259,7 @@ function render() {
       Object.values(workspaces).map((w) => [w.meta!.editionId, w.meta!]),
     ).values(),
   ];
-  root.innerHTML = `<a class="skip-link" href="#main-content">Перейти к содержимому</a><aside class="sidebar" aria-label="Основная навигация"><a class="brand" href="#overview" data-action="navigate" data-id="overview"><img class="inplan-logo" src="${import.meta.env.BASE_URL}brand/inplan-logo.png" alt="In.Plan" width="158" height="42"/></a><div class="workspace-brand"><div class="sveza-logo">свеза<span>↗</span></div><div>Плитный дивизион<span>Интегрированное планирование</span></div></div><nav>${nav.map(([id, ic, label]) => `<button class="nav-item ${ui.screen === id ? "active" : ""}" data-action="navigate" data-id="${id}" title="${label}">${icon(ic, 19)}<span>${label}</span></button>`).join("")}</nav><div class="sidebar-bottom"><button class="nav-item" data-action="navigate" data-id="sources">${icon("help", 18)}<span>Данные и методика</span></button><button class="nav-item" data-action="reset">${icon("refresh", 18)}<span>Сбросить демо</span></button><div class="offline">Учебные данные · автономно</div></div></aside><div class="main-shell"><header class="topbar"><div class="navigation-tools"><button class="icon-btn" data-action="nav-collapse" aria-label="${ui.navCollapsed ? "Развернуть" : "Свернуть"} меню" aria-expanded="${!ui.navCollapsed}">☰</button><button class="icon-btn" data-action="nav-position" aria-label="${ui.navTop ? "Перенести меню влево" : "Перенести меню наверх"}">▤</button><span>Свеза / Планирование 2027</span></div><span class="environment">УЧЕБНАЯ МОДЕЛЬ · на 01.01.2027</span></header><main id="main-content" tabindex="-1"><div class="page-heading"><div><div class="eyebrow">IN.PLAN / ПЛИТНЫЙ ДИВИЗИОН</div><h1>${title}</h1><p>${sub}</p></div><div class="heading-actions">${btn("↓ Экспорт Excel", "export", "outline")}${btn("Создать решение", "config", "primary")}</div></div><div class="filterbar"><label>Версия<select id="edition" aria-label="Версия">${editions.map((e) => `<option value="${esc(e.editionId)}" ${e.editionId === w.meta?.editionId ? "selected" : ""}>${esc(e.editionName)}</option>`).join("")}</select></label><label>Период<select id="month">${Array.from(
-    { length: 12 },
-    (_, i) => `2027-${String(i + 1).padStart(2, "0")}`,
-  )
-    .map(
-      (m) =>
-        `<option value="${m}" ${ui.month === m ? "selected" : ""}>${month(m)}</option>`,
-    )
-    .join(
-      "",
-    )}</select></label><label>Комбинат<select id="plant"><option value="ALL">Все комбинаты</option>${data.loc
+  root.innerHTML = `<a class="skip-link" href="#main-content">Перейти к содержимому</a><aside class="sidebar" aria-label="Основная навигация"><a class="brand" href="#overview" data-action="navigate" data-id="overview"><img class="inplan-logo" src="${import.meta.env.BASE_URL}brand/inplan-logo.png" alt="In.Plan" width="158" height="42"/></a><div class="workspace-brand"><div class="sveza-logo">свеза<span>↗</span></div><div>Плитный дивизион<span>Интегрированное планирование</span></div></div><nav>${nav.map(([id, ic, label]) => `<button class="nav-item ${ui.screen === id ? "active" : ""}" data-action="navigate" data-id="${id}" title="${label}">${icon(ic, 19)}<span>${label}</span></button>`).join("")}</nav><div class="sidebar-bottom"><button class="nav-item" data-action="navigate" data-id="sources">${icon("help", 18)}<span>Данные и методика</span></button><button class="nav-item" data-action="reset">${icon("refresh", 18)}<span>Сбросить демо</span></button><div class="offline">Учебные данные · автономно</div></div></aside><div class="main-shell"><header class="topbar"><div class="navigation-tools"><button class="icon-btn" data-action="nav-collapse" aria-label="${ui.navCollapsed ? "Развернуть" : "Свернуть"} меню" aria-expanded="${!ui.navCollapsed}">☰</button><button class="icon-btn" data-action="nav-position" aria-label="${ui.navTop ? "Перенести меню влево" : "Перенести меню наверх"}">▤</button><span>Свеза / Планирование 2027</span></div><span class="environment">УЧЕБНАЯ МОДЕЛЬ · на 01.01.2027</span></header><main id="main-content" tabindex="-1"><div class="page-heading"><div><div class="eyebrow">IN.PLAN / ПЛИТНЫЙ ДИВИЗИОН</div><h1>${title}</h1><p>${sub}</p></div><div class="heading-actions">${btn("↓ Экспорт Excel", "export", "outline")}${btn("Создать решение", "config", "primary")}</div></div><div class="filterbar"><label>Версия<select id="edition" aria-label="Версия">${editions.map((e) => `<option value="${esc(e.editionId)}" ${e.editionId === w.meta?.editionId ? "selected" : ""}>${esc(e.editionName)}</option>`).join("")}</select></label>${periodFilter(ui, periodOpen)}<label>Комбинат<select id="plant">${ui.screen === "gantt" ? "" : '<option value="ALL">Все комбинаты</option>'}${data.loc
     .filter((l) => l.loc_type === "PLANT")
     .map(
       (l) =>
@@ -356,6 +362,8 @@ async function recalcMonth() {
   }
 }
 async function previewPlanning(command: CampaignCommand) {
+  if (selectedMonths(ui).length !== 1)
+    throw new Error("Для изменения кампаний выберите один месяц");
   const state = campaignStateKey(ws(), ui.month),
     caseId = key(),
     month = ui.month;
@@ -389,6 +397,22 @@ async function previewPlanning(command: CampaignCommand) {
   }
 }
 async function action(a: string, id: string) {
+  if (a === "period-all" || a === "period-reset") {
+    if (busy) return;
+    ui.months = a === "period-all" ? [...MONTHS] : ["2027-01"];
+    ui.month = ui.months[0];
+    ui.ganttStart = ui.month + "-01";
+    periodOpen = true;
+    persist();
+    render();
+    return;
+  }
+  if (a === "period-close") {
+    periodOpen = false;
+    render();
+    return;
+  }
+
   if (busy && a !== "close-modal") return;
   if (a === "planning-stage") {
     ui.planningStage = id as UIState["planningStage"];
@@ -404,6 +428,7 @@ async function action(a: string, id: string) {
     const g = ws().campaignPrograms?.[ui.month]?.campaigns.find(
       (g) => g.id === id,
     );
+    if (g) ui.plant = g.plant;
     ui.ganttSelected = g
       ? [g.id, ...g.assignments.filter((a) => a.orderId).map((a) => a.orderId)]
       : [];
@@ -531,6 +556,8 @@ async function action(a: string, id: string) {
   }
   if (a === "month") {
     ui.month = id;
+    ui.months = [id];
+    periodOpen = false;
     ui.ganttStart = id + "-01";
     persist();
     render();
@@ -541,6 +568,8 @@ async function action(a: string, id: string) {
     const [m, g] = id.split("|");
     if (m) {
       ui.month = m;
+      ui.months = [m];
+      periodOpen = false;
       ui.ganttStart = m + "-01";
     }
     navigate(g || "plan");
@@ -585,6 +614,7 @@ async function action(a: string, id: string) {
       ui.group,
       true,
       ui.analyticsUnit || "M3",
+      ui.months,
     );
     return;
   }
@@ -658,6 +688,7 @@ async function action(a: string, id: string) {
       ui.caseId = "CASE-BASE";
       ui.editionId = w.meta?.editionId;
       ui.month = "2027-01";
+      ui.months = [ui.month];
       ui.screen = "overview";
       ui.plant = "ALL";
       ui.group = "ALL";
@@ -758,6 +789,7 @@ async function action(a: string, id: string) {
     const o = ws().orders.find((o) => o.id === ui.orderId);
     if (!o) return;
     ui.month = o.lines[0]?.promised.slice(0, 7) || ui.month;
+    ui.months = [ui.month];
     ui.group = data.item.find((i) => i.item === o.item)?.itemgroup || "ALL";
     ui.analyticsUnit =
       data.item.find((i) => i.item === o.item)?.baseuom === "T" ? "T" : "M3";
@@ -776,6 +808,11 @@ async function action(a: string, id: string) {
   }
   if (a === "order-gantt") {
     const o = ws().orders.find((o) => o.id === ui.orderId);
+    if (o?.lines[0]) {
+      ui.plant =
+        o.lines.find((l) => l.promised.startsWith(ui.month))?.plant ||
+        o.lines[0].plant;
+    }
     ui.ganttSelected = o ? [o.id] : [];
     ui.ganttStart = ui.month + "-01";
     navigate("gantt");
@@ -819,7 +856,16 @@ async function action(a: string, id: string) {
     return;
   }
   if (a === "gantt-prev" || a === "gantt-next") {
-    ui.ganttStart = addDays(ui.ganttStart, a === "gantt-prev" ? -7 : 7);
+    const candidate = addDays(ui.ganttStart, a === "gantt-prev" ? -7 : 7),
+      last = new Date(2027, Number(ui.month.slice(5)), 0)
+        .toISOString()
+        .slice(0, 10);
+    ui.ganttStart =
+      candidate < ui.month + "-01"
+        ? ui.month + "-01"
+        : candidate > last
+          ? last
+          : candidate;
     persist();
     render();
     return;
@@ -920,22 +966,32 @@ async function action(a: string, id: string) {
   if (a === "plan-product" || a === "material-detail") {
     modalOpen(
       data.item.find((i) => i.item === id)?.proddescr || id,
-      `<p>Детализация баланса за ${month(ui.month)}. Единица: ${data.item.find((i) => i.item === id)?.baseuom === "T" ? "т" : "м³"}.</p><div class="table-wrap"><table><thead><tr><th>Площадка / склад</th><th>Выпуск / произведено</th><th>Расход / отгрузка</th><th>Конечный запас</th></tr></thead><tbody>${(a ===
+      `<p>Детализация баланса за ${periodLabel(ui)}. Единица: ${data.item.find((i) => i.item === id)?.baseuom === "T" ? "т" : "м³"}.</p><div class="table-wrap"><table><thead><tr><th>Площадка / склад</th><th>Выпуск / произведено</th><th>Расход / отгрузка</th><th>Конечный запас</th></tr></thead><tbody>${(a ===
       "plan-product"
         ? ws()
-            .plan!.rows.filter((r) => r.month === ui.month && r.item === id)
+            .plan!.rows.filter(
+              (r) =>
+                inPeriod(r.month, ui) &&
+                (ui.plant === "ALL" || r.plant === ui.plant) &&
+                r.item === id,
+            )
             .map((r) => ({
               loc: r.plant,
+              month: r.month,
               production: r.production,
               consumed: r.shipments,
               closing: r.closing,
             }))
         : ws()
             .plan!.materials.filter(
-              (r) => r.month === ui.month && r.item === id,
+              (r) =>
+                inPeriod(r.month, ui) &&
+                (ui.plant === "ALL" || r.loc.startsWith(ui.plant + "_")) &&
+                r.item === id,
             )
             .map((r) => ({
               loc: r.loc,
+              month: r.month,
               production: r.produced,
               consumed: r.consumed,
               closing: r.closing,
@@ -947,6 +1003,25 @@ async function action(a: string, id: string) {
             r.loc === ui.plant ||
             r.loc.startsWith(ui.plant + "_"),
         )
+        .reduce(
+          (all, r) => {
+            const row = all.find((x) => x.loc === r.loc);
+            const stock = r.month === lastPeriod(ui) ? r.closing : 0;
+            if (row) {
+              row.production += r.production;
+              row.consumed += r.consumed;
+              row.closing += stock;
+            } else all.push({ ...r, closing: stock });
+            return all;
+          },
+          [] as {
+            loc: string;
+            month: string;
+            production: number;
+            consumed: number;
+            closing: number;
+          }[],
+        )
         .map(
           (r) =>
             `<tr><td>${esc(data.loc.find((l) => l.loc === r.loc)?.locdescr)}</td><td>${fmt(r.production, 1)}</td><td>${fmt(r.consumed, 1)}</td><td>${fmt(r.closing, 1)}</td></tr>`,
@@ -957,7 +1032,11 @@ async function action(a: string, id: string) {
     return;
   }
   if (a === "resource-schedule") {
-    ui.ganttPools = [id];
+    const [m, res] = id.includes("|") ? id.split("|") : [ui.month, id];
+    ui.month = m;
+    ui.months = [m];
+    ui.plant = res.split("_")[0];
+    ui.ganttPools = [res];
     ui.ganttStart = ui.month + "-01";
     navigate("gantt");
     return;
@@ -1060,6 +1139,25 @@ document.addEventListener("change", async (e) => {
   const el = e.target as HTMLInputElement;
   try {
     if (busy) return;
+    if (el.dataset.period) {
+      const periods = selectedMonths(ui),
+        m = el.dataset.period;
+      const next = el.checked
+        ? [...periods, m]
+        : periods.filter((p) => p !== m);
+      if (!next.length) {
+        el.checked = true;
+        toast("Выберите хотя бы один месяц", "error");
+        return;
+      }
+      ui.months = [...new Set(next)].sort();
+      ui.month = ui.months[0];
+      ui.ganttStart = ui.month + "-01";
+      periodOpen = true;
+      persist();
+      render();
+      return;
+    }
     if (el.dataset.planningSelect) {
       const id = el.dataset.planningSelect;
       ui.planningSelected = el.checked
@@ -1099,8 +1197,13 @@ document.addEventListener("change", async (e) => {
         "gantt-days",
       ].includes(el.id)
     ) {
-      if (el.id === "gantt-start") ui.ganttStart = el.value;
-      else if (el.id === "gantt-days") ui.ganttDays = Number(el.value);
+      if (el.id === "gantt-start") {
+        if (!el.value.startsWith(ui.month)) {
+          el.value = ui.ganttStart;
+          throw new Error("Начало Ганта должно оставаться в выбранном месяце");
+        }
+        ui.ganttStart = el.value;
+      } else if (el.id === "gantt-days") ui.ganttDays = Number(el.value);
       else if (el.id === "analytics-unit")
         ui.analyticsUnit = el.value as "M3" | "T";
       else if (el.id === "compare-a") ui.compareA = el.value;
@@ -1108,7 +1211,11 @@ document.addEventListener("change", async (e) => {
       else if (el.id === "granularity") ui.granularity = el.value;
       else (ui as any)[el.id] = el.value;
       if (el.id === "group") ui.analyticsUnit = el.value === "BIO" ? "T" : "M3";
-      if (el.id === "month") ui.ganttStart = el.value + "-01";
+      if (el.id === "month") {
+        ui.months = [el.value];
+        periodOpen = false;
+        ui.ganttStart = el.value + "-01";
+      }
       persist();
       render();
       if (el.id === "month") await ensureCampaigns();
@@ -1255,40 +1362,6 @@ document.addEventListener("submit", async (e) => {
   }
 });
 // Campaign drag uses the same validated transaction as keyboard shifts.
-let pan:
-  | { x: number; y: number; ox: number; oy: number; sx: number; sy: number }
-  | undefined;
-document.addEventListener("pointerdown", (e) => {
-  const t = e.target as Element;
-  if (!t.closest(".business-map") || t.closest("[data-action]")) return;
-  const box = t.closest("svg")?.getBoundingClientRect();
-  if (box)
-    pan = {
-      x: e.clientX,
-      y: e.clientY,
-      ox: ui.mapX || 0,
-      oy: ui.mapY || 0,
-      sx: 1000 / box.width,
-      sy: 460 / box.height,
-    };
-});
-document.addEventListener("pointermove", (e) => {
-  if (!pan) return;
-  ui.mapX = pan.ox + (e.clientX - pan.x) * pan.sx;
-  ui.mapY = pan.oy + (e.clientY - pan.y) * pan.sy;
-  document
-    .getElementById("map-layer")
-    ?.setAttribute(
-      "transform",
-      `translate(${ui.mapX} ${ui.mapY}) scale(${ui.mapZoom || 1})`,
-    );
-});
-document.addEventListener("pointerup", () => {
-  if (pan) {
-    pan = undefined;
-    persist();
-  }
-});
 let drag: { batch: string; x: number; pixels: number } | undefined;
 document.addEventListener("pointerdown", (e) => {
   const t = (e.target as Element).closest<HTMLElement>("[data-drag-batch]");
@@ -1326,20 +1399,15 @@ document.addEventListener("pointerup", (e) => {
 });
 async function boot() {
   try {
-    const [raw, geo] = await Promise.all([
-      loadData((n, total) => {
-        const s = document.getElementById("boot-status");
-        if (s) s.textContent = `Загружаем данные: ${n} из ${total}…`;
-      }),
-      fetchText(import.meta.env.BASE_URL + "reference/world.geojson", 10000)
-        .then(JSON.parse)
-        .catch(() => null),
-    ]);
+    const raw = await loadData((n, total) => {
+      const s = document.getElementById("boot-status");
+      if (s) s.textContent = `Загружаем данные: ${n} из ${total}…`;
+    });
     const issues = validateData(raw);
     if (issues.length) throw new Error(issues.slice(0, 4).join("; "));
     originalData = raw;
     data = businessData(raw);
-    world = geo;
+    world = null;
     if (!ws()) {
       if (Object.keys(workspaces).length) {
         ui.caseId = Object.keys(workspaces)[0];

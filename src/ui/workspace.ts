@@ -1,3 +1,13 @@
+import {
+  inPeriod,
+  selectedMonths,
+  lastPeriod,
+  firstPeriod,
+  closingStock,
+  openingStock,
+  periodDays,
+} from "../model/selection";
+import { periodLabel } from "./periods";
 import type { Context } from "./context";
 import { esc, fmt, th, btn, month } from "./helpers";
 import { quotaUsage, publishPlan } from "../model/orders";
@@ -47,11 +57,11 @@ export function approvalReview(c: Context) {
     ]
       .map(
         (unit) =>
-          `<tr><td>${month(c.ui.month)}</td><td>${unit === "T" ? "т" : "м³"}</td><td>${fmt(
+          `<tr><td>${periodLabel(c.ui)}</td><td>${unit === "T" ? "т" : "м³"}</td><td>${fmt(
             (c.w.reconciliation || [])
               .filter(
                 (r) =>
-                  r.month === c.ui.month &&
+                  inPeriod(r.month, c.ui) &&
                   c.d.item.find((i) => i.item === r.item)?.baseuom === unit,
               )
               .reduce((a, r) => a + r.unplaced, 0),

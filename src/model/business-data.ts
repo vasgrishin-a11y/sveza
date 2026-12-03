@@ -77,36 +77,65 @@ export function businessData(source: Data): Data {
         uom: "M3",
       });
   }
-  // Recurring, distinct constraints: finishing at Kostroma, board pressing in Ural,
-  // veneer/wood supply in Manturovo, and throughput through the Moscow DC.
-  d.rescapacity = source.rescapacity.map((r) => ({
-    ...r,
-    netavailbucketcapacity: String(
-      num(r.netavailbucketcapacity) *
-        (/^(KS_PACK|NV_PRESS|UR_BOARD)$/.test(r.res) ? 0.72 : 1),
-    ),
-  }));
-  d.daily_calendar = source.daily_calendar.map((r) =>
-    /^(KS_PACK|NV_PRESS|UR_BOARD)$/.test(r.res)
-      ? { ...r, available_hours: String(num(r.available_hours) * 0.72) }
-      : r,
-  );
-  d.purchqty_constraints = source.purchqty_constraints.map((r) =>
-    r.purchsource.endsWith("_FILM_RM")
-      ? { ...r, max_qty: "550000" }
-      : r.purchsource.startsWith("MN_")
-        ? { ...r, max_qty: String(num(r.max_qty) * 0.7) }
-        : r,
-  );
-  d.warehouse_limits = source.warehouse_limits.map((r) =>
-    r.loc === "W_MO" ? { ...r, max_throughput_day: "20" } : r,
-  );
-  d.production_limits = source.production_limits.map((r) => ({
-    ...r,
-    max_qty: String(
-      num(r.max_qty) * (r.loc === "MN" && r.group === "PLY" ? 0.88 : 1),
-    ),
-  }));
+  // Explicit synthetic operating calendars and customer receiving slots. These
+  // are input constraints, not a post-calculation utilization/coverage clamp.
+  if (source.business_capacity_input?.length) {
+    const caps = new Map(
+      source.business_capacity_input.map((r) => [
+        [r.scenario, r.month, r.res].join("|"),
+        num(r.available_hours),
+      ]),
+    );
+    d.rescapacity = source.rescapacity.map((r) => ({
+      ...r,
+      netavailbucketcapacity: String(
+        caps.get([r.scenario, r.date.slice(0, 7), r.res].join("|")) ??
+          num(r.netavailbucketcapacity),
+      ),
+    }));
+    // Finite working shifts, distributed through the month. Do not spread a
+    // 40-hour month into 31 unusable 1.3-hour fragments that reject minimum lots.
+    const days = new Map<string, typeof source.daily_calendar>();
+    for (const r of source.daily_calendar) {
+      const k = [r.scenario, r.date.slice(0, 7), r.res].join("|");
+      const rows = days.get(k) || [];
+      rows.push(r);
+      days.set(k, rows);
+    }
+    const notes = new Map(
+      source.capacity_model_notes.map((r) => [
+        r.res,
+        Math.max(1, num(r.equivalent_parallel_units)),
+      ]),
+    );
+    d.daily_calendar = [];
+    for (const [k, rows] of days) {
+      const cap = caps.get(k);
+      if (cap === undefined) {
+        d.daily_calendar.push(...rows);
+        continue;
+      }
+      const window = 24 * (notes.get(rows[0].res) || 1),
+        count = Math.min(rows.length, Math.ceil(cap / window));
+      const hours = new Map<number, number>();
+      let left = cap;
+      for (let i = 0; i < count; i++) {
+        const index = Math.min(
+          rows.length - 1,
+          Math.floor(((i + 0.5) * rows.length) / count),
+        );
+        const h = Math.min(window, left);
+        hours.set(index, h);
+        left -= h;
+      }
+      rows.forEach((r, i) =>
+        d.daily_calendar.push({
+          ...r,
+          available_hours: String(hours.get(i) || 0),
+        }),
+      );
+    }
+  }
   return d;
 }
 export function configuredData(d: Data, c: Config): Data {

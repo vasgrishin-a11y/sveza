@@ -179,26 +179,29 @@ test("No seeded quota overuse, full finite campaign reconciliation, original pro
       ),
   );
 });
-test("Recurring real resource, logistics and material diagnostics and fully loaded resources", () => {
+test("Every month has explained unmet demand and physical aggregate utilization between 85 and 99 percent", () => {
   for (let i = 1; i <= 12; i++) {
-    const month = "2027-" + String(i).padStart(2, "0"),
-      short = w.plan!.demand.filter(
-        (r) => r.month === month && r.requested - r.covered > 0.1,
-      );
-    assert.ok(short.length >= 6);
+    const month = "2027-" + String(i).padStart(2, "0");
+    for (const unit of ["M3", "T"] as const) {
+      const m = metrics(d, w.plan!, {
+        month,
+        plant: "ALL",
+        group: "ALL",
+        unit,
+      });
+      assert.ok(m.uncovered! > 0);
+      assert.ok(m.coverage! > 95 && m.coverage! < 99);
+    }
+    const short = w.plan!.demand.filter(
+      (r) => r.month === month && r.requested - r.covered > 0.1,
+    );
+    assert.ok(short.length > 0);
     assert.ok(short.every((r) => r.constraints?.length));
+    const loads = w.plan!.loads.filter((r) => r.month === month);
+    const rate =
+      (100 * sum(loads, (r) => r.used)) / sum(loads, (r) => r.available);
+    assert.ok(rate >= 85 && rate <= 99, String(rate));
   }
-  const kinds = new Set(
-    w.plan!.demand.flatMap((r) => r.constraints?.map((c) => c.kind) || []),
-  );
-  assert.ok(
-    ["material", "capacity", "production", "logistics"].every((k) =>
-      kinds.has(k as any),
-    ),
-  );
-  assert.ok(
-    w.plan!.loads.some((r) => r.available > 0 && r.used / r.available >= 0.999),
-  );
   assert.ok(w.plan!.loads.every((r) => r.used <= r.available + 0.02));
 });
 test("Supply settings apply to factory sublocations; recalculation and publication leave independent originals untouched", () => {
