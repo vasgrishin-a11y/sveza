@@ -28,7 +28,7 @@ export const month = (s: string) =>
       year: "numeric",
       timeZone: "UTC",
     })
-    .replace(" г.", "");
+    .replace(" г.", "").replace(/^./,c=>c.toUpperCase());
 export const badge = (s: string, kind = "") =>
   `<span class="badge ${kind}">${esc(s)}</span>`;
 export function icon(name: string, size = 20) {
@@ -76,7 +76,7 @@ export const groupNames: Record<string, string> = {
   PLY: "Фанера",
   FILM: "Ламинированная фанера",
   CHIP: "ДСП / ЛДСП",
-  BIO: "Биопродукты",
+  BIO: "Биотопливо и древесные остатки",
 };
 export const scenarioNames: Record<string, string> = {
   BASE: "Базовый",

@@ -42,11 +42,24 @@ export interface CampaignProgram {
   revision: number;
   status: "formed" | "scheduled" | "stale";
   campaigns: ProductionCampaign[];
+  resourceSummaries?: {
+    month: string;
+    plant: string;
+    resource: string;
+    pool: string;
+    item: string;
+    product: string;
+    qty: number;
+    hours: number;
+    setup: number;
+    planningIds: string[];
+  }[];
   summaries?: {
     id: string;
     qty: number;
     scheduled: number;
     setup: number;
+    setupCost?: number;
     extraCost: number;
     ready: string;
     reason: string;

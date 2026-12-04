@@ -227,7 +227,7 @@ export function ordersScreen(c: Context) {
            a.enabled === "1",
        ),
      );
-     return `<div><strong>${esc(l.locdescr.replace("Свеза ", ""))}</strong>${badge(enabled.length ? "Допущен" : vs.length ? "Отключён сценарием" : "Нет допуска", enabled.length ? "green" : "")}<small>${enabled.map((v) => esc(v.prodver)).join(" · ") || "Выпуск недоступен"}</small></div>`;
+     return `<div><strong>${esc(l.locdescr.replace("Свеза ", ""))}</strong>${badge(enabled.length ? "Допущен" : vs.length ? "Отключён параметрами версии" : "Нет допуска", enabled.length ? "green" : "")}<small>${enabled.map((v) => esc(v.prodver)).join(" · ") || "Выпуск недоступен"}</small></div>`;
    })
    .join("")}</div></details>
  ${lines.some((l) => l.path.length) ? `<div class="delivery-path"><span class="eyebrow">ДЕМОНСТРАЦИОННЫЙ МАРШРУТ ДОСТАВКИ</span>${lines.map((l) => `<p>${l.path.map((p) => esc(d.loc.find((x) => x.loc === p)?.locdescr || p)).join(" → ")}</p>`).join("")}<small>Обещание задано по дате отгрузки с комбината, не по дате доставки покупателю.</small></div>` : ""}

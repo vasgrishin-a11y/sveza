@@ -244,7 +244,7 @@ export function ensureProgram(
   if (!p || p.fingerprint !== programFingerprint(w, month)) {
     if (p?.campaigns.some((c) => c.locked))
       throw new Error(
-        "Исходные данные изменились при фиксированных кампаниях; сначала снимите фиксацию в исходном сценарии",
+        "Исходные данные изменились при фиксированных кампаниях; сначала снимите фиксацию в исходной версии",
       );
     p = formProgram(d, w, month);
     w.campaignPrograms[month] = p;

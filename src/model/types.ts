@@ -55,7 +55,13 @@ export interface DemandResult {
   constraints?: Constraint[];
 }
 export interface Constraint {
-  kind: "material" | "capacity" | "production" | "logistics" | "route";
+  kind:
+    | "material"
+    | "capacity"
+    | "production"
+    | "logistics"
+    | "route"
+    | "margin";
   object: string;
   plant: string;
   required: number;
@@ -105,6 +111,16 @@ export interface Material {
   unit: string;
 }
 export interface Plan {
+  selectedPlants?: string[];
+  replenishments?: {
+    month: string;
+    from: string;
+    to: string;
+    plant: string;
+    item: string;
+    qty: number;
+  }[];
+
   loadDetails?: {
     month: string;
     plant: string;
@@ -234,6 +250,7 @@ export interface Offer {
   stateToken: string;
 }
 export interface Version {
+  bootstrap?: boolean;
   id: string;
   name: string;
   plan: Plan;
@@ -242,6 +259,8 @@ export interface Version {
   overrides: string[];
 }
 export interface Workspace {
+  needsRecalculation?: boolean;
+  approvedCalculation?: string;
   campaignPrograms?: Record<string, CampaignProgram>;
   productionOutputs?: ProductionOutput[];
   supplyFlows?: SupplyFlow[];

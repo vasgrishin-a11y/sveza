@@ -82,6 +82,7 @@ export function exportWorkspace(
   redistributed = true,
   analyticsUnit: "M3" | "T" = "M3",
   months?: string[],
+  nativeWorkspace: Workspace = w,
 ) {
   const p = w.plan;
   const filter = (r: { month: string; plant: string; group?: string }) =>
@@ -98,7 +99,9 @@ export function exportWorkspace(
     filter(r) && itemFilter(r.item);
   const materialFilter = (r: { month: string; loc: string; item: string }) =>
     inPeriod(r.month, { month, months }) &&
-    (plant === "ALL" || r.loc.startsWith(plant + "_")) &&
+    (plant === "ALL" ||
+      r.loc.startsWith(plant + "_") ||
+      r.loc.startsWith("W_")) &&
     itemFilter(r.item);
   const slice = { month, months, plant, group, unit: analyticsUnit };
   const summary = p ? metrics(d, p, slice) : undefined;
@@ -110,18 +113,18 @@ export function exportWorkspace(
       rows: [
         {
           режим: mode,
-          сценарий: w.scenario,
+          профиль_мощностей: w.scenario,
           месяцы: selectedMonths({ month, months }).join(", "),
           площадка: plant,
           группа: group,
           версия:
             w.meta?.editionName || w.versions.at(-1)?.id || "CSV-" + w.scenario,
-          бизнес_сценарий: w.meta?.caseName || w.scenario,
+          название_версии: w.meta?.caseName || w.scenario,
           родитель: w.meta?.parent || "",
           ...w.config,
           данные: "Демонстрационные",
           область:
-            "План, квоты, материалы и загрузка — текущий срез; заказы, расписание, маршруты и отклонения — весь рабочий портфель",
+            "Операционные данные — выбранные период, заводы и продукты; коммерческие квоты — исходные единицы группы; технологии, журнал и история утверждений — справочно",
           дата: new Date().toISOString(),
         },
       ],
@@ -139,52 +142,66 @@ export function exportWorkspace(
     },
     {
       name: "Квоты",
-      rows: quotas(d, w)
-        .filter(
-          (q) =>
-            filter(q) && (q.group === "BIO" ? "T" : "M3") === analyticsUnit,
-        )
+      rows: quotas(d, nativeWorkspace)
+        .filter((q) => filter(q))
         .map((q) => ({
           ...q,
-          занято: quotaUsage(w, q),
-          свободно: Math.max(0, q.limit - quotaUsage(w, q)),
+          занято: quotaUsage(nativeWorkspace, q),
+          свободно: Math.max(0, q.limit - quotaUsage(nativeWorkspace, q)),
           единица: q.group === "BIO" ? "T" : "M3",
+          примечание: "Квоты зафиксированы в исходных единицах группы",
         })),
     },
     {
       name: "Заказы",
-      rows: w.orders.flatMap<Record<string, unknown>>((o) =>
-        o.lines.length
-          ? o.lines.map((l) => ({
-              заказ: o.id,
-              клиент: o.customer,
-              SKU: o.item,
-              единица: unit(o.item),
-              статус: o.status,
-              запрос: o.requested,
-              исходное_обещание: o.originalPromise,
-              ...l,
-            }))
-          : [
-              {
+      rows: w.orders
+        .filter(
+          (o) =>
+            inPeriod(o.requested, { month, months }) &&
+            itemFilter(o.item) &&
+            (plant === "ALL" || o.lines.some((l) => l.plant === plant)),
+        )
+        .flatMap<Record<string, unknown>>((o) =>
+          o.lines.length
+            ? o.lines.map((l) => ({
                 заказ: o.id,
                 клиент: o.customer,
                 SKU: o.item,
                 единица: unit(o.item),
                 статус: o.status,
                 запрос: o.requested,
-                объём: o.qty,
-              },
-            ],
-      ),
+                исходное_обещание: o.originalPromise,
+                ...l,
+              }))
+            : [
+                {
+                  заказ: o.id,
+                  клиент: o.customer,
+                  SKU: o.item,
+                  единица: unit(o.item),
+                  статус: o.status,
+                  запрос: o.requested,
+                  объём: o.qty,
+                },
+              ],
+        ),
     },
     {
       name: "Расписание",
-      rows: w.operations.map((o) => ({
-        ...o,
-        unit: unit(o.item),
-        time_zone: "Местное время площадки",
-      })),
+      rows: w.operations
+        .filter(
+          (o) =>
+            filter({ month: o.start.slice(0, 7), plant: o.plant }) &&
+            (group === "ALL" ||
+              (w.campaigns || []).some(
+                (c) => c.id === o.batch && itemFilter(c.item),
+              )),
+        )
+        .map((o) => ({
+          ...o,
+          unit: unit(o.item),
+          time_zone: "Местное время площадки",
+        })),
     },
     { name: "Загрузка", rows: p ? resourceLoads(d, p, slice) : [] },
     {
@@ -286,29 +303,35 @@ export function exportWorkspace(
     },
     {
       name: "Кампании",
-      rows: (w.campaigns || []).map(({ assignments, ...c }) => c),
+      rows: (w.campaigns || [])
+        .filter(planFilter)
+        .map(({ assignments, ...c }) => ({ ...c, unit: unit(c.item) })),
     },
     {
       name: "Потребности выпуска",
-      rows: Object.values(w.campaignPrograms || {}).flatMap((p) => p.needs),
+      rows: Object.values(w.campaignPrograms || {}).flatMap((p) =>
+        p.needs.filter(planFilter),
+      ),
     },
     {
       name: "Плановые кампании",
       rows: Object.values(w.campaignPrograms || {}).flatMap((p) =>
-        p.campaigns.map(({ assignments, ...c }) => c),
+        p.campaigns.filter(planFilter).map(({ assignments, ...c }) => c),
       ),
     },
     {
       name: "Распределения выпуска",
       rows: Object.values(w.campaignPrograms || {}).flatMap((p) =>
-        p.campaigns.flatMap((c) =>
-          c.assignments.map((a) => ({ campaignId: c.id, ...a })),
-        ),
+        p.campaigns
+          .filter(planFilter)
+          .flatMap((c) =>
+            c.assignments.map((a) => ({ campaignId: c.id, ...a })),
+          ),
       ),
     },
     {
       name: "Назначения лотов",
-      rows: (w.campaigns || []).flatMap((l) =>
+      rows: (w.campaigns || []).filter(planFilter).flatMap((l) =>
         (l.assignments || []).map((a) => ({
           batch: l.id,
           planningId: l.planningId,
@@ -317,28 +340,53 @@ export function exportWorkspace(
         })),
       ),
     },
-    { name: "Баланс партий", rows: w.productionOutputs || [] },
-    { name: "Связи обеспечения", rows: w.supplyFlows || [] },
+    {
+      name: "Баланс партий",
+      rows:
+        w.productionOutputs?.filter((r) =>
+          materialFilter({
+            ...r,
+            month:
+              w.operations
+                .find((o) => o.id === r.operationId)
+                ?.end.slice(0, 7) || month,
+          }),
+        ) || [],
+    },
+    {
+      name: "Связи обеспечения",
+      rows:
+        w.supplyFlows?.filter((r) =>
+          materialFilter({ ...r, month: r.needed.slice(0, 7) }),
+        ) || [],
+    },
     {
       name: "Ресурсные серии",
-      rows: (w.stageCampaigns || []).map((s) => ({
-        ...s,
-        planningIds: s.planningIds.join(", "),
-        batches: s.batches.join(", "),
-        operationIds: s.operationIds.join(", "),
-      })),
+      rows: (w.stageCampaigns || [])
+        .filter((s) => filter({ month: s.start.slice(0, 7), plant: s.plant }))
+        .map((s) => ({
+          ...s,
+          planningIds: s.planningIds.join(", "),
+          batches: s.batches.join(", "),
+          operationIds: s.operationIds.join(", "),
+        })),
     },
     { name: "Буферы НЗП", rows: bufferDiagnostics(d, w) },
     { name: "Предложения IBP", rows: w.campaignProposals || [] },
     { name: "Переходы кампаний", rows: w.campaignEconomics || [] },
-    { name: "Сверка программы", rows: w.reconciliation || [] },
+    {
+      name: "Сверка программы",
+      rows: w.reconciliation?.filter(planFilter) || [],
+    },
     {
       name: "Параметры утверждений",
-      rows: w.versions.map((v) => ({
-        id: v.id,
-        approvedAt: v.approvedAt,
-        ...v.plan.config,
-      })),
+      rows: w.versions
+        .filter((v) => !v.bootstrap)
+        .map((v) => ({
+          id: v.id,
+          approvedAt: v.approvedAt,
+          ...v.plan.config,
+        })),
     },
   );
   const bytes = workbook(sheets);

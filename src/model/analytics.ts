@@ -47,10 +47,10 @@ export function metrics(d: Data, p: Plan, s: Slice) {
   // A site's contribution is not a coverage rate of its own (unallocated demand
   // has no site). Keep the same network denominator and label it explicitly.
   const covered = sum(demand, (r) =>
-    s.plant === "ALL"
+    s.plant === "ALL" && !p.selectedPlants?.length
       ? r.covered
       : sum(
-          r.allocations.filter((a) => a.plant === s.plant),
+          r.allocations.filter((a) => s.plant === "ALL" || a.plant === s.plant),
           (a) => a.qty,
         ),
   );
@@ -58,15 +58,37 @@ export function metrics(d: Data, p: Plan, s: Slice) {
     margin = sum(allocations, (a) => a.margin);
   return {
     production: sum(rows, (r) => r.production),
-    shipments: sum(rows, (r) => r.shipments),
-    stock: sum(
-      rows.filter((r) => r.month === lastPeriod(s)),
-      (r) => r.closing,
-    ),
+    shipments: sum(allocations, (r) => r.qty),
+    stock:
+      sum(
+        rows.filter((r) => r.month === lastPeriod(s)),
+        (r) => r.closing,
+      ) +
+      sum(
+        p.materials.filter(
+          (r) =>
+            r.month === lastPeriod(s) &&
+            r.loc.startsWith("W_") &&
+            items.get(r.item)?.itemtype === "FG" &&
+            group(r.item) &&
+            r.unit === s.unit &&
+            (s.plant === "ALL" ||
+              p.allocations.some(
+                (a) =>
+                  a.plant === s.plant &&
+                  a.item === r.item &&
+                  a.path.includes(r.loc),
+              )),
+        ),
+        (r) => r.closing,
+      ),
     reference: sum(rows, (r) => r.reference),
     requested,
     covered,
-    uncovered: s.plant === "ALL" ? Math.max(0, requested - covered) : null,
+    uncovered:
+      s.plant === "ALL" && !p.selectedPlants?.length
+        ? Math.max(0, requested - covered)
+        : null,
     coverage: percent(covered, requested),
     revenue,
     margin,

@@ -9,17 +9,23 @@ test("Campaign planning registries, shared filters, BOM provenance and linked Ga
   page.on("pageerror", (e) => errors.push(e.message));
   await boot(page);
   await nav(page, "planning");
+  if ((await page.locator(".campaign-registry").getAttribute("open")) === null)
+    await page.locator(".campaign-registry>summary").click();
   await expect(
     page.getByRole("heading", { name: "Планирование кампаний", exact: true }),
   ).toBeVisible();
   await expect(page.locator(".planning-kpis")).toContainText("Не сформировано");
   await expect(page.locator(".planning-flow button")).toHaveCount(4);
   await page.locator("#plant").selectOption("KS");
+  if ((await page.locator(".campaign-registry").getAttribute("open")) === null)
+    await page.locator(".campaign-registry>summary").click();
   const registry = page
     .locator("section")
     .filter({ has: page.getByRole("heading", { name: /Программа выпуска/ }) });
   await expect(registry.locator("tbody")).toContainText("ПК-2027-01-KS-FK");
   await page.locator('.planning-flow [data-id="finish"]').click();
+  if ((await page.locator(".campaign-registry").getAttribute("open")) === null)
+    await page.locator(".campaign-registry>summary").click();
   await expect(
     page.getByRole("heading", { name: "Реестр этапа · Отделка" }),
   ).toBeVisible();
@@ -45,6 +51,8 @@ test("Campaign planning registries, shared filters, BOM provenance and linked Ga
   await expect(page.getByRole("dialog")).toContainText("Карточка кампании");
   await page.keyboard.press("Escape");
   await nav(page, "planning");
+  if ((await page.locator(".campaign-registry").getAttribute("open")) === null)
+    await page.locator(".campaign-registry>summary").click();
   const results = await new AxeBuilder({ page })
     .withTags(["wcag2a", "wcag2aa"])
     .analyze();
@@ -61,13 +69,15 @@ test("Split preview cancel/apply is atomic, persists and proposal does not silen
 }) => {
   await boot(page);
   await nav(page, "planning");
+  if ((await page.locator(".campaign-registry").getAttribute("open")) === null)
+    await page.locator(".campaign-registry>summary").click();
   await page.locator("#plant").selectOption("KS");
+  if ((await page.locator(".campaign-registry").getAttribute("open")) === null)
+    await page.locator(".campaign-registry>summary").click();
   const registry = () =>
-    page
-      .locator("section")
-      .filter({
-        has: page.getByRole("heading", { name: /Программа выпуска/ }),
-      });
+    page.locator("section").filter({
+      has: page.getByRole("heading", { name: /Программа выпуска/ }),
+    });
   const before = await registry().locator("tbody tr").count();
   const metrics = await page.locator(".planning-kpis").innerText();
   const id = await registry()
@@ -115,7 +125,10 @@ test("Split preview cancel/apply is atomic, persists and proposal does not silen
   await registry()
     .locator(`[data-action="planning-card"][data-id="${id}"]`)
     .click();
-  await page.getByRole("dialog").locator("summary").click();
+  await page
+    .getByRole("dialog")
+    .getByText("Предложить перенос для согласования IBP", { exact: true })
+    .click();
   await page.getByRole("dialog").locator('[name="toMonth"]').fill("2027-02");
   await page
     .getByRole("dialog")

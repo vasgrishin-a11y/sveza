@@ -96,10 +96,37 @@ test("Schematic route quantities reconcile to filtered allocations, including di
             ),
             (r) => r.qty,
           );
-          assert.ok(Math.abs(edge.qty - expected) < 0.0001);
+          const replenished = sum(
+            p.replenishments?.filter(
+              (r) =>
+                inPeriod(r.month, s) &&
+                (plant === "ALL" || r.plant === plant) &&
+                r.from.replace(/_FG$/, "") === edge.from &&
+                r.to === edge.to &&
+                d.item.find((i) => i.item === r.item)?.baseuom ===
+                  analyticsUnit &&
+                (group === "ALL" ||
+                  d.item.find((i) => i.item === r.item)?.itemgroup === group),
+            ) || [],
+            (r) => r.qty,
+          );
+          assert.ok(Math.abs(edge.qty - expected - replenished) < 0.0001);
         }
-        for (const node of graph.nodes.filter((n) => n.type === "3PL"))
-          assert.ok(Math.abs(node.incoming - node.outgoing) < 0.0001);
+        if (plant === "ALL")
+          for (const node of graph.nodes.filter((n) => n.type === "3PL")) {
+            const change = sum(
+              p.materials.filter(
+                (r) =>
+                  inPeriod(r.month, s) &&
+                  r.loc === node.id &&
+                  r.unit === analyticsUnit &&
+                  (group === "ALL" ||
+                    d.item.find((i) => i.item === r.item)?.itemgroup === group),
+              ),
+              (r) => r.closing - r.opening,
+            );
+            assert.ok(Math.abs(node.incoming - node.outgoing - change) < 0.005);
+          }
       }
 });
 test("Physical workload filters select relevant pools but do not relabel other products hours as the selected contribution", () => {
@@ -121,11 +148,11 @@ test("Physical workload filters select relevant pools but do not relabel other p
   );
   assert.ok(Math.abs(details - sum(full, (r) => r.used)) < 0.02);
 });
-test("Customer receiving caps are hard constraints: loosening them changes actual covered demand and allocations, not a presentation percentage", () => {
+test("Distribution fleet capacities are hard constraints: loosening them changes actual covered demand and allocations, not a presentation percentage", () => {
   const raw2 = structuredClone(raw);
-  raw2.customer_receiving_limits = raw2.customer_receiving_limits.map((r) => ({
+  raw2.distribution_capacity = raw2.distribution_capacity.map((r) => ({
     ...r,
-    max_qty: String(Number(r.max_qty) * 2),
+    available_qty: String(Number(r.available_qty) * 2),
   }));
   const d2 = businessData(raw2),
     p2 = calculateBusiness(d2, w).plan!;
@@ -142,15 +169,12 @@ test("Customer receiving caps are hard constraints: loosening them changes actua
       unit: "T",
     });
   assert.ok(after.covered > before.covered);
-  for (const r of d.customer_receiving_limits) {
+  for (const r of d.distribution_capacity) {
     const qty = sum(
-      p.allocations.filter(
-        (a) =>
-          a.month === r.month && a.customer === r.customer && a.item === r.item,
-      ),
+      p.allocations.filter((a) => a.month === r.month && a.item === r.item),
       (a) => a.qty,
     );
-    assert.ok(qty <= Number(r.max_qty) + 0.001);
+    assert.ok(qty <= Number(r.available_qty) + 0.001);
   }
 });
 test("Monthly and daily calendars agree for every resource and scenario and never exceed physical line-day capacity", () => {

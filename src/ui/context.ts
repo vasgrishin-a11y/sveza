@@ -9,6 +9,16 @@ import type {
 } from "../model/types";
 export interface UIState {
   months?: string[];
+  campaignRegistryOpen?:boolean;
+  plants?: string[];
+  volumeYear?: string;
+  financeYear?: string;
+  clientReview?: boolean;
+  hiddenSegments?: string[];
+  stockLevel?: string;
+  stockEchelon?: string;
+  stockLocation?: string;
+  campaignPlant?: string;
   planningStage?: import("../model/campaign-types").CampaignStage;
   planningSelected?: string[];
   editionId?: string;

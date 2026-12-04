@@ -818,6 +818,7 @@ export function publishPlan(
     overrides,
   };
   next.versions.push(v);
+  next.approvedCalculation = next.calculatedAt;
   next.revision++;
   next.journal.push({
     date: v.approvedAt,

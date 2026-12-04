@@ -7,6 +7,9 @@ import { seedPortfolio, buildCampaigns } from "./campaigns";
 export function calculateBusiness(d: Data, w: Workspace): Workspace {
   const next = structuredClone(w),
     configured = configuredData(d, w.config);
+  delete next.approvedCalculation;
+  delete next.needsRecalculation;
+  if (next.meta) next.meta.parameters = structuredClone(next.config);
   next.plan = businessEconomics(
     configured,
     calculateIBP(configured, w.config, w.orders),
@@ -45,6 +48,8 @@ export function initialBusiness(d: Data): Workspace {
   w.orders = [];
   w = calculateBusiness(d, w);
   w = publishPlan(d, w, w.plan!, false);
+  w.versions.at(-1)!.bootstrap = true;
+  delete w.approvedCalculation;
   seedPortfolio(d, w);
   w.meta = {
     editionId: "ED-2027-01",
@@ -55,5 +60,6 @@ export function initialBusiness(d: Data): Workspace {
     createdAt: "2026-12-03T09:00:00Z",
     parameters: structuredClone(w.config),
   };
-  return buildCampaigns(d, w, "2027-01");
+  w = buildCampaigns(d, w, "2027-01");
+  return w;
 }

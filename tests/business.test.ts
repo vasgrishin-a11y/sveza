@@ -76,7 +76,7 @@ test("Fixed independent BP balances, plant contribution and financial cost recon
     false,
   );
 });
-test("Seeded January commitments are exactly 30% plant × SKU production, consuming forecast without extra demand", () => {
+test("Seeded January commitments are 30% demand distributed by plant × SKU allocations, consuming forecast without extra demand", () => {
   assert.equal(
     new Set(
       w
@@ -99,7 +99,33 @@ test("Seeded January commitments are exactly 30% plant × SKU production, consum
         ),
     );
     assert.ok(
-      Math.abs(firm - round(row.production * 0.3)) < 0.02,
+      Math.abs(
+        firm -
+          round(
+            (sum(
+              w.plan!.demand.filter(
+                (r) => r.month === row.month && r.item === row.item,
+              ),
+              (r) => r.requested,
+            ) *
+              0.3 *
+              sum(
+                w.plan!.allocations.filter(
+                  (a) =>
+                    a.month === row.month &&
+                    a.item === row.item &&
+                    a.plant === row.plant,
+                ),
+                (a) => a.qty,
+              )) /
+              sum(
+                w.plan!.demand.filter(
+                  (r) => r.month === row.month && r.item === row.item,
+                ),
+                (r) => r.covered,
+              ),
+          ),
+      ) < 0.02,
       `${row.plant}/${row.item}: ${firm}`,
     );
   }

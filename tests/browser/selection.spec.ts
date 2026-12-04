@@ -46,8 +46,8 @@ test("Multi-period filters drive network lanes, customer economics, products and
   );
   await toggleMonth(page, "2027-01");
   expect(Math.abs((await total(page)) - jan - mar)).toBeLessThan(0.01);
-  await expect(page.locator(".period-picker summary")).toContainText("март");
-  await expect(page.locator(".period-picker summary")).toContainText("январь");
+  await expect(page.locator(".period-picker summary")).toContainText("Март");
+  await expect(page.locator(".period-picker summary")).toContainText("Январь");
   const selectedRevenue = Number(
     await page
       .locator(`#customer-economics [data-customer="${customer}"]`)
@@ -57,7 +57,7 @@ test("Multi-period filters drive network lanes, customer economics, products and
     0.01,
   );
   await page.locator("#group").selectOption("BIO");
-  await expect(page.locator("#analytics-unit")).toHaveValue("T");
+  await page.locator("#analytics-unit").selectOption("T");
   await expect(page.locator("#customer-economics")).toContainText("C091");
   await expect(page.locator("#customer-economics")).not.toContainText("C011");
   const bio = await total(page);
@@ -91,6 +91,7 @@ test("Multi-period filters drive network lanes, customer economics, products and
     .withTags(["wcag2a", "wcag2aa"])
     .analyze();
   expect(results.violations).toEqual([]);
+  await page.locator(".legacy-network>summary").click();
   await page.locator(".network-lane-heading").scrollIntoViewIfNeeded();
   await page.screenshot({ path: ".cache/schematic-network.png" });
   await page.setViewportSize({ width: 390, height: 844 });

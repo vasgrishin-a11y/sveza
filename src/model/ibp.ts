@@ -170,6 +170,7 @@ export function calculateIBP(
     loads: Plan["loads"] = [],
     loadDetails: NonNullable<Plan["loadDetails"]> = [],
     materials: Material[] = [];
+  const replenishments: NonNullable<Plan["replenishments"]> = [];
   let lastReason = "";
   let lastConstraint: Constraint | undefined;
   const months = Array.from(
@@ -185,6 +186,10 @@ export function calculateIBP(
     const costFactor = changed ? config.costFactor : 1;
     const affects = (plant: string) =>
       config.plant === "ALL" || config.plant === plant;
+    if (d.business_settings)
+      for (const r of d.inventory_policy?.filter((r) => r.month === month) ||
+        [])
+        stockMin.set(key(r.loc, r.item), num(r.safety_qty));
     state.loadDetails = new Map();
     state.hours = new Map();
     state.bought = new Map();
@@ -410,7 +415,12 @@ export function calculateIBP(
       const origins = [
         ...new Set(
           d.sku
-            .filter((x) => x.item === r.item && x.role === "STORE")
+            .filter(
+              (x) =>
+                x.item === r.item &&
+                x.role === "STORE" &&
+                (!d.business_settings || x.loc.endsWith("_FG")),
+            )
             .map((x) => x.loc),
         ),
       ];
@@ -473,22 +483,23 @@ export function calculateIBP(
         ).getDate();
         let max = left;
         const intake = d.business_settings
-          ? d.customer_receiving_limits?.find(
-              (x) =>
-                x.month === month && x.customer === r.loc && x.item === r.item,
+          ? d.distribution_capacity?.find(
+              (x) => x.month === month && x.item === r.item,
             )
           : undefined;
-        const intakeKey = "RECEIVING|" + r.loc + "|" + r.item;
+        const intakeKey = "FLEET|" + r.item;
         if (intake) {
           const available = Math.max(
             0,
-            num(intake.max_qty) - (state.lanes.get(intakeKey) || 0),
+            num(intake.available_qty) * (config.logisticsFactor ?? 1) -
+              (state.lanes.get(intakeKey) || 0),
           );
           if (available < left - EPS) {
-            reason = intake.reason;
-            constraints.set("receiving" + r.loc, {
+            reason =
+              "Недостаточно провозной способности распределительной сети";
+            constraints.set(intakeKey, {
               kind: "logistics",
-              object: r.loc,
+              object: intake.resource,
               plant: c.plant,
               required: left,
               available,
@@ -497,35 +508,84 @@ export function calculateIBP(
           }
           max = Math.min(max, available);
         }
-        for (const lane of c.path)
-          max = Math.min(
-            max,
+        const price =
+          (sales.get(key(r.loc, r.item)) || 0) *
+          (changed &&
+          affects(c.plant) &&
+          (config.group === "ALL" ||
+            items.get(r.item)?.itemgroup === config.group)
+            ? (config.priceFactor ?? 1)
+            : 1);
+        if (d.business_settings && price < c.cost) {
+          reason =
+            "Немаржинальная продажа: цена ниже переменных затрат и доставки";
+          constraints.set("margin", {
+            kind: "margin",
+            object: r.item,
+            plant: c.plant,
+            required: c.cost,
+            available: price,
+            unit: "RUB",
+          });
+          continue;
+        }
+        for (const lane of c.path) {
+          const free = Math.max(
+            0,
             num(shipLimits.get(lane.lane)?.max_per_day) * days -
               (state.lanes.get(lane.lane) || 0),
           );
+          if (free < max - EPS) {
+            reason = "Недостаточно мощности перевозки по маршруту";
+            constraints.set("lane" + lane.lane, {
+              kind: "logistics",
+              object: lane.lane,
+              plant: c.plant,
+              required: left,
+              available: free,
+              unit: r.unit,
+            });
+          }
+          max = Math.min(max, free);
+        }
         for (const lane of c.path.filter((x) => x.to_loc.startsWith("W_"))) {
           const wh = d.warehouse_limits.find(
             (w) => w.loc === lane.to_loc && w.uom === r.unit,
           );
-          if (wh)
-            max = Math.min(
-              max,
-              num(wh.max_throughput_day) * days -
-                (state.lanes.get("WH|" + lane.to_loc + "|" + r.unit) || 0),
-            );
+          if (!wh) continue;
+          const free = Math.max(
+            0,
+            num(wh.max_throughput_day) * days -
+              (state.lanes.get("WH|" + lane.to_loc + "|" + r.unit) || 0),
+          );
+          if (free < max - EPS) {
+            reason = "Недостаточно мощности обработки на складе";
+            constraints.set("warehouse" + lane.to_loc, {
+              kind: "logistics",
+              object: lane.to_loc,
+              plant: c.plant,
+              required: left,
+              available: free,
+              unit: r.unit,
+            });
+          }
+          max = Math.min(max, free);
         }
         if (max < EPS) {
           if (
             intake &&
-            num(intake.max_qty) - (state.lanes.get(intakeKey) || 0) <= EPS
+            num(intake.available_qty) * (config.logisticsFactor ?? 1) -
+              (state.lanes.get(intakeKey) || 0) <=
+              EPS
           ) {
-            reason = intake.reason;
+            reason =
+              "Недостаточно провозной способности распределительной сети";
             continue;
           }
 
           reason =
             intake && max <= 0
-              ? intake.reason
+              ? "Недостаточно провозной способности распределительной сети"
               : "Лимит отгрузки/пропускной способности";
           const object =
             c.path.find((x) => x.to_loc.startsWith("W_"))?.to_loc ||
@@ -574,8 +634,11 @@ export function calculateIBP(
         inc(state.shipped, key(c.origin, r.item), max);
         for (const lane of c.path) {
           inc(state.lanes, lane.lane, max);
-          if (lane.to_loc.startsWith("W_"))
+          if (lane.to_loc.startsWith("W_")) {
             inc(state.lanes, "WH|" + lane.to_loc + "|" + r.unit, max);
+            inc(state.received, key(lane.to_loc, r.item), max);
+            inc(state.used, key(lane.to_loc, r.item), max);
+          }
         }
         const a: Allocation = {
           plant: c.plant || c.origin,
@@ -607,8 +670,85 @@ export function calculateIBP(
         allocations: entries,
       });
     }
+    // Replenish regional buffers with real finished output, not decorative DC stocks.
+    for (const policy of d.business_settings
+      ? (d.inventory_policy || []).filter(
+          (r) => r.month === month && r.loc.startsWith("W_"),
+        )
+      : []) {
+      const k = key(policy.loc, policy.item),
+        desired = num(policy.target_qty),
+        current = state.stock.get(k) || 0;
+      if (current > desired) {
+        // slow stock is retained; do not manufacture a fictitious disposal
+        continue;
+      }
+      let missing = desired - current;
+      for (const lane of d.tlane_prod.filter(
+        (l) =>
+          l.to_loc === policy.loc &&
+          l.item === policy.item &&
+          l.from_loc.endsWith("_FG"),
+      )) {
+        const plant = lane.from_loc.split("_")[0];
+        if (
+          !byOutput
+            .get(key(plant, policy.item))
+            ?.some((s) => enabled.has(s.prodsource))
+        )
+          continue;
+        const snap = clone(state);
+        rootGroup = items.get(policy.item)?.itemgroup || "OTHER";
+        rootUnit = policy.unit;
+        const days = new Date(2027, Number(month.slice(5)), 0).getDate();
+        const shipFree =
+          num(shipLimits.get(lane.lane)?.max_per_day) * days -
+          (state.lanes.get(lane.lane) || 0);
+        const wh = d.warehouse_limits.find(
+          (w) => w.loc === policy.loc && w.uom === policy.unit,
+        );
+        const free =
+          (wh ? num(wh.max_throughput_day) * days : Infinity) -
+          (state.lanes.get("WH|" + policy.loc + "|" + policy.unit) || 0);
+        const space = wh
+          ? num(wh.max_volume) -
+            sum(
+              [...state.stock].filter(
+                ([k]) =>
+                  k.startsWith(policy.loc + "|") &&
+                  items.get(k.split("|")[1])?.baseuom === policy.unit,
+              ),
+              ([, qty]) => qty,
+            )
+          : Infinity;
+        if (
+          missing > Math.min(shipFree, free, space) + EPS ||
+          !consume(policy.item, lane.from_loc, missing)
+        ) {
+          state = snap;
+          continue;
+        }
+        inc(state.shipped, key(lane.from_loc, policy.item), missing);
+        inc(state.lanes, lane.lane, missing);
+        inc(state.lanes, "WH|" + policy.loc + "|" + policy.unit, missing);
+        inc(state.stock, k, missing);
+        inc(state.received, k, missing);
+        replenishments.push({
+          month,
+          from: lane.from_loc,
+          to: policy.loc,
+          plant,
+          item: policy.item,
+          qty: missing,
+        });
+        break;
+      }
+    }
     // Respect hard minimum ending stocks, if configured; supplied set has zero minima.
     for (const [k, min] of stockMin) {
+      if (k.startsWith("W_")) continue;
+      rootGroup = items.get(k.split("|")[1])?.itemgroup || "OTHER";
+      rootUnit = items.get(k.split("|")[1])?.baseuom || "M3";
       const missing = min - (state.stock.get(k) || 0);
       if (missing > EPS) {
         const [loc, item] = k.split("|");
@@ -683,6 +823,7 @@ export function calculateIBP(
     id: `${config.scenario}-${config.name}`,
     config: { ...config },
     rows,
+    replenishments,
     demand: results,
     loads,
     loadDetails,

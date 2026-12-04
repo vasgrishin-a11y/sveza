@@ -5,7 +5,7 @@ import { confirmOffer, offerOrder, replan, checkWorkspace } from "./orders";
  * confirmed lines or utilization percentages are injected. Original D-* stay intact. */
 export function loadDemoPortfolio(d: Data, original: Workspace): Workspace {
   if (original.mode !== "network" || original.scenario !== "BASE")
-    throw new Error("Живой пример доступен в сетевом сценарии BASE.");
+    throw new Error("Живой пример доступен с базовым профилем мощностей.");
   if (original.orders.some((o) => o.id.startsWith("DEMO-")))
     throw new Error(
       "Демо-портфель уже загружен. Повторная загрузка не изменяет резервы.",
