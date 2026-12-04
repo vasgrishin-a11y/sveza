@@ -1,5 +1,13 @@
 import { type Data, type Constraint, type DemandResult } from "./types";
-export function objectName(d: Data, id: string) {
+export function objectName(d: Data, id: string): string {
+  if (id.startsWith("DISPATCH_"))
+    return (
+      "Распределительная сеть · " +
+      (d.item.find((i) => i.item === id.slice(9))?.proddescr || id.slice(9))
+    );
+  const lane = d.tlane_prod.find((r) => r.lane === id);
+  if (lane)
+    return `${objectName(d, lane.from_loc)} → ${objectName(d, lane.to_loc)}`;
   return (
     d.res.find((r) => r.res === id)?.resdescr ||
     d.item.find((r) => r.item === id)?.proddescr ||
@@ -44,13 +52,17 @@ export function explainConstraint(d: Data, c: Constraint) {
       };
     case "logistics":
       return {
-        title: c.object.startsWith("C")
-          ? `Ограничено окно приёмки покупателя: ${name}`
-          : `Ограничена пропускная способность: ${name}`,
-        detail: `Остаток доступного потока ${c.available.toFixed(1)} ${unit}.`,
-        action: c.object.startsWith("C")
-          ? "Согласовать дополнительные слоты приёмки или другой месяц"
-          : "Проверить дополнительный транспорт или другой допустимый маршрут",
+        title: `Ограничена мощность логистики: ${name}`,
+        detail: `Для проверяемого объёма нужно ${c.required.toFixed(1)}, доступно ${c.available.toFixed(1)} ${unit}.`,
+        action:
+          "Добавить провозную способность, смену отгрузки или альтернативный маршрут",
+        tab: "shortage",
+      };
+    case "margin":
+      return {
+        title: "Немаржинальная продажа",
+        detail: `Цена ${c.available.toFixed(0)} ₽ ниже переменных затрат ${c.required.toFixed(0)} ₽ на единицу.`,
+        action: "Пересмотреть цену, маршрут или условия продажи",
         tab: "shortage",
       };
     default:

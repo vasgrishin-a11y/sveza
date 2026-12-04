@@ -1,3 +1,5 @@
+import { quantityFactor } from "../model/presentation";
+import { campaignDashboard } from "./campaign-dashboard";
 import { selectedMonths } from "../model/selection";
 import { periodLabel } from "./periods";
 import type { Context } from "./context";
@@ -17,21 +19,54 @@ import type {
 const button = (label: string, action: string, id: string, kind = "outline") =>
   btn(label, action, kind, `data-id="${esc(id)}"`);
 export function planningScreen(c: Context) {
+  return (
+    campaignDashboard(c) +
+    `<details class="panel campaign-registry" ${c.ui.campaignRegistryOpen ? "open" : ""}><summary>Управление кампаниями · исходные единицы, реестры и атомарный предпросмотр</summary><p class="panel-note">Верхняя аналитика пересчитывает единицы отображения. В формах изменения ниже используются родные единицы SKU (м³ для фанеры и плит, т для биотоплива).</p>${planningRegistry(c)}</details>`
+  );
+}
+function planningRegistry(c: Context) {
   const { w, d, ui } = c;
   const unit = ui.analyticsUnit || "M3";
+  const q = (item: string, n: number) => n * quantityFactor(d, item, unit);
+  const accept = (r: { plant: string; item: string }) =>
+    (ui.plant === "ALL" || r.plant === ui.plant) &&
+    (ui.group === "ALL" ||
+      d.item.find((i) => i.item === r.item)?.itemgroup === ui.group);
+  const totalsFor = (month: string) => {
+    const p = w.campaignPrograms?.[month],
+      cc = p?.status === "stale" ? [] : (p?.campaigns || []).filter(accept),
+      ids = new Set(cc.map((c) => c.id));
+    const planned = sum(
+        w.plan!.rows.filter((r) => r.month === month && accept(r)),
+        (r) => q(r.item, r.production),
+      ),
+      formed = sum(cc, (c) => q(c.item, c.qty)),
+      scheduled =
+        p?.status === "scheduled"
+          ? sum(p.summaries?.filter((s) => ids.has(s.id)) || [], (s) =>
+              q(cc.find((c) => c.id === s.id)!.item, s.scheduled),
+            )
+          : 0;
+    return {
+      planned,
+      formed,
+      scheduled,
+      unformed: Math.max(0, planned - formed),
+      unplaced: Math.max(0, formed - scheduled),
+    };
+  };
   if (selectedMonths(ui).length > 1) {
     return `<section class="panel"><div class="panel-head"><div><h2>Кампании · ${periodLabel(ui)}</h2><p>Сводка выбранных месяцев. Для действий и реестров операций откройте один месяц. Непосещённые месяцы не выдаются за рассчитанные.</p></div></div><div class="table-wrap"><table><thead><tr><th>Месяц</th><th>IBP</th><th>Сформировано</th><th>Размещено в последнем расчёте</th><th>Не сформировано</th><th>Статус</th></tr></thead><tbody>${selectedMonths(
       ui,
     )
       .map((month) => {
-        const t = campaignTotals(w, month, ui.plant, unit, ui.group, d),
+        const t = totalsFor(month),
           p = w.campaignPrograms?.[month],
           ids = new Set(
             p?.campaigns
               .filter(
                 (c) =>
                   (ui.plant === "ALL" || c.plant === ui.plant) &&
-                  c.unit === unit &&
                   (ui.group === "ALL" ||
                     d.item.find((i) => i.item === c.item)?.itemgroup ===
                       ui.group),
@@ -40,18 +75,18 @@ export function planningScreen(c: Context) {
           ),
           scheduled = sum(
             p?.summaries?.filter((s) => ids.has(s.id)) || [],
-            (r) => r.scheduled,
+            (r) =>
+              q(p!.campaigns.find((c) => c.id === r.id)!.item, r.scheduled),
           );
         return `<tr><td>${button(month, "month", month)}</td><td>${fmt(t.planned, 1)} ${unit}</td><td>${fmt(t.formed, 1)}</td><td>${p?.status === "scheduled" ? fmt(scheduled, 1) : "Нет актуального расчёта"}</td><td>${fmt(t.unformed, 1)}</td><td>${p?.status === "scheduled" ? "Расчёт сохранён" : p?.status === "stale" ? "Устарел" : "Нужен расчёт"}</td></tr>`;
       })
       .join("")}</tbody></table></div></section>`;
   }
   const p = w.campaignPrograms?.[ui.month];
-  const totals = campaignTotals(w, ui.month, ui.plant, unit, ui.group, d);
+  const totals = totalsFor(ui.month);
   const groups = (p?.campaigns || []).filter(
     (g) =>
       (ui.plant === "ALL" || g.plant === ui.plant) &&
-      g.unit === unit &&
       (ui.group === "ALL" ||
         d.item.find((i) => i.item === g.item)?.itemgroup === ui.group),
   );
@@ -65,7 +100,6 @@ export function planningScreen(c: Context) {
   const atRisk = w.orders.filter(
     (o) =>
       o.status === "CONFIRMED" &&
-      d.item.find((i) => i.item === o.item)?.baseuom === unit &&
       (ui.group === "ALL" ||
         d.item.find((i) => i.item === o.item)?.itemgroup === ui.group) &&
       o.lines.some(
@@ -88,7 +122,7 @@ export function planningScreen(c: Context) {
     );
     const placed = sum(lots, (l) => l.scheduled);
     const policy = familyPolicy(d, g.item);
-    return `<tr><td><input type="checkbox" aria-label="Выбрать ${esc(g.id)}" data-planning-select="${esc(g.id)}" ${(ui.planningSelected || []).includes(g.id) ? "checked" : ""}/></td><td>${button(g.id, "planning-card", g.id, "subtle")}<small>${esc(g.item)} · ${g.locked ? "🔒 фиксирована" : g.qty < policy.min ? "Малая / остаточная" : "сформирована"}</small></td><td>${esc(g.plant)}</td><td>${fmt(g.qty, 1)} ${unit === "T" ? "т" : "м³"}</td><td>${fmt(
+    return `<tr><td><input type="checkbox" aria-label="Выбрать ${esc(g.id)}" data-planning-select="${esc(g.id)}" ${(ui.planningSelected || []).includes(g.id) ? "checked" : ""}/></td><td>${button(g.id, "planning-card", g.id, "subtle")}<small>${esc(g.item)} · ${g.locked ? "🔒 фиксирована" : g.qty < policy.min ? "Малая / остаточная" : "сформирована"}</small></td><td>${esc(g.plant)}</td><td>${fmt(g.qty, 1)} ${g.unit === "T" ? "т" : "м³"}</td><td>${fmt(
       sum(
         g.assignments.filter((a) => a.kind === "order"),
         (a) => a.qty,
@@ -134,13 +168,12 @@ export function planningScreen(c: Context) {
      )} ч наладок</span><span>Доп. переходы ${fmt(sum(ss, (s) => s.extraCost))} ₽</span></button>`;
    })
    .join("")}</div></section>
- <details class="panel"><summary>Потребности выпуска · ${p?.needs.filter((n) => (ui.plant === "ALL" || n.plant === ui.plant) && n.unit === unit).length || 0} · первичный баланс заказов и прогноза</summary><div class="table-scroll planning-flow-table"><table><thead><tr><th>Потребность</th><th>Площадка / изделие</th><th>Назначение</th><th>Нужно</th><th>Назначено кампаниям</th><th>Не обеспечено</th></tr></thead><tbody>${(
+ <details class="panel"><summary>Потребности выпуска · ${p?.needs.filter((n) => ui.plant === "ALL" || n.plant === ui.plant).length || 0} · первичный баланс заказов и прогноза</summary><div class="table-scroll planning-flow-table"><table><thead><tr><th>Потребность</th><th>Площадка / изделие</th><th>Назначение</th><th>Нужно</th><th>Назначено кампаниям</th><th>Не обеспечено</th></tr></thead><tbody>${(
    p?.needs || []
  )
    .filter(
      (n) =>
        (ui.plant === "ALL" || n.plant === ui.plant) &&
-       n.unit === unit &&
        (ui.group === "ALL" ||
          d.item.find((i) => i.item === n.item)?.itemgroup === ui.group),
    )
@@ -149,7 +182,7 @@ export function planningScreen(c: Context) {
        groups.flatMap((g) => g.assignments).filter((a) => a.needId === n.id),
        (a) => a.qty,
      );
-     return `<tr><td>${esc(n.id)}</td><td>${esc(n.plant)} / ${esc(n.item)}</td><td>${esc(n.orderId || "Прогноз IBP")}</td><td>${fmt(n.qty, 1)}</td><td>${fmt(assigned, 1)}</td><td>${fmt(Math.max(0, n.qty - assigned), 1)}</td></tr>`;
+     return `<tr><td>${esc(n.id)}</td><td>${esc(n.plant)} / ${esc(n.item)}</td><td>${esc(n.orderId || "Прогноз IBP")}</td><td>${fmt(n.qty, 1)} ${esc(n.unit)}</td><td>${fmt(assigned, 1)}</td><td>${fmt(Math.max(0, n.qty - assigned), 1)}</td></tr>`;
    })
    .join("")}</tbody></table></div></details>
  <section class="panel"><div class="panel-head"><div><h2>Программа выпуска · ${groups.length} кампаний</h2><p>Одна строка может покрывать несколько заказов и прогноз. Сортировка действует внутри площадки; физический ресурс выбирается из разрешённой версии производства.</p></div><div class="action-row">${btn("Сформировать заново", "planning-form", "outline")}${btn("Объединить выбранные", "planning-merge", "outline")}${btn("Предпросмотр размещения", "planning-schedule", "primary")}</div></div><div class="table-scroll"><table><thead><tr><th>Выбор</th><th>Кампания / изделие</th><th>Площадка</th><th>Сформировано</th><th>Заказы / прогноз</th><th>Размещено / остаток</th><th>Начало / лот / маршрут</th><th>Действия с предпросмотром</th></tr></thead><tbody>${groups.map(row).join("") || '<tr><td colspan="8">Нет выпуска в выбранном срезе</td></tr>'}</tbody></table></div></section>
@@ -279,7 +312,7 @@ export function planningImpact(before: Context, after: Context) {
   const newProposals = (after.w.campaignProposals || []).filter(
     (p) => !before.w.campaignProposals?.some((x) => x.id === p.id),
   );
-  return `${newProposals.map((p) => `<div class="callout"><div><strong>Предложение, не выполненный перенос</strong><p>${esc(p.item)} · ${fmt(p.qty, 1)} ${esc(p.unit)} · ${esc(p.fromPlant)} / ${esc(p.fromMonth)} → ${esc(p.toPlant)} / ${esc(p.toMonth)}. ${esc(p.reason)}. После согласования потребуется отдельное изменение IBP и перепроверка зависимых месяцев.</p></div></div>`).join("")}<p>Это пробный расчёт на копии сценария. Исходные обещания неизменны. Применение заменит кампании, операции, резервы, прогнозы, логистические окна и добавочные затраты одним действием.</p><table><thead><tr><th>Показатель</th><th>До</th><th>После</th></tr></thead><tbody>${[
+  return `${newProposals.map((p) => `<div class="callout"><div><strong>Предложение, не выполненный перенос</strong><p>${esc(p.item)} · ${fmt(p.qty, 1)} ${esc(p.unit)} · ${esc(p.fromPlant)} / ${esc(p.fromMonth)} → ${esc(p.toPlant)} / ${esc(p.toMonth)}. ${esc(p.reason)}. После согласования потребуется отдельное изменение IBP и перепроверка зависимых месяцев.</p></div></div>`).join("")}<p>Это пробный расчёт на копии версии. Исходные обещания неизменны. Применение заменит кампании, операции, резервы, прогнозы, логистические окна и добавочные затраты одним действием.</p><table><thead><tr><th>Показатель</th><th>До</th><th>После</th></tr></thead><tbody>${[
     ["Сформировано", a.formed, b.formed],
     ["Размещено", a.scheduled, b.scheduled],
     ["Не размещено", a.unplaced, b.unplaced],

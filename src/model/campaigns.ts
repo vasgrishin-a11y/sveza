@@ -31,9 +31,29 @@ export function seedPortfolio(d: Data, w: Workspace) {
   let sequence = 0;
   w.orders = [];
   w.reservations = [];
-  for (const row of p.rows.filter((r) => r.production > 0.5)) {
-    const share = row.month === "2027-01" ? 0.3 : 0.2,
-      target = round(row.production * share);
+  for (const row of p.rows.filter((r) => r.shipments > 0.5)) {
+    const share =
+      row.month === "2027-01"
+        ? 0.3
+        : row.month === "2027-02"
+          ? 0.15
+          : row.month === "2027-03"
+            ? 0.05
+            : 0;
+    if (!share) continue;
+    const demand = p.demand.filter(
+      (r) => r.month === row.month && r.item === row.item,
+    );
+    const requested = sum(demand, (r) => r.requested),
+      covered = sum(demand, (r) => r.covered);
+    const site = sum(
+      p.allocations.filter(
+        (a) =>
+          a.month === row.month && a.item === row.item && a.plant === row.plant,
+      ),
+      (a) => a.qty,
+    );
+    const target = round(requested * share * (covered ? site / covered : 0));
     const aa = p.allocations.filter(
       (a) =>
         a.month === row.month &&
@@ -400,6 +420,14 @@ function buildMonth(d: Data, input: Workspace, month: string): Workspace {
       scheduled: sum(lots, (l) => l.scheduled),
       setup: sum(ops, (o) => o.setup),
       extraCost: sum(ops, (o) => o.transitionCost || 0),
+      setupCost: sum(
+        ops,
+        (o) =>
+          o.setup *
+            (num(d.res.find((r) => r.res === o.pool)?.standard_cost_rub_h) ||
+              1000) +
+          (o.transitionCost || 0),
+      ),
       ready:
         lots
           .map((l) => l.ready)
@@ -408,6 +436,34 @@ function buildMonth(d: Data, input: Workspace, month: string): Workspace {
       reason: lots.find((l) => l.reason)?.reason || "",
     };
   });
+  const resourceRows = new Map<
+    string,
+    NonNullable<typeof program.resourceSummaries>[number]
+  >();
+  for (const o of w.operations.filter((o) => o.start.startsWith(month))) {
+    const product =
+      program.campaigns.find((c) => c.id === o.planningId)?.item || o.item;
+    const key = [o.res, o.item, product].join("|");
+    const r = resourceRows.get(key) || {
+      month,
+      plant: o.plant,
+      resource: o.res,
+      pool: o.pool,
+      item: o.item,
+      product,
+      qty: 0,
+      hours: 0,
+      setup: 0,
+      planningIds: [],
+    };
+    r.qty += o.qty;
+    r.hours += (Date.parse(o.end) - Date.parse(o.start)) / 3600000;
+    r.setup += o.setup;
+    if (o.planningId && !r.planningIds.includes(o.planningId))
+      r.planningIds.push(o.planningId);
+    resourceRows.set(key, r);
+  }
+  program.resourceSummaries = [...resourceRows.values()];
   deriveStages(w, d);
   // Dispatch limits are checked on every edge/day; order promises are NOT moved.
   w.campaignDispatch = [];
@@ -541,7 +597,7 @@ export function moveCampaign(
       .slice(0, 16);
   }
   if (!d)
-    throw new Error("Для сдвига необходим календарь и параметры сценария");
+    throw new Error("Для сдвига необходим календарь и параметры версии");
   const moved = next.operations.filter((o) => selected.has(o.id));
   for (const o of moved) {
     const c = next.campaigns?.find((c) => c.id === o.batch);

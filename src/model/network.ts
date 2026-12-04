@@ -41,6 +41,18 @@ export function networkFlows(d: Data, p: Plan, s: NetworkSelection) {
       edges.set(key, edge);
     }
   }
+  for (const r of p.replenishments?.filter(
+    (r) =>
+      inPeriod(r.month, s) &&
+      (s.plant === "ALL" || r.plant === s.plant) &&
+      items.has(r.item),
+  ) || []) {
+    const from = normalize(r.from),
+      key = from + "|" + r.to,
+      e = edges.get(key) || { from, to: r.to, qty: 0 };
+    e.qty += r.qty;
+    edges.set(key, e);
+  }
   const nodes = d.loc
     .filter(
       (l) =>
@@ -69,7 +81,18 @@ export function networkFlows(d: Data, p: Plan, s: NetworkSelection) {
           ),
           (r) => r.production,
         ),
-        stock: sum(rows, (r) => r.closing),
+        stock:
+          l.loc_type === "3PL"
+            ? sum(
+                p.materials.filter(
+                  (r) =>
+                    r.loc === l.loc &&
+                    r.month === lastPeriod(s) &&
+                    items.has(r.item),
+                ),
+                (r) => r.closing,
+              )
+            : sum(rows, (r) => r.closing),
         incoming: sum(
           [...edges.values()].filter((e) => e.to === l.loc),
           (e) => e.qty,

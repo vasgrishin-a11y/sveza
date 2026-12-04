@@ -1,0 +1,217 @@
+import type { Context } from "./context";
+import {
+  selectedMonths,
+  lastPeriod,
+  firstPeriod,
+  inPeriod,
+  periodDays,
+} from "../model/selection";
+import { subgroup } from "../model/presentation";
+import { inventoryAging, inventoryPrice } from "../model/inventory-analytics";
+import { budgetPlan } from "../model/business-plan";
+import { sum } from "../model/types";
+import { monthlyChart, chartPanel } from "./charts";
+import { esc, fmt, month, th, groupNames } from "./helpers";
+export function inventoryScreen(c: Context) {
+  const { d, w, ui } = c,
+    p = w.plan!,
+    bp = budgetPlan(d)!;
+  const level = ui.stockLevel || "group",
+    echelon = ui.stockEchelon || "all",
+    location = ui.stockLocation || "ALL";
+  const item = (id: string) => d.item.find((i) => i.item === id);
+  const eligible = (r: (typeof p.materials)[number]) =>
+    (ui.plant === "ALL" ||
+      r.loc.startsWith(ui.plant + "_") ||
+      r.loc.startsWith("W_")) &&
+    (ui.group === "ALL" || item(r.item)?.itemgroup === ui.group) &&
+    (echelon === "all" ||
+      (echelon === "dc" ? r.loc.startsWith("W_") : r.loc.endsWith("_FG"))) &&
+    (location === "ALL" || r.loc === location) &&
+    item(r.item)?.itemtype === "FG";
+  const all = p.materials.filter(eligible),
+    rows = all.filter((r) => inPeriod(r.month, ui));
+  const locations = [
+    ...new Set(
+      p.materials
+        .filter((r) => item(r.item)?.itemtype === "FG")
+        .map((r) => r.loc),
+    ),
+  ];
+  const name = (r: (typeof rows)[number]) =>
+    level === "sku"
+      ? item(r.item)?.proddescr || r.item
+      : level === "location"
+        ? d.loc.find((l) => l.loc === r.loc)?.locdescr || r.loc
+        : level === "subgroup"
+          ? subgroup(d, r.item)
+          : groupNames[item(r.item)?.itemgroup || ""] || "Продукция";
+  const groups = [...new Set(rows.map(name))];
+  const u = ui.analyticsUnit === "T" ? "т" : "м³",
+    months = selectedMonths(ui),
+    age = inventoryAging(p);
+  const end = rows.filter((r) => r.month === lastPeriod(ui)),
+    start = rows.filter((r) => r.month === firstPeriod(ui));
+  const stock = sum(end, (r) => r.closing),
+    avg = sum(rows, (r) => (r.opening + r.closing) / 2) / months.length,
+    flow =
+      echelon === "all" && location === "ALL"
+        ? sum(
+            p.allocations.filter(
+              (a) =>
+                inPeriod(a.month, ui) &&
+                (ui.plant === "ALL" || a.plant === ui.plant) &&
+                end.some((e) => e.item === a.item),
+            ),
+            (a) => a.qty,
+          )
+        : sum(rows, (r) => r.consumed),
+    dio = flow ? (avg / flow) * periodDays(ui) : null;
+  const obsolete = sum(
+      age.filter(
+        (r) =>
+          r.month === lastPeriod(ui) &&
+          end.some((e) => e.loc === r.loc && e.item === r.item),
+      ),
+      (r) => r.obsolete,
+    ),
+    slow = sum(
+      age.filter(
+        (r) =>
+          r.month === lastPeriod(ui) &&
+          end.some((e) => e.loc === r.loc && e.item === r.item),
+      ),
+      (r) => r.slow,
+    );
+  const controls = `<div class="inventory-controls"><label>Детализация<select id="stock-level">${[
+    ["group", "Группы"],
+    ["subgroup", "Подгруппы"],
+    ["location", "Склады"],
+    ["sku", "SKU"],
+  ]
+    .map(
+      ([v, l]) =>
+        `<option value="${v}" ${level === v ? "selected" : ""}>${l}</option>`,
+    )
+    .join("")}</select></label><label>Эшелон<select id="stock-echelon">${[
+    ["all", "Вся сеть"],
+    ["plant", "Склады заводов"],
+    ["dc", "Распределительные центры"],
+  ]
+    .map(
+      ([v, l]) =>
+        `<option value="${v}" ${echelon === v ? "selected" : ""}>${l}</option>`,
+    )
+    .join(
+      "",
+    )}</select></label><label>Объект<select id="stock-location"><option value="ALL">Все объекты</option>${locations.map((loc) => `<option value="${loc}" ${location === loc ? "selected" : ""}>${esc(d.loc.find((l) => l.loc === loc)?.locdescr || loc)}</option>`).join("")}</select></label></div>`;
+  const monthly = (m: string, field: "closing" | "consumed") =>
+    sum(
+      all.filter((r) => r.month === m),
+      (r) => r[field],
+    );
+  return `<div class="panel-head"><div><h2>Запасы и покрытие</h2><p>Готовая продукция · заводы и РЦ · страховой запас входит в остаток, но не является свободным ATP. При выборе заводов доля общего запаса РЦ распределяется пропорционально их потокам за горизонт.</p></div></div>${controls}<div class="kpis"><div class="kpi"><div class="kpi-label">Конечный запас</div><div class="kpi-value">${fmt(stock)}<small>${u}</small></div><p>На конец ${month(lastPeriod(ui))}</p></div><div class="kpi"><div class="kpi-label">Дни запаса · DIO</div><div class="kpi-value">${dio === null ? "—" : fmt(dio, 1)}<small>дней</small></div><p>Среднемесячный запас / внешний расход за день</p></div><div class="kpi"><div class="kpi-label">Оборачиваемость</div><div class="kpi-value">${avg ? fmt(((flow / avg) * 365) / periodDays(ui), 1) : "—"}<small>раз / год</small></div><p>Годовой эквивалент · внутренние перемещения не удваиваются</p></div><div class="kpi"><div class="kpi-label">Медленные / неликвиды</div><div class="kpi-value">${fmt(slow)} / ${fmt(obsolete)}<small>${u}</small></div><p>FIFO · 91–180 / &gt;180 дней · оценка неликвидов ${fmt(
+    sum(
+      age.filter(
+        (r) =>
+          r.month === lastPeriod(ui) &&
+          end.some((e) => e.loc === r.loc && e.item === r.item),
+      ),
+      (r) => r.obsolete * inventoryPrice(d, r.item),
+    ) / 1e6,
+    2,
+  )} млн ₽</p></div></div><div class="analytics-grid">${chartPanel(
+    "inventory-dynamics",
+    "Запас против БП",
+    "Остаток на конец каждого месяца · " + u,
+    monthlyChart(
+      "stock-dynamic",
+      "Запас и БП",
+      u,
+      [
+        {
+          name: "БП",
+          color: "#94a3b8",
+          dashed: true,
+          values: Array.from({ length: 12 }, (_, i) =>
+            sum(
+              bp.materials.filter(
+                (r) =>
+                  eligible(r) &&
+                  r.month === `2027-${String(i + 1).padStart(2, "0")}`,
+              ),
+              (r) => r.closing,
+            ),
+          ),
+        },
+        {
+          name: "Текущая версия",
+          color: "#4769ff",
+          values: Array.from({ length: 12 }, (_, i) =>
+            monthly(`2027-${String(i + 1).padStart(2, "0")}`, "closing"),
+          ),
+        },
+      ],
+      months,
+    ),
+  )}${chartPanel(
+    "inventory-aging",
+    "Оборачиваемость запасов и неликвиды",
+    "Возраст остатков по FIFO · " + u,
+    `<div class="aging-bars">${[
+      ["До 90 дней", Math.max(0, stock - slow - obsolete), "#16998b"],
+      ["91–180 дней", slow, "#c68823"],
+      ["Более 180 дней", obsolete, "#cc486a"],
+    ]
+      .map(
+        ([l, v, color]) =>
+          `<div><b>${l}</b><i style="width:${(100 * Number(v)) / (stock || 1)}%;background:${color}"></i><strong>${fmt(Number(v), 1)} ${u}</strong></div>`,
+      )
+      .join(
+        "",
+      )}</div><p class="panel-note">Начальные когорты учебного остатка: 65% свежие, 25% — 90 дней, 10% — 180 дней. Далее возраст и выбытие пересчитываются помесячно, а не задаются процентом на графике.</p>`,
+  )}</div><h3>Тепловая карта покрытия · ${level === "sku" ? "SKU" : level === "location" ? "склады" : "продуктовые направления"} × месяцы</h3><p class="panel-note">Покрытие = конечный остаток / среднесуточный расход месяца. Красный — ниже 3 дней, зелёный — 3–12, янтарный — выше 12. Отсутствие расхода выделено отдельно.</p><div class="table-wrap"><table class="coverage-heatmap">${th(["Разрез", ...months.map(month)])}<tbody>${groups
+    .map(
+      (g) =>
+        `<tr><th scope="row">${esc(g)}</th>${months
+          .map((m) => {
+            const rr = rows.filter((r) => name(r) === g && r.month === m),
+              cons = sum(rr, (r) => r.consumed),
+              closing = sum(rr, (r) => r.closing),
+              days = new Date(2027, Number(m.slice(5)), 0).getDate(),
+              v = cons ? (closing / cons) * days : null;
+            return `<td><span class="heat-cell ${v === null ? "" : v < 3 ? "low" : v > 12 ? "high" : "normal"}" title="${esc(g)} · ${month(m)} · запас ${fmt(closing)} ${u}">${v === null ? "Нет расхода" : fmt(v, 1)}</span></td>`;
+          })
+          .join("")}</tr>`,
+    )
+    .join(
+      "",
+    )}</tbody></table></div><h3>Помесячный баланс и страховой запас</h3><div class="table-wrap"><table>${th(["Месяц", "Объект", "Подгруппа / SKU", "Начальный", "Поступило", "Произведено", "Расход", "Конечный, " + u, "Страховой, " + u, "Возраст >180 дней"])}<tbody>${rows
+    .filter(
+      (r) =>
+        r.opening + r.receipts + r.produced + r.consumed + r.closing > 0.01,
+    )
+    .map((r) => {
+      const policy = d.inventory_policy?.find(
+        (x) => x.month === r.month && x.loc === r.loc && x.item === r.item,
+      );
+      const a = age.find(
+        (x) => x.month === r.month && x.loc === r.loc && x.item === r.item,
+      );
+      return `<tr><td>${month(r.month)}</td><td>${esc(d.loc.find((l) => l.loc === r.loc)?.locdescr || r.loc)}</td><td>${esc(subgroup(d, r.item))}<small>${esc(item(r.item)?.proddescr)}</small></td><td>${fmt(r.opening, 1)}</td><td>${fmt(r.receipts, 1)}</td><td>${fmt(r.produced, 1)}</td><td>${fmt(r.consumed, 1)}</td><td>${fmt(r.closing, 1)}</td><td>${policy ? fmt(Number(policy.safety_qty), 1) : "—"}</td><td>${fmt(a?.obsolete || 0, 1)}</td></tr>`;
+    })
+    .join(
+      "",
+    )}</tbody></table></div><details class="subsection"><summary>Сырьё и НЗП · материальные единицы показаны отдельно</summary><div class="table-wrap"><table>${th(["Месяц", "Склад", "Материал", "Ед.", "Начальный", "Поступило", "Произведено", "Расход", "Конечный"])}<tbody>${p.materials
+    .filter(
+      (r) =>
+        inPeriod(r.month, ui) &&
+        item(r.item)?.itemtype !== "FG" &&
+        (ui.plant === "ALL" || r.loc.startsWith(ui.plant + "_")),
+    )
+    .map(
+      (r) =>
+        `<tr><td>${month(r.month)}</td><td>${esc(r.loc)}</td><td>${esc(item(r.item)?.proddescr || r.item)}</td><td>${esc(r.unit)}</td><td>${fmt(r.opening, 1)}</td><td>${fmt(r.receipts, 1)}</td><td>${fmt(r.produced, 1)}</td><td>${fmt(r.consumed, 1)}</td><td>${fmt(r.closing, 1)}</td></tr>`,
+    )
+    .join("")}</tbody></table></div></details>`;
+}

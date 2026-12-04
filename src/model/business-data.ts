@@ -136,6 +136,37 @@ export function businessData(source: Data): Data {
       );
     }
   }
+  if (source.inventory_policy?.length) {
+    const jan = source.inventory_policy.filter((r) => r.month === "2027-01");
+    const keys = new Set(jan.map((r) => r.loc + "|" + r.item));
+    d.inventory_sp = d.inventory_sp.filter(
+      (r) => !keys.has(r.loc + "|" + r.item),
+    );
+    d.inventory_sp.push(
+      ...jan.map((r) => ({
+        loc: r.loc,
+        item: r.item,
+        qty: String(num(r.target_qty)),
+        uom: r.unit,
+        batch: "OPENING-2027",
+        date: "2027-01-01",
+        available_status: "AVAILABLE",
+      })),
+    );
+    d.stock_levels = d.stock_levels.filter(
+      (r) => !keys.has(r.loc + "|" + r.item),
+    );
+    d.stock_levels.push(
+      ...jan.map((r) => ({
+        loc: r.loc,
+        item: r.item,
+        min_qty: r.safety_qty,
+        target_qty: r.target_qty,
+        max_qty: String(num(r.target_qty) * 2),
+        uom: r.unit,
+      })),
+    );
+  }
   return d;
 }
 export function configuredData(d: Data, c: Config): Data {

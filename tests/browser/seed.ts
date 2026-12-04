@@ -18,6 +18,12 @@ export async function boot(page: Page) {
     );
 }
 export async function nav(page: Page, id: string) {
+  if (id === "compare") {
+    await nav(page, "plan");
+    await page.locator('[data-action="plan-tab"][data-id="versions"]').click();
+    return;
+  }
+
   await page
     .locator(`.sidebar button[data-action="navigate"][data-id="${id}"]`)
     .click();

@@ -3,9 +3,14 @@ import type { UIState } from "./context";
 import { esc, month } from "./helpers";
 export function periodLabel(ui: Pick<UIState, "month" | "months">) {
   const mm = selectedMonths(ui);
-  return mm.length === 12
-    ? "Весь 2027 год"
-    : mm.map((m) => month(m).replace(" 2027", "")).join(", ");
+  if (mm.length === 12) return "Весь 2027 год";
+  if (mm.length === 1) return month(mm[0]);
+  const contiguous = mm.every(
+    (m, i) => !i || Number(m.slice(5)) === Number(mm[i - 1].slice(5)) + 1,
+  );
+  return contiguous
+    ? month(mm[0]).replace(" 2027", "") + " — " + month(mm.at(-1)!)
+    : mm.map((m) => month(m).replace(" 2027", "")).join(", ") + " 2027";
 }
 export function periodFilter(ui: UIState, open = false) {
   const single = ui.screen === "gantt";

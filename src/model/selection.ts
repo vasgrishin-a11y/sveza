@@ -43,3 +43,23 @@ export function openingStock<T extends { month: string; opening: number }>(
     .filter((r) => r.month === firstPeriod(s))
     .reduce((n, r) => n + r.opening, 0);
 }
+
+/** A network deficit is not assigned to one site: filter rows by their candidate sites. */
+export function demandInPlants(
+  row: import("./types").DemandResult,
+  selection: { plant: string; plants?: string[] },
+) {
+  const selected = selection.plants?.length
+    ? selection.plants
+    : selection.plant === "ALL"
+      ? []
+      : [selection.plant];
+  if (!selected.length) return true;
+  const candidates = [
+    ...row.allocations.map((a) => a.plant),
+    ...(row.constraints || [])
+      .map((c) => c.plant)
+      .filter((p): p is string => !!p),
+  ];
+  return !candidates.length || candidates.some((p) => selected.includes(p));
+}

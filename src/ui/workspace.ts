@@ -33,17 +33,7 @@ export function parameters(config: Context["w"]["config"]) {
     .join("")}</dl>`;
 }
 export function workspaceStrip(c: Context) {
-  return `<section class="panel scenario-strip"><div><strong>Сценарий внутри версии</strong><select id="case-select" aria-label="Сценарий внутри версии">${(
-    c.workspaces || []
-  )
-    .filter((w) => w.meta?.editionId === c.w.meta?.editionId)
-    .map(
-      (w) =>
-        `<option value="${esc(w.meta?.caseId)}" ${w.meta?.caseId === c.w.meta?.caseId ? "selected" : ""}>${esc(w.meta?.caseName)}${w.versions.length ? " · утверждён" : " · черновик"}</option>`,
-    )
-    .join(
-      "",
-    )}</select></div><div>${btn("Создать версию / сценарий", "config", "primary")}${btn("Параметры и история", "show-parameters", "outline")}${btn("Удалить", "delete-case", "outline")}</div></section>`;
+  return `<div class="workspace-actions">${btn("Создать версию", "config", "outline")}${btn("Параметры версии", "show-parameters", "subtle")}${btn("Изменить параметры", "edit-config", "outline")}${btn("Пересчитать", "recalculate", "outline")}${btn("Удалить версию", "delete-case", "subtle")}</div>`;
 }
 export function approvalReview(c: Context) {
   const candidate = publishPlan(c.d, c.w, c.w.plan!, true),

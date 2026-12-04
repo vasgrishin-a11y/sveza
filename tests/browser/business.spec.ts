@@ -41,6 +41,7 @@ test("Fixed Business Plan, prepopulated January, interactive charts and merged f
     page.getByTestId("kpi-shipments").locator(".kpi-value small"),
   ).toHaveText("т");
   await page.locator("#analytics-unit").selectOption("M3");
+  await page.locator(".legacy-network>summary").click();
   await page.locator('.map-point[data-id="W_MO"]').click();
   await expect(page.getByRole("dialog")).toContainText("Входящий поток");
   await page.keyboard.press("Escape");
@@ -53,9 +54,9 @@ test("IBP product detail, material cover heatmap, physical resource loads and ac
 }) => {
   await boot(page);
   await nav(page, "plan");
-  await expect(page.locator("#case-select")).toHaveValue("CASE-BASE");
+  await expect(page.locator("#edition")).toHaveValue("CASE-BASE");
   await page.locator("#granularity").selectOption("plant-sku");
-  await expect(page.locator("table")).toContainText("Входной спрос сети");
+  await expect(page.locator("main")).toContainText("Входной спрос сети");
   await page.locator('[data-action="plan-product"]').first().click();
   await expect(page.getByRole("dialog")).toContainText("Детализация баланса");
   await page.keyboard.press("Escape");
@@ -67,7 +68,7 @@ test("IBP product detail, material cover heatmap, physical resource loads and ac
   await expect(page.locator("main")).toContainText("Не размещено");
   await page.locator('[data-action="plan-tab"][data-id="shortage"]').click();
   expect(await page.locator("tbody tr").count()).toBeGreaterThan(0);
-  await expect(page.locator("tbody")).toContainText("окно приёмки покупателя");
+  await expect(page.locator("tbody")).toContainText("мощность логистики");
   await expect(page.locator("tbody")).not.toContainText("MN/PLY");
 });
 test("Service → immutable order promise → single-plant campaign Gantt and multi-order selection", async ({
@@ -105,26 +106,24 @@ test("Unified creation, global version filter, scenario isolation, comparison an
   await expect(page.locator(".busy-curtain")).toHaveCount(0, {
     timeout: 90000,
   });
-  await expect(page.locator("#case-select option")).toHaveCount(2);
+  await expect(page.locator("#edition option")).toHaveCount(2);
   await expect(page.locator(".versionbar")).toContainText("Цены +5%");
   await page.locator('[data-action="approve"]').click();
   await expect(page.getByRole("dialog")).toContainText("Исходные обещания");
   await expect(page.getByRole("dialog")).toContainText("м³");
   await page.locator('[data-action="approve-confirm"]').click();
-  await expect(page.locator(".versionbar")).toContainText("Есть утверждённый");
+  await expect(page.locator(".versionbar")).toContainText("Утверждена");
   await nav(page, "compare");
-  await expect(page.locator("#compare-a option")).toHaveCount(2);
-  await expect(page.locator(".waterfall")).toContainText("Изменение выручки");
-  await expect(page.locator(".profile-radar")).toBeVisible();
-  await expect(page.locator("main")).toContainText("Матрица всех версий");
+  await expect(page.locator("#compare-a,#compare-b")).toHaveCount(0);
+  await expect(page.locator(".version-results tbody tr")).toHaveCount(2);
+  await expect(page.locator(".version-parameters")).toContainText("Цены");
+  await expect(page.locator("main")).toContainText("Версии плана");
   await nav(page, "plan");
   await page.locator('[data-action="delete-case"]').click();
   await page.locator('[data-action="delete-case-confirm"]').click();
-  await expect(page.locator("#case-select option")).toHaveCount(1);
+  await expect(page.locator("#edition option")).toHaveCount(1);
   await expect(page.locator(".versionbar")).toContainText("Базовый план");
   await page.locator('.heading-actions [data-action="config"]').click();
-  await page.locator('[name="createType"]').selectOption("edition");
-  await page.locator('[name="editionName"]').fill("Февральский пересмотр");
   await page.locator('[name="name"]').fill("База пересмотра");
   await page.locator('button[type="submit"]').click();
   await expect(page.locator(".busy-curtain")).toHaveCount(0, {
@@ -132,8 +131,8 @@ test("Unified creation, global version filter, scenario isolation, comparison an
   });
   await expect(page.locator("#edition option")).toHaveCount(2);
   await page.locator('[data-action="plan-tab"][data-id="versions"]').click();
-  await page.locator('[data-action="delete-edition"]').click();
-  await page.locator('[data-action="delete-edition-confirm"]').click();
+  await page.locator('[data-action="delete-case"]').click();
+  await page.locator('[data-action="delete-case-confirm"]').click();
   await expect(page.locator("#edition option")).toHaveCount(1);
 });
 test("Keyboard navigation and WCAG A/AA in overview, IBP, service and comparison", async ({

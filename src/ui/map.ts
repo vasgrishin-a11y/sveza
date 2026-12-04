@@ -31,7 +31,7 @@ export function mapNodeDetails(c: Context, id: string) {
     )
     .join(
       "",
-    )}</tbody></table></div><h3>Связанные маршруты</h3><div class="table-wrap"><table>${th(["Цепочка", "Объём"])}<tbody>${routes.map((r) => `<tr><td>${r.path.map((id) => esc(graph.nodes.find((n) => n.id === id)?.name || id)).join(" → ")}</td><td>${fmt(r.qty, 1)} ${z.unit}</td></tr>`).join("") || '<tr><td colspan="2">В выбранном срезе нет потока</td></tr>'}</tbody></table></div><p class="panel-note">РЦ — учебные логистические узлы. Транзит через РЦ не прибавляется повторно к отгрузке сети. Запасы РЦ отдельно не моделируются.</p>`;
+    )}</tbody></table></div><h3>Связанные маршруты</h3><div class="table-wrap"><table>${th(["Цепочка", "Объём"])}<tbody>${routes.map((r) => `<tr><td>${r.path.map((id) => esc(graph.nodes.find((n) => n.id === id)?.name || id)).join(" → ")}</td><td>${fmt(r.qty, 1)} ${z.unit}</td></tr>`).join("") || '<tr><td colspan="2">В выбранном срезе нет потока</td></tr>'}</tbody></table></div><p class="panel-note">РЦ — складские узлы с переходящим запасом. Транзит через РЦ не прибавляется повторно к отгрузке сети. Запас РЦ — отдельный переходящий остаток с пополнением и страховым уровнем.</p>`;
 }
 export function networkMap(c: Context) {
   const graph = networkFlows(c.d, c.w.plan!, c.ui),
@@ -46,7 +46,7 @@ export function networkMap(c: Context) {
       return `<div class="network-route" data-route="${esc(r.id)}" data-qty="${r.qty}"><span class="route-index">${index + 1}</span>${cells.map((id, i) => `${i ? `<div class="network-arrow" aria-label="Поток ${fmt(r.qty, 1)} ${u}"><strong>${fmt(r.qty, 1)} ${u}</strong><span>⟶</span></div>` : ""}${id ? `<button data-action="map-node" data-id="${esc(id)}" class="route-node ${i === 0 ? "plant" : i === cells.length - 1 ? "customer" : "dc"}"><small>${i === 0 ? "Комбинат" : i === cells.length - 1 ? "Покупатель" : "Распределительный центр"}</small><strong>${esc(nodeName(id))}</strong><span>${esc(id)}</span></button>` : '<div class="route-node direct"><small>Без РЦ</small><strong>Прямая поставка</strong></div>'}`).join("")}</div>`;
     })
     .join("");
-  return `<div class="network-summary"><div><strong>${fmt(graph.total, 1)} ${u}</strong><span>отгрузка сети · без повторного счёта транзита</span></div><div><strong>${graph.routes.length} маршрутов</strong><span>${esc(periodLabel(c.ui))}</span></div><div><strong>${graph.edges.length} связей</strong><span>только обеспеченные распределения плана</span></div></div><div class="network-objects"><h3>Комбинаты</h3><div class="network-object-grid">${graph.nodes
+  return `<div class="network-summary"><div><strong>${fmt(graph.total, 1)} ${u}</strong><span>отгрузка сети · без повторного счёта транзита</span></div><div><strong>${graph.routes.length} маршрутов</strong><span>${esc(periodLabel(c.ui))}</span></div><div><strong>${graph.edges.length} связей</strong><span>обеспеченные поставки и пополнение страховых запасов</span></div></div><div class="network-objects"><h3>Комбинаты</h3><div class="network-object-grid">${graph.nodes
     .filter((n) => n.type === "PLANT")
     .map(objectCard)
     .join(

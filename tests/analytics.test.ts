@@ -290,6 +290,6 @@ test("Failed demo loading is atomic and scenarios are explicitly isolated", () =
   assert.deepEqual(original, before);
   assert.throws(
     () => loadDemoPortfolio(network, createWorkspace(network, "TM_RESTART")),
-    /BASE/,
+    /базовым профилем мощностей/,
   );
 });
