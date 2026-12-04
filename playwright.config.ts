@@ -48,5 +48,6 @@ export default defineConfig({
         reuseExistingServer: !process.env.CI,
         timeout: 30000,
       },
-  reporter: "list",
+  // Surface failures as check annotations even when CI log downloads are unavailable.
+  reporter: process.env.GITHUB_ACTIONS ? [["list"], ["github"]] : "list",
 });
