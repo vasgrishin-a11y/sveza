@@ -152,8 +152,10 @@ export function enhanceTables(root: HTMLElement, scope: string) {
     all.dataset.analytical = "true";
     all.setAttribute("aria-label", "Выбрать все отфильтрованные строки");
     selection.append(all);
-    table.tHead.rows[0].prepend(selection);
+    if (!table.hasAttribute("data-no-selection"))
+      table.tHead.rows[0].prepend(selection);
     rows.forEach((r, i) => {
+      if (table.hasAttribute("data-no-selection")) return;
       if (r.cells.length !== headers.length) return;
       const cell = document.createElement("td"),
         box = document.createElement("input");

@@ -1,3 +1,10 @@
+import { createProductionOrder } from "./model/production-orders";
+import { productionOrderCard } from "./ui/production-orders";
+import {
+  versionEditor,
+  bindVersionEditor,
+  readVersionSettings,
+} from "./ui/version-editor";
 import { plantSlice, plantData } from "./model/plant-selection";
 import { enhanceTables } from "./ui/table-tools";
 import { mountChain } from "./ui/chain";
@@ -39,6 +46,9 @@ import {
 } from "./model/types";
 import {
   loadWorkspaces,
+  loadDatabase,
+  saveDatabase,
+  clearDatabase,
   saveWorkspaces,
   loadUI,
   saveUI,
@@ -62,13 +72,12 @@ import { esc, fmt, month, date, icon, btn, groupNames } from "./ui/helpers";
 import type { UIState, Context } from "./ui/context";
 import { overview } from "./ui/overview";
 import { planScreen, compareScreen } from "./ui/plan";
-import { serviceScreen } from "./ui/service";
 import { ordersScreen } from "./ui/orders";
 import { ganttScreen } from "./ui/gantt";
 import { routesScreen, sourcesScreen } from "./ui/routes";
 import { mapNodeDetails } from "./ui/map";
 import { COST_LABELS } from "./model/economics";
-import { parameters, workspaceStrip, approvalReview } from "./ui/workspace";
+import { approvalReview } from "./ui/workspace";
 import { exportWorkspace } from "./export";
 const root = document.querySelector<HTMLDivElement>("#app")!;
 const ui: UIState = {
@@ -92,7 +101,7 @@ const ui: UIState = {
   caseId: "CASE-BASE",
   analyticsUnit: "M3",
   granularity: "group",
-  ganttDays: 31,
+  ganttDays: 24,
   ganttLinks: true,
   ganttCascade: true,
   ganttSelected: [],
@@ -101,7 +110,7 @@ const ui: UIState = {
 let originalData: Data;
 let data: Data,
   world: any,
-  workspaces = loadWorkspaces(),
+  workspaces: Record<string, Workspace> = {},
   busy = false,
   modal = "",
   offer: Offer | undefined,
@@ -117,7 +126,6 @@ const nav = [
   ["overview", "grid", "Обзор дивизиона"],
   ["plan", "chart", "Месячный план IBP"],
   ["planning", "route", "Планирование кампаний"],
-  ["service", "check", "Клиентский сервис и риски"],
   ["orders", "orders", "Управление заказами"],
   ["gantt", "gantt", "Графикование кампаний"],
   ["routes", "route", "Технологии"],
@@ -187,16 +195,47 @@ function context(): Context {
     ),
   };
 }
-function persist() {
-  try {
-    saveWorkspaces(workspaces);
-    saveUI(ui);
-  } catch {
-    toast(
-      "Состояние не сохранено: недостаточно места в браузере. Экспортируйте Excel.",
-      "error",
+let storageWarning = "";
+let pendingSaves = 0;
+window.addEventListener("beforeunload", (e) => {
+  if (pendingSaves || storageWarning) {
+    e.preventDefault();
+    e.returnValue = "";
+  }
+});
+function storageIndicator() {
+  const indicator = document.getElementById("storage-warning");
+  if (indicator) {
+    indicator.hidden = !storageWarning;
+    indicator.title = storageWarning;
+    indicator.setAttribute(
+      "aria-label",
+      storageWarning || "Предупреждение о сохранении",
     );
   }
+}
+function persist() {
+  pendingSaves++;
+  document.documentElement.dataset.saving = "true";
+  try {
+    saveUI(ui);
+  } catch {}
+  void saveDatabase(workspaces, key())
+    .then(() => {
+      storageWarning = "";
+      storageIndicator();
+    })
+    .catch((error) => {
+      storageWarning =
+        "Данные рассчитаны, но не сохранены. " +
+        error.message +
+        ". Повторите сохранение перед закрытием вкладки.";
+      storageIndicator();
+    })
+    .finally(() => {
+      pendingSaves--;
+      document.documentElement.dataset.saving = String(pendingSaves > 0);
+    });
 }
 function toast(text: string, kind = "success") {
   document.querySelector(".toast")?.remove();
@@ -216,6 +255,7 @@ function normalizeExecutionSelection() {
   }
 }
 function navigate(id: string) {
+  if (id === "service") id = "orders";
   if (id === "compare") {
     id = "versions";
   }
@@ -267,22 +307,22 @@ function render() {
     ui.screen === "overview"
       ? overview(c)
       : ui.screen === "plan"
-        ? workspaceStrip(c) + planScreen(c)
+        ? planScreen(c)
         : ui.screen === "orders"
           ? ordersScreen(c)
           : ui.screen === "planning"
-            ? workspaceStrip(c) + planningScreen(c)
+            ? planningScreen(c)
             : ui.screen === "gantt"
               ? ganttScreen(c)
               : ui.screen === "service"
-                ? serviceScreen(c)
+                ? ordersScreen(c)
                 : ui.screen === "compare"
                   ? compareScreen(c)
                   : ui.screen === "routes"
                     ? routesScreen(c)
                     : sourcesScreen(c);
   const editions = Object.values(workspaces).map((w) => w.meta!);
-  root.innerHTML = `<a class="skip-link" href="#main-content">Перейти к содержимому</a><aside class="sidebar" aria-label="Основная навигация"><a class="brand" href="#overview" data-action="navigate" data-id="overview"><img class="inplan-logo" src="${import.meta.env.BASE_URL}brand/inplan-logo.png" alt="In.Plan" width="158" height="42"/></a><div class="workspace-brand"><div class="sveza-logo">свеза<span>↗</span></div><div>Плитный дивизион<span>Интегрированное планирование</span></div></div><nav>${nav.map(([id, ic, label]) => `<button class="nav-item ${ui.screen === id ? "active" : ""}" data-action="navigate" data-id="${id}" title="${label}">${icon(ic, 19)}<span>${label}</span></button>`).join("")}</nav><div class="sidebar-bottom"><button class="nav-item" data-action="navigate" data-id="sources">${icon("help", 18)}<span>Данные и методика</span></button><button class="nav-item" data-action="reset">${icon("refresh", 18)}<span>Сбросить демо</span></button><div class="offline">Учебные данные · автономно</div></div></aside><div class="main-shell"><header class="topbar"><div class="navigation-tools"><button class="icon-btn" data-action="nav-collapse" aria-label="${ui.navCollapsed ? "Развернуть" : "Свернуть"} меню" aria-expanded="${!ui.navCollapsed}">☰</button><button class="icon-btn" data-action="nav-position" aria-label="${ui.navTop ? "Перенести меню влево" : "Перенести меню наверх"}">▤</button><span>Свеза / Планирование 2027</span></div><span class="environment">УЧЕБНАЯ МОДЕЛЬ · на 01.01.2027</span></header><main id="main-content" tabindex="-1"><div class="page-heading"><div><div class="eyebrow">IN.PLAN / ПЛИТНЫЙ ДИВИЗИОН</div><h1>${title}</h1><p>${sub}</p></div><div class="heading-actions">${btn("↓ Экспорт Excel", "export", "outline")}${btn("Создать версию", "config", "primary")}</div></div><div class="filterbar"><label>Версия<select id="edition" aria-label="Версия">${editions.map((e) => `<option value="${esc(e.caseId)}" ${e.caseId === w.meta?.caseId ? "selected" : ""}>${esc(e.caseName)}</option>`).join("")}</select></label>${periodFilter(ui, periodOpen)}<label>Комбинат<select id="plant">${ui.screen === "gantt" ? "" : '<option value="ALL">Все комбинаты</option>'}${data.loc
+  root.innerHTML = `<a class="skip-link" href="#main-content">Перейти к содержимому</a><aside class="sidebar" aria-label="Основная навигация"><a class="brand" href="#overview" data-action="navigate" data-id="overview"><img class="inplan-logo" src="${import.meta.env.BASE_URL}brand/inplan-logo.png" alt="In.Plan" width="158" height="42"/></a><div class="workspace-brand"><div class="sveza-logo">свеза<span>↗</span></div><div>Плитный дивизион<span>Интегрированное планирование</span></div></div><nav>${nav.map(([id, ic, label]) => `<button class="nav-item ${ui.screen === id ? "active" : ""}" data-action="navigate" data-id="${id}" title="${label}">${icon(ic, 19)}<span>${label}</span></button>`).join("")}</nav><div class="sidebar-bottom"><button class="nav-item" data-action="navigate" data-id="sources">${icon("help", 18)}<span>Данные и методика</span></button><button class="nav-item" data-action="reset">${icon("refresh", 18)}<span>Сбросить демо</span></button><div class="offline">Учебные данные · автономно</div></div></aside><div class="main-shell"><header class="topbar"><div class="navigation-tools"><button class="icon-btn" data-action="nav-collapse" aria-label="${ui.navCollapsed ? "Развернуть" : "Свернуть"} меню" aria-expanded="${!ui.navCollapsed}">☰</button><button class="icon-btn" data-action="nav-position" aria-label="${ui.navTop ? "Перенести меню влево" : "Перенести меню наверх"}">▤</button><span>Свеза / Планирование 2027</span></div><button id="storage-warning" class="storage-warning" data-action="storage-details" aria-label="${esc(storageWarning || "Предупреждение о сохранении")}" title="${esc(storageWarning)}" ${storageWarning ? "" : "hidden"}>⚠</button><span class="environment">УЧЕБНАЯ МОДЕЛЬ · на 01.01.2027</span></header><main id="main-content" tabindex="-1"><div class="page-heading"><div><div class="eyebrow">IN.PLAN / ПЛИТНЫЙ ДИВИЗИОН</div><h1>${title}</h1><p>${sub}</p></div><div class="heading-actions">${btn("↓ Экспорт Excel", "export", "outline")}${btn("Создать версию", "config", "primary")}</div></div><div class="filterbar"><label>Версия<select id="edition" aria-label="Версия">${editions.map((e) => `<option value="${esc(e.caseId)}" ${e.caseId === w.meta?.caseId ? "selected" : ""}>${esc(e.caseName)}</option>`).join("")}</select></label>${periodFilter(ui, periodOpen)}<label>Комбинат<select id="plant">${ui.screen === "gantt" ? "" : '<option value="ALL">Все комбинаты</option>'}${data.loc
     .filter((l) => l.loc_type === "PLANT")
     .map(
       (l) =>
@@ -291,11 +331,11 @@ function render() {
     .join("")}</select>${
     ui.screen === "gantt"
       ? ""
-      : `<details class="plant-multi"><summary>${ui.plants?.length ? ui.plants.length + " выбрано" : "Мультивыбор"}</summary><div>${data.loc
+      : `<details class="plant-multi"><summary>${ui.plants?.length ? ui.plants.length + " выбрано" : "Мультивыбор"}</summary><div><button type="button" class="btn subtle" data-action="clear-plant">Сбросить · Все комбинаты</button>${data.loc
           .filter((l) => l.loc_type === "PLANT")
           .map(
             (l) =>
-              `<label><input type="checkbox" data-plant="${l.loc}" ${(ui.plants || [ui.plant]).includes(l.loc) ? "checked" : ""}/> ${esc(l.locdescr.replace("Свеза ", ""))}</label>`,
+              `<label><input type="checkbox" data-plant="${l.loc}" ${(!ui.plants?.length && ui.plant === "ALL") || (ui.plants || [ui.plant]).includes(l.loc) ? "checked" : ""}/> ${esc(l.locdescr.replace("Свеза ", ""))}</label>`,
           )
           .join("")}</div></details>`
   }</label><label>Продукция<select id="group">${Object.entries(groupNames)
@@ -326,6 +366,7 @@ function render() {
     });
 }
 async function ensureCampaigns() {
+  if (ui.screen !== "gantt") return;
   if (!(ws().reconciliation || []).some((r) => r.month === ui.month)) {
     busy = true;
     render();
@@ -339,30 +380,12 @@ async function ensureCampaigns() {
   }
 }
 function configModal(edit = false) {
-  const cfg = ws().config;
   modalOpen(
-    edit ? "Изменить параметры версии" : "Создать версию",
-    `<form id="config-form"><input type="hidden" name="edit" value="${edit ? "yes" : "no"}"/><div class="form-grid">${edit ? "" : '<label>Основа<select name="basis"><option value="copy">Копия текущей версии</option><option value="fresh">С нуля · без заказов и истории</option></select></label>'}<input type="hidden" name="createType" value="edition"/><input type="hidden" name="editionName" value="Версия"/><label>Название версии<input name="name" value="${esc(ws().meta?.caseName + (edit ? "" : " · вариант"))}" required/></label><label>Горизонт<select name="horizon"><option value="year" ${cfg.horizon === "year" ? "selected" : ""}>Весь 2027 год</option><option value="month" ${cfg.horizon === "month" ? "selected" : ""}>Выбранный месяц</option></select></label><label>Доступность площадок<select name="profile"><option value="BASE" ${cfg.scenario === "BASE" ? "selected" : ""}>Базовая · Тюмень законсервирована</option><option value="TM_RESTART" ${cfg.scenario === "TM_RESTART" ? "selected" : ""}>Перезапуск Тюмени</option><option value="LAM_OUTAGE" ${cfg.scenario === "LAM_OUTAGE" ? "selected" : ""}>Плановый ремонт ламинирования</option></select></label><label>Приоритет сегмента<select name="prioritySegment"><option value="">Исходные приоритеты</option>${data.demand_stream.map((s) => `<option value="${s.dmdstream}" ${cfg.prioritySegment === s.dmdstream ? "selected" : ""}>${esc(s.descr)}</option>`).join("")}</select></label>${[
-      ["demandFactor", "Входной спрос"],
-      ["capacityFactor", "Доступные часы"],
-      ["productionFactor", "Лимит выпуска"],
-      ["supplyFactor", "Поставки сырья"],
-      ["veneerFactor", "Начальные запасы шпона"],
-      ["priceFactor", "Цены реализации"],
-      ["costFactor", "Производственная себестоимость"],
-      ["logisticsFactor", "Пропускная способность логистики · вся сеть"],
-      ["energyFactor", "Тариф электроэнергии"],
-      ["holdingFactor", "Тариф хранения"],
-    ]
-      .map(
-        ([k, label]) =>
-          `<label>${label}, %<input type="number" name="${k}" min="1" max="300" step="1" value="${Math.round(((cfg as unknown as Record<string, number>)[k] ?? 1) * 100)}" required/></label>`,
-      )
-      .join(
-        "",
-      )}</div><p class="panel-note">${edit ? "Изменения пересчитывают текущую версию и снимают её утверждение. История утверждений сохраняется." : "Исходная версия не перезаписывается."} Область: ${ui.plant === "ALL" ? "все площадки" : esc(data.loc.find((l) => l.loc === ui.plant)?.locdescr)}, ${groupNames[ui.group]}. При копировании сохраняются заказы и исходные обещания; при создании с нуля портфель пуст. Квоты не публикуются автоматически. Бизнес-план не меняется.</p><div class="action-row"><button class="btn primary" type="submit">${edit ? "Пересчитать версию" : "Создать и рассчитать"}</button>${btn("Отмена", "close-modal")}</div></form>`,
+    edit ? "Параметры версии" : "Версии · создать и настроить",
+    versionEditor(data, ws(), Object.values(workspaces), edit),
     true,
   );
+  bindVersionEditor(data);
 }
 function readOrder(): Order {
   const form = document.querySelector<HTMLFormElement>("#order-form");
@@ -460,10 +483,14 @@ async function action(a: string, id: string) {
     return;
   }
   if (a === "planning-gantt") {
-    const g = ws().campaignPrograms?.[ui.month]?.campaigns.find(
-      (g) => g.id === id,
-    );
-    if (g) ui.plant = g.plant;
+    const g = Object.values(ws().campaignPrograms || {})
+      .flatMap((p) => p.campaigns)
+      .find((g) => g.id === id);
+    if (g) {
+      ui.plant = g.plant;
+      ui.month = g.month;
+      ui.months = [g.month];
+    }
     ui.ganttSelected = g
       ? [g.id, ...g.assignments.filter((a) => a.orderId).map((a) => a.orderId)]
       : [];
@@ -473,6 +500,7 @@ async function action(a: string, id: string) {
     ui.ganttStart = op?.start.slice(0, 10) || ui.month + "-01";
     modal = "";
     navigate("gantt");
+    await ensureCampaigns();
     return;
   }
   if (a === "planning-order") {
@@ -539,12 +567,28 @@ async function action(a: string, id: string) {
   }
   if (a === "navigate") {
     navigate(id);
+    await ensureCampaigns();
     return;
   }
   if (a === "close-modal") {
     modal = "";
     campaignPreview = undefined;
     render();
+    return;
+  }
+  if (["manage-edit", "manage-delete", "manage-recalculate"].includes(a)) {
+    ui.caseId = id;
+    persist();
+    if (a === "manage-edit") configModal(true);
+    else if (a === "manage-recalculate") {
+      modal = "";
+      await recalcMonth();
+      configModal(true);
+    } else
+      modalOpen(
+        "Удалить версию?",
+        `<p>Расчёты и история выбранной версии будут удалены.</p>${btn("Удалить", "delete-case-confirm", "danger")}${btn("Отмена", "close-modal")}`,
+      );
     return;
   }
   if (a === "edit-config") {
@@ -555,24 +599,58 @@ async function action(a: string, id: string) {
     await recalcMonth();
     return;
   }
+  if (a === "stock-level") {
+    ui.stockLevel = id;
+    persist();
+    render();
+    return;
+  }
+  if (a === "quota-dimension") {
+    ui.quotaDimension = id;
+    persist();
+    render();
+    return;
+  }
+  if (a === "storage-details") {
+    modalOpen(
+      "Сохранение в браузере",
+      `<p>${esc(storageWarning)}</p><p>На экране находятся последние рассчитанные данные из памяти. Пока предупреждение не исчезло, перезагрузка может потерять изменения. Хранилище браузера конечно; ограничение числа версий в приложении не установлено.</p><div class="action-row">${btn("Повторить сохранение", "storage-retry", "primary")}${btn("Скачать резервную копию JSON", "storage-backup", "outline")}${btn("Закрыть", "close-modal")}</div>`,
+    );
+    return;
+  }
+  if (a === "storage-backup") {
+    const url = URL.createObjectURL(
+        new Blob(
+          [
+            JSON.stringify({
+              format: "sveza-v9",
+              createdAt: new Date().toISOString(),
+              workspaces,
+            }),
+          ],
+          { type: "application/json" },
+        ),
+      ),
+      link = document.createElement("a");
+    link.href = url;
+    link.download = "sveza-versions-backup.json";
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    return;
+  }
+  if (a === "storage-retry") {
+    persist();
+    return;
+  }
   if (a === "config") {
     configModal();
     return;
   }
   if (a === "show-parameters") {
-    modalOpen(
-      "Параметры версии и утверждённые снимки",
-      `<h3>${esc(ws().meta?.caseName)}</h3><p class="panel-note">Создан ${esc(ws().meta?.createdAt.slice(0, 10))} · источник: ${esc(ws().meta?.parent)}</p>${parameters(ws().config)}${ws()
-        .versions.filter((v) => !v.bootstrap)
-        .map(
-          (v) =>
-            `<details><summary>Утверждение ${esc(v.approvedAt.slice(0, 10))} · ${esc(v.name)}</summary>${parameters(v.plan.config)}</details>`,
-        )
-        .join("")}`,
-      true,
-    );
+    configModal(true);
     return;
   }
+
   if (a === "nav-collapse") {
     ui.navCollapsed = !ui.navCollapsed;
     ui.navTop = false;
@@ -666,6 +744,7 @@ async function action(a: string, id: string) {
     ui.plant = id;
     ui.plants = undefined;
     navigate("gantt");
+    await ensureCampaigns();
     return;
   }
   if (a === "plan-tab") {
@@ -729,7 +808,10 @@ async function action(a: string, id: string) {
     return;
   }
   if (a === "approve-confirm") {
-    const issues = checkSchedule(ws().operations, ws().downs);
+    const issues = [
+      ...checkSchedule(ws().operations, ws().downs),
+      ...(ws().planningIssues || []),
+    ];
     if (issues.length)
       throw new Error("Есть конфликты расписания: " + issues[0]);
     workspaces[key()] = publishPlan(data, ws(), ws().plan!, true);
@@ -783,6 +865,7 @@ async function action(a: string, id: string) {
     try {
       const w = await engine(data, "initial", "2027-01");
       resetStorage();
+      await clearDatabase();
       workspaces = { "CASE-BASE": w };
       ui.caseId = "CASE-BASE";
       ui.editionId = w.meta?.editionId;
@@ -827,6 +910,8 @@ async function action(a: string, id: string) {
   }
   if (a === "check-order") {
     draft = readOrder();
+    if (draft.requested < "2027-01-01" || draft.requested > "2027-03-31")
+      throw new Error("Портфель заказов ограничен январём–мартом 2027");
     if (!draft.requested.startsWith(ui.month))
       throw new Error(
         "Выберите месяц заказа в общем фильтре и повторите проверку",
@@ -916,6 +1001,7 @@ async function action(a: string, id: string) {
     ui.ganttSelected = o ? [o.id] : [];
     ui.ganttStart = ui.month + "-01";
     navigate("gantt");
+    await ensureCampaigns();
     return;
   }
   if (a === "order-quick") {
@@ -971,9 +1057,45 @@ async function action(a: string, id: string) {
     return;
   }
   if (a === "gantt-reset") {
-    if (ws().campaignOriginal)
-      ws().operations = structuredClone(ws().campaignOriginal!);
-    await recalcMonth();
+    busy = true;
+    render();
+    try {
+      workspaces[key()] = await engine(data, "campaigns", ui.month, ws());
+      ws().planningIssues = [];
+      persist();
+    } finally {
+      busy = false;
+      render();
+    }
+    return;
+  }
+  if (a === "gantt-collapse") {
+    ui.ganttCollapsed = (ui.ganttCollapsed || []).includes(id)
+      ? ui.ganttCollapsed!.filter((x) => x !== id)
+      : [...(ui.ganttCollapsed || []), id];
+    render();
+    return;
+  }
+  if (a === "production-order-card") {
+    modalOpen(
+      "Производственный заказ",
+      productionOrderCard({ ...context(), d: data, w: ws() }, id),
+      true,
+    );
+    return;
+  }
+  if (a === "production-order-gantt") {
+    const p = ws().productionOrders?.find((p) => p.id === id);
+    if (!p) return;
+    ui.month = p.month;
+    ui.months = [p.month];
+    ui.plant = p.plant;
+    ui.ganttSelected = [p.id];
+    ui.ganttLinks = true;
+    ui.ganttPools = [];
+    ui.ganttCollapsed = [];
+    navigate("gantt");
+    await ensureCampaigns();
     return;
   }
   if (a === "operation" || a === "campaign") {
@@ -981,6 +1103,10 @@ async function action(a: string, id: string) {
       ws().operations.find((o) => o.id === id) ||
       ws().operations.find((o) => o.batch === id);
     const campaign = ws().campaigns?.find((c) => c.id === (op?.batch || id));
+    if (op) {
+      ui.ganttSelected = [op.planningId || op.order];
+      render();
+    }
     modalOpen(
       "Производственная кампания",
       `<h3>${esc(data.item.find((i) => i.item === (op?.item || campaign?.item))?.proddescr)}</h3><p>${esc(op?.name || campaign?.reason)} · ${esc(op?.start)} — ${esc(op?.end)}</p><p>Заказ: ${esc(
@@ -991,7 +1117,7 @@ async function action(a: string, id: string) {
           .join(", ") ||
           campaign?.orderId ||
           "Под прогнозный спрос",
-      )} · объём ${fmt(campaign?.qty || op?.qty || 0, 1)}</p><p class="panel-note">${esc(op?.input)} · первоисточник операции: ${esc(op?.sourceRows)}</p>${campaign?.planningId ? btn("Плановая кампания", "planning-card", "outline", `data-id="${esc(campaign.planningId)}"`) : ""}${op ? `<div class="action-row">${btn("← На час", "shift-campaign", "outline", `data-id="${op.batch}|-1"`)}${btn("На час →", "shift-campaign", "outline", `data-id="${op.batch}|1"`)}</div>` : ""}`,
+      )} · объём ${fmt(campaign?.qty || op?.qty || 0, 1)}</p><p class="panel-note">${esc(op?.input)} · первоисточник операции: ${esc(op?.sourceRows)}</p>${campaign?.planningId ? btn("Плановая кампания", "planning-card", "outline", `data-id="${esc(campaign.planningId)}"`) : ""}${op ? `<form id="production-order-form"><input type="hidden" name="operationId" value="${esc(op.id)}"><label>ПЗ с этого передела · объём, ${esc(data.item.find((i) => i.item === op.item)?.baseuom)}<input name="qty" type="number" min="0.001" step="0.001" max="${op.qty}" value="${op.qty}" required></label><button class="btn primary" type="submit">Создать производственный заказ</button><p class="panel-note">Включает связанную предшествующую цепочку и сырьё существующей программы, без повторного выпуска.</p></form><div class="action-row">${btn("← На час", "shift-campaign", "outline", `data-id="${op.batch}|-1"`)}${btn("На час →", "shift-campaign", "outline", `data-id="${op.batch}|1"`)}</div>` : ""}`,
     );
     return;
   }
@@ -1012,6 +1138,7 @@ async function action(a: string, id: string) {
   if (a === "workload-day") {
     ui.ganttStart = id;
     navigate("gantt");
+    await ensureCampaigns();
     return;
   }
   if (a === "map-routes") {
@@ -1140,6 +1267,7 @@ async function action(a: string, id: string) {
     ui.ganttPools = [res];
     ui.ganttStart = ui.month + "-01";
     navigate("gantt");
+    await ensureCampaigns();
     return;
   }
   if (a === "gantt-clear") {
@@ -1196,20 +1324,6 @@ async function action(a: string, id: string) {
     return;
   }
 }
-document.addEventListener(
-  "toggle",
-  (e) => {
-    const el = e.target;
-    if (
-      el instanceof HTMLDetailsElement &&
-      el.classList.contains("campaign-registry")
-    ) {
-      ui.campaignRegistryOpen = el.open;
-      saveUI(ui);
-    }
-  },
-  true,
-);
 document.addEventListener("click", (e) => {
   const t = (e.target as Element).closest<HTMLElement>("[data-action]");
   if (!t) return;
@@ -1258,7 +1372,7 @@ document.addEventListener("change", async (e) => {
       const old = ui.plants?.length
         ? ui.plants
         : ui.plant === "ALL"
-          ? []
+          ? data.loc.filter((l) => l.loc_type === "PLANT").map((l) => l.loc)
           : [ui.plant];
       const next = el.checked
         ? [...new Set([...old, el.dataset.plant])]
@@ -1312,6 +1426,16 @@ document.addEventListener("change", async (e) => {
         ? [...new Set([...(ui.planningSelected || []), id])]
         : (ui.planningSelected || []).filter((x) => x !== id);
       persist();
+      return;
+    }
+    if (
+      ["orders-confirmed", "orders-requests", "otif-dimension"].includes(el.id)
+    ) {
+      if (el.id === "otif-dimension") ui.otifDimension = el.value;
+      else if (el.id === "orders-confirmed") ui.orderConfirmed = el.checked;
+      else ui.orderRequests = el.checked;
+      persist();
+      render();
       return;
     }
     if (el.id === "edition" || el.id === "case-select") {
@@ -1397,6 +1521,24 @@ document.addEventListener("submit", async (e) => {
   const form = e.target as HTMLFormElement,
     f = new FormData(form);
   try {
+    if (form.id === "production-order-form") {
+      workspaces[key()] = createProductionOrder(
+        data,
+        ws(),
+        String(f.get("operationId")),
+        Number(f.get("qty")),
+      );
+      persist();
+      modalOpen(
+        "Производственный заказ",
+        productionOrderCard(
+          { ...context(), d: data, w: ws() },
+          ws().productionOrders!.at(-1)!.id,
+        ),
+        true,
+      );
+      return;
+    }
     if (form.id === "planning-split-form") {
       await previewPlanning({
         type: "split",
@@ -1435,48 +1577,29 @@ document.addEventListener("submit", async (e) => {
         id = editing ? key() : "CASE-" + crypto.randomUUID(),
         edition = f.get("createType") === "edition";
       if (!editing && f.get("basis") === "fresh") w.orders = [];
-      const config = {
+      const config: Config = {
         ...w.config,
-        name: String(f.get("name")),
-        scenario: String(f.get("profile")) as Config["scenario"],
-        horizon: String(f.get("horizon")) as "year" | "month",
-        month: ui.month,
-        plant: ui.plant,
-        group: ui.group,
-        prioritySegment: String(f.get("prioritySegment")),
+        name: String(f.get("name")).trim(),
+        scenario: "TM_RESTART",
+        horizon: "year",
+        month: "2027-01",
+        plant: "ALL",
+        group: "ALL",
+        demandFactor: 1,
+        capacityFactor: 1,
+        costFactor: 1,
+        priceFactor: 1,
+        supplyFactor: 1,
+        logisticsFactor: 1,
+        productionFactor: 1,
+        energyFactor: 1,
+        holdingFactor: 1,
+        veneerFactor: 1,
+        prioritySegment: "",
+        settings: readVersionSettings(form, data),
+        demoRevision: 9,
       };
-      for (const k of [
-        "demandFactor",
-        "capacityFactor",
-        "productionFactor",
-        "supplyFactor",
-        "veneerFactor",
-        "priceFactor",
-        "costFactor",
-        "logisticsFactor",
-        "energyFactor",
-        "holdingFactor",
-      ])
-        (config as any)[k] = num(f.get(k)) / 100;
-      if (!config.name.trim()) throw new Error("Укажите название решения");
-      for (const k of [
-        "demandFactor",
-        "capacityFactor",
-        "productionFactor",
-        "supplyFactor",
-        "veneerFactor",
-        "priceFactor",
-        "costFactor",
-        "logisticsFactor",
-        "energyFactor",
-        "holdingFactor",
-      ])
-        if (
-          !Number.isFinite((config as any)[k]) ||
-          (config as any)[k] < 0.01 ||
-          (config as any)[k] > 3
-        )
-          throw new Error("Параметры должны быть в диапазоне 1–300%");
+      if (!config.name) throw new Error("Укажите название версии");
       w.config = config;
       w.scenario = config.scenario;
       w.meta = {
@@ -1516,7 +1639,7 @@ document.addEventListener("submit", async (e) => {
     toast((e as Error).message, "error");
   }
 });
-// Campaign drag uses the same validated transaction as keyboard shifts.
+// Campaign drag uses the same what-if transaction as keyboard shifts.
 let drag: { batch: string; x: number; pixels: number } | undefined;
 document.addEventListener("pointerdown", (e) => {
   const t = (e.target as Element).closest<HTMLElement>("[data-drag-batch]");
@@ -1524,7 +1647,9 @@ document.addEventListener("pointerdown", (e) => {
     drag = {
       batch: t.dataset.dragBatch!,
       x: e.clientX,
-      pixels: Number(t.dataset.pixelsHour) || 44 / 24,
+      pixels:
+        (t.closest(".gantt-track")?.getBoundingClientRect().width || 44) /
+        (Number(t.dataset.windowHours) || 24),
     };
 });
 document.addEventListener("pointerup", (e) => {
@@ -1560,6 +1685,12 @@ async function boot() {
     });
     const issues = validateData(raw);
     if (issues.length) throw new Error(issues.slice(0, 4).join("; "));
+    try {
+      workspaces = await loadDatabase();
+      void navigator.storage?.persist?.().catch(() => {});
+    } catch (error) {
+      storageWarning = "Хранилище недоступно: " + (error as Error).message;
+    }
     originalData = raw;
     data = businessData(raw);
     world = null;
@@ -1585,9 +1716,11 @@ async function boot() {
           busy = false;
         }
       }
+    if (ui.screen === "service") ui.screen = "orders";
     ui.orderId = ui.orderId || ws().orders[0]?.id || "";
     persist();
     render();
+    await ensureCampaigns();
     window.dispatchEvent(new Event("inplan:ready"));
   } catch (e) {
     window.dispatchEvent(

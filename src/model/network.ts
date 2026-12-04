@@ -26,7 +26,10 @@ export function networkFlows(d: Data, p: Plan, s: NetworkSelection) {
     string,
     { id: string; path: string[]; qty: number; allocations: typeof allocations }
   >();
-  const edges = new Map<string, { from: string; to: string; qty: number }>();
+  const edges = new Map<
+    string,
+    { from: string; to: string; qty: number; products: Record<string, number> }
+  >();
   for (const a of allocations) {
     const path = a.path.map(normalize),
       key = path.join("|");
@@ -36,8 +39,14 @@ export function networkFlows(d: Data, p: Plan, s: NetworkSelection) {
     routes.set(key, route);
     for (let i = 0; i < path.length - 1; i++) {
       const key = path[i] + "|" + path[i + 1],
-        edge = edges.get(key) || { from: path[i], to: path[i + 1], qty: 0 };
+        edge = edges.get(key) || {
+          from: path[i],
+          to: path[i + 1],
+          qty: 0,
+          products: {},
+        };
       edge.qty += a.qty;
+      edge.products[a.item] = (edge.products[a.item] || 0) + a.qty;
       edges.set(key, edge);
     }
   }
@@ -49,8 +58,9 @@ export function networkFlows(d: Data, p: Plan, s: NetworkSelection) {
   ) || []) {
     const from = normalize(r.from),
       key = from + "|" + r.to,
-      e = edges.get(key) || { from, to: r.to, qty: 0 };
+      e = edges.get(key) || { from, to: r.to, qty: 0, products: {} };
     e.qty += r.qty;
+    e.products[r.item] = (e.products[r.item] || 0) + r.qty;
     edges.set(key, e);
   }
   const nodes = d.loc

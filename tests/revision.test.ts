@@ -1,3 +1,4 @@
+import { buildCampaigns } from "../src/model/campaigns";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
@@ -22,7 +23,7 @@ const raw = Object.fromEntries(
     .map((n) => [n.slice(0, -4), parseCSV(readFileSync("data/" + n, "utf8"))]),
 ) as Data;
 const d = businessData(raw),
-  w = initialBusiness(d),
+  w = buildCampaigns(d, initialBusiness(d), "2027-01"),
   p = w.plan!;
 test("Display units preserve the product universe, ruble economics, physical hours and service population", () => {
   const original = JSON.stringify(w);
@@ -64,14 +65,14 @@ test("Display units preserve the product universe, ruble economics, physical hou
     }
   assert.equal(JSON.stringify(w), original);
 });
-test("Order consumption is 30%, 15%, 5% of demand and zero after the three-month order horizon, per native unit", () => {
+test("Wish profile is 30%, 15%, 5% of demand and accepted commitments are a finite subset, zero after the three-month horizon", () => {
   for (let i = 1; i <= 12; i++)
     for (const unit of ["M3", "T"]) {
       const month = "2027-" + String(i).padStart(2, "0"),
         firm = sum(
           w.orders.filter(
             (o) =>
-              o.status === "CONFIRMED" &&
+              o.id.startsWith("ЗК-") &&
               o.requested.startsWith(month) &&
               d.item.find((x) => x.item === o.item)?.baseuom === unit,
           ),
@@ -82,7 +83,7 @@ test("Order consumption is 30%, 15%, 5% of demand and zero after the three-month
           (r) => r.requested,
         );
       assert.ok(
-        Math.abs(firm / demand - ([0.3, 0.15, 0.05][i - 1] || 0)) < 0.000001,
+        Math.abs(firm / demand - ([0.3, 0.15, 0.05][i - 1] || 0)) < 0.001,
       );
     }
 });

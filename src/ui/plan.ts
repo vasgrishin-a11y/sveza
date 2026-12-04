@@ -129,6 +129,27 @@ export function planScreen(c: Context) {
         "",
       )}</tbody></table></div><p class="panel-note">При выборе площадки входной спрос остаётся спросом сети, а обеспеченный объём — её вкладом. Строки «площадка × SKU» не следует суммировать по колонке спроса сети.</p>`;
   }
+  if (tab === "plan")
+    body += `<section class="subsection"><h3>Месячный баланс · выбранный ассортимент</h3><div class="table-wrap"><table data-no-selection>${th(["Месяц", "Запас на начало", "Производство", "Отгрузки", "Запас на конец"])}<tbody>${selectedMonths(
+      ui,
+    )
+      .map((m) => {
+        const rr = p.rows.filter((r) => matches(r) && r.month === m);
+        return `<tr><td>${month(m)}</td><td>${fmt(
+          sum(rr, (r) => r.opening),
+          1,
+        )}</td><td>${fmt(
+          sum(rr, (r) => r.production),
+          1,
+        )}</td><td>${fmt(
+          sum(rr, (r) => r.shipments),
+          1,
+        )}</td><td>${fmt(
+          sum(rr, (r) => r.closing),
+          1,
+        )}</td></tr>`;
+      })
+      .join("")}</tbody></table></div></section>`;
   if (tab === "stocks") body = inventoryScreen(c);
   if (tab === "loads") {
     const rows = resourceLoads(d, p, { ...ui, unit: ui.analyticsUnit || "M3" });

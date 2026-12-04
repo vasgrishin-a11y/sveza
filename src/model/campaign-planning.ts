@@ -1,3 +1,4 @@
+import { settingValue } from "./settings";
 import {
   num,
   round,
@@ -24,7 +25,7 @@ export const STAGE_NAMES: Record<CampaignStage, string> = {
 export function operationStage(o: Pick<Operation, "pool">): CampaignStage {
   if (/PACK/.test(o.pool)) return "pack";
   if (/LAY|PRESS/.test(o.pool)) return "press";
-  if (/TRIM|SAND|SORT|LAM/.test(o.pool)) return "finish";
+  if (/FINISH|TRIM|SAND|SORT|LAM|UV/.test(o.pool)) return "finish";
   return "preparation";
 }
 export function familyKey(
@@ -114,7 +115,22 @@ export function formProgram(
     const assignments: CampaignAssignment[] = [];
     for (const o of w.orders
       .filter((o) => o.status === "CONFIRMED" && o.item === row.item)
-      .sort((a, b) => a.requested.localeCompare(b.requested)))
+      .sort((a, b) => {
+        const priority = (o: typeof a) => {
+          const i =
+            w.config.settings?.priorities.findIndex(
+              (p) =>
+                p.id ===
+                (p.kind === "client"
+                  ? o.customer
+                  : p.kind === "product"
+                    ? o.item
+                    : o.segment),
+            ) ?? -1;
+          return i < 0 ? 1000 : i;
+        };
+        return priority(a) - priority(b) || a.id.localeCompare(b.id);
+      }))
       for (const l of o.lines.filter(
         (l) =>
           l.plant === row.plant &&
@@ -182,8 +198,28 @@ export function formProgram(
       let rest = sum(aa, (a) => a.qty),
         offset = 0;
       const policy = familyPolicy(d, row.item);
-      while (rest > 0.009) {
-        const qty = round(Math.min(rest, policy.max));
+      const context = { month, plant: row.plant, item: row.item };
+      const minimum = settingValue(
+        d,
+        w.config,
+        "campaignMin",
+        context,
+        w.config.demoRevision ? 10 : 0,
+      );
+      const maximum = settingValue(
+        d,
+        w.config,
+        "campaignMax",
+        context,
+        w.config.demoRevision ? 400 : policy.max,
+      );
+      // A monthly series budget is rounded down to a physical 10-unit launch quantum.
+      // Residual demand is retained in needs, never silently deleted.
+      if (w.config.demoRevision) {
+        rest = Math.floor(rest / 10) * 10;
+      }
+      while (rest > 0.009 && rest >= minimum) {
+        const qty = round(Math.min(rest, maximum));
         const part = takeAssignments(aa, offset, qty);
         offset += qty;
         rest = round(rest - qty);
@@ -198,7 +234,9 @@ export function formProgram(
           qty,
           assignments: part,
           sequence: campaigns.length,
-          lotSize: policy.lot,
+          lotSize: w.config.demoRevision
+            ? Math.min(50, policy.lot)
+            : policy.lot,
           source: "",
           earliest: month + "-01",
           locked: false,
@@ -278,13 +316,13 @@ export function checkProgram(w: Workspace, p: CampaignProgram): string[] {
     }
   }
   for (const r of w.plan?.rows.filter((r) => r.month === p.month) || []) {
+    const formed = sum(
+      p.campaigns.filter((c) => c.plant === r.plant && c.item === r.item),
+      (c) => c.qty,
+    );
     if (
-      Math.abs(
-        sum(
-          p.campaigns.filter((c) => c.plant === r.plant && c.item === r.item),
-          (c) => c.qty,
-        ) - r.production,
-      ) > 0.011
+      formed > r.production + 0.011 ||
+      (!w.config.demoRevision && Math.abs(formed - r.production) > 0.011)
     )
       errors.push("Баланс IBP " + r.plant + "/" + r.item);
   }
@@ -598,4 +636,14 @@ export function bufferDiagnostics(d: Data, w: Workspace) {
       bufferLimit: r.unit === "M3" ? num(p?.buffer_limit_m3) : null,
     };
   });
+}
+
+export function formAllPrograms(d: Data, w: Workspace) {
+  w.campaignPrograms = Object.fromEntries(
+    Array.from({ length: 12 }, (_, i) => {
+      const month = "2027-" + String(i + 1).padStart(2, "0");
+      return [month, formProgram(d, w, month)];
+    }),
+  );
+  return w;
 }

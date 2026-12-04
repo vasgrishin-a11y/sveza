@@ -7,7 +7,7 @@ export function objectName(d: Data, id: string): string {
     );
   const lane = d.tlane_prod.find((r) => r.lane === id);
   if (lane)
-    return `${objectName(d, lane.from_loc)} → ${objectName(d, lane.to_loc)}`;
+    return `${objectName(d, lane.from_loc)} → ${objectName(d, lane.to_loc)} · ${{ RAIL: "ж/д", ROAD: "авто", SEA: "море" }[lane.transport_mode] || "перевозка"}`;
   return (
     d.res.find((r) => r.res === id)?.resdescr ||
     d.item.find((r) => r.item === id)?.proddescr ||
@@ -53,7 +53,21 @@ export function explainConstraint(d: Data, c: Constraint) {
     case "logistics":
       return {
         title: `Ограничена мощность логистики: ${name}`,
-        detail: `Для проверяемого объёма нужно ${c.required.toFixed(1)}, доступно ${c.available.toFixed(1)} ${unit}.`,
+        detail: `${
+          c.object.startsWith("DISPATCH_")
+            ? "Общий парк распределения; допустимые плечи: " +
+              d.tlane_prod
+                .filter(
+                  (l) =>
+                    l.item === c.object.slice(9) &&
+                    l.from_loc.startsWith(c.plant),
+                )
+                .slice(0, 4)
+                .map((l) => objectName(d, l.lane))
+                .join("; ") +
+              ". "
+            : ""
+        }Для проверяемого объёма нужно ${c.required.toFixed(1)}, доступно ${c.available.toFixed(1)} ${unit}.`,
         action:
           "Добавить провозную способность, смену отгрузки или альтернативный маршрут",
         tab: "shortage",

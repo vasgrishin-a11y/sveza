@@ -18,11 +18,7 @@ self.onmessage = (e) => {
         : e.data.kind === "initial"
           ? initialBusiness(data)
           : e.data.kind === "business"
-            ? buildCampaigns(
-                configuredData(data, e.data.workspace.config),
-                calculateBusiness(data, e.data.workspace),
-                e.data.month,
-              )
+            ? calculateBusiness(data, e.data.workspace)
             : e.data.kind === "campaigns"
               ? buildCampaigns(
                   configuredData(data, e.data.workspace.config),

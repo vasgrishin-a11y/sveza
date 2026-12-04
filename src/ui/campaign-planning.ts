@@ -1,3 +1,5 @@
+import { settingValue } from "../model/settings";
+import { orderOTIF } from "../model/order-service";
 import { quantityFactor } from "../model/presentation";
 import { campaignDashboard } from "./campaign-dashboard";
 import { selectedMonths } from "../model/selection";
@@ -6,231 +8,84 @@ import type { Context } from "./context";
 import { esc, fmt, btn, badge } from "./helpers";
 import {
   campaignTotals,
-  STAGE_NAMES,
   operationStage,
   familyPolicy,
-  bufferDiagnostics,
 } from "../model/campaign-planning";
 import { sum } from "../model/types";
-import type {
-  CampaignStage,
-  ProductionCampaign,
-} from "../model/campaign-types";
 const button = (label: string, action: string, id: string, kind = "outline") =>
   btn(label, action, kind, `data-id="${esc(id)}"`);
 export function planningScreen(c: Context) {
+  const { d, w, ui } = c;
+  const plants = d.loc.filter(
+    (l) =>
+      l.loc_type === "PLANT" &&
+      (ui.plant === "ALL" || ui.plant === l.loc) &&
+      (!ui.plants?.length || ui.plants.includes(l.loc)),
+  );
+  const plant = plants.some((p) => p.loc === ui.campaignPlant)
+    ? ui.campaignPlant!
+    : plants[0]?.loc || "KS";
+  const campaigns = Object.values(w.campaignPrograms || {})
+    .filter((p) => selectedMonths(ui).includes(p.month))
+    .flatMap((p) => p.campaigns)
+    .filter(
+      (g) =>
+        g.plant === plant &&
+        (ui.group === "ALL" ||
+          d.item.find((i) => i.item === g.item)?.itemgroup === ui.group),
+    );
+  const unit = ui.analyticsUnit || "M3",
+    q = (item: string, n: number) => n * quantityFactor(d, item, unit);
   return (
     campaignDashboard(c) +
-    `<details class="panel campaign-registry" ${c.ui.campaignRegistryOpen ? "open" : ""}><summary>Управление кампаниями · исходные единицы, реестры и атомарный предпросмотр</summary><p class="panel-note">Верхняя аналитика пересчитывает единицы отображения. В формах изменения ниже используются родные единицы SKU (м³ для фанеры и плит, т для биотоплива).</p>${planningRegistry(c)}</details>`
+    `<section class="panel campaign-registry"><div class="panel-head"><div><h2>Программа выпуска · ${d.loc.find((l) => l.loc === plant)?.locdescr || plant}</h2><p>Только выбранный завод; период — ${periodLabel(ui)}. Завод подробностей выбирается выше. Кампании уже сформированы расчётом версии. Карточка содержит назначения, маршрут и количественные связи; размещение выполняется при явном открытии Ганта.</p></div></div><div class="table-wrap"><table><thead><tr><th>Кампания / продукт</th><th>Месяц</th><th>Площадка</th><th>Сформировано, ${unit === "T" ? "т" : "м³"}</th><th>Заказы / прогноз</th><th>Старт / лот / маршрут</th></tr></thead><tbody>${
+      campaigns
+        .map(
+          (g) =>
+            `<tr><td>${button(g.id, "planning-card", g.id, "subtle")}<small>${esc(d.item.find((i) => i.item === g.item)?.proddescr || g.item)}</small></td><td>${esc(g.month)}</td><td>${esc(g.plant)}</td><td>${fmt(q(g.item, g.qty), 1)}</td><td>${fmt(
+              q(
+                g.item,
+                sum(
+                  g.assignments.filter((a) => a.kind === "order"),
+                  (a) => a.qty,
+                ),
+              ),
+              1,
+            )} / ${fmt(
+              q(
+                g.item,
+                sum(
+                  g.assignments.filter((a) => a.kind !== "order"),
+                  (a) => a.qty,
+                ),
+              ),
+              1,
+            )}</td><td>${esc(g.earliest)}<small>Лот ≤ ${fmt(g.lotSize, 1)} ${esc(g.unit)} · ${esc(g.source || "Автоподбор")}</small></td></tr>`,
+        )
+        .join("") ||
+      '<tr><td colspan="6">Нет кампаний в выбранном срезе.</td></tr>'
+    }</tbody></table></div></section><section class="panel"><h2>Предложения для IBP</h2><p>Предложения не меняют месячный выпуск и обязательства без отдельного согласования и пересчёта.</p>${
+      (w.campaignProposals || [])
+        .filter(
+          (p) =>
+            p.fromPlant === plant && selectedMonths(ui).includes(p.fromMonth),
+        )
+        .map(
+          (p) =>
+            `<p>${esc(p.item)} · ${fmt(p.qty, 1)} ${esc(p.unit)} · ${esc(p.fromMonth)} → ${esc(p.toMonth)} / ${esc(p.toPlant)} · ${esc(p.reason)} ${button("Отозвать", "planning-discard", p.id)}</p>`,
+        )
+        .join("") || '<p class="panel-note">Нет предложений.</p>'
+    }</section>`
   );
-}
-function planningRegistry(c: Context) {
-  const { w, d, ui } = c;
-  const unit = ui.analyticsUnit || "M3";
-  const q = (item: string, n: number) => n * quantityFactor(d, item, unit);
-  const accept = (r: { plant: string; item: string }) =>
-    (ui.plant === "ALL" || r.plant === ui.plant) &&
-    (ui.group === "ALL" ||
-      d.item.find((i) => i.item === r.item)?.itemgroup === ui.group);
-  const totalsFor = (month: string) => {
-    const p = w.campaignPrograms?.[month],
-      cc = p?.status === "stale" ? [] : (p?.campaigns || []).filter(accept),
-      ids = new Set(cc.map((c) => c.id));
-    const planned = sum(
-        w.plan!.rows.filter((r) => r.month === month && accept(r)),
-        (r) => q(r.item, r.production),
-      ),
-      formed = sum(cc, (c) => q(c.item, c.qty)),
-      scheduled =
-        p?.status === "scheduled"
-          ? sum(p.summaries?.filter((s) => ids.has(s.id)) || [], (s) =>
-              q(cc.find((c) => c.id === s.id)!.item, s.scheduled),
-            )
-          : 0;
-    return {
-      planned,
-      formed,
-      scheduled,
-      unformed: Math.max(0, planned - formed),
-      unplaced: Math.max(0, formed - scheduled),
-    };
-  };
-  if (selectedMonths(ui).length > 1) {
-    return `<section class="panel"><div class="panel-head"><div><h2>Кампании · ${periodLabel(ui)}</h2><p>Сводка выбранных месяцев. Для действий и реестров операций откройте один месяц. Непосещённые месяцы не выдаются за рассчитанные.</p></div></div><div class="table-wrap"><table><thead><tr><th>Месяц</th><th>IBP</th><th>Сформировано</th><th>Размещено в последнем расчёте</th><th>Не сформировано</th><th>Статус</th></tr></thead><tbody>${selectedMonths(
-      ui,
-    )
-      .map((month) => {
-        const t = totalsFor(month),
-          p = w.campaignPrograms?.[month],
-          ids = new Set(
-            p?.campaigns
-              .filter(
-                (c) =>
-                  (ui.plant === "ALL" || c.plant === ui.plant) &&
-                  (ui.group === "ALL" ||
-                    d.item.find((i) => i.item === c.item)?.itemgroup ===
-                      ui.group),
-              )
-              .map((c) => c.id),
-          ),
-          scheduled = sum(
-            p?.summaries?.filter((s) => ids.has(s.id)) || [],
-            (r) =>
-              q(p!.campaigns.find((c) => c.id === r.id)!.item, r.scheduled),
-          );
-        return `<tr><td>${button(month, "month", month)}</td><td>${fmt(t.planned, 1)} ${unit}</td><td>${fmt(t.formed, 1)}</td><td>${p?.status === "scheduled" ? fmt(scheduled, 1) : "Нет актуального расчёта"}</td><td>${fmt(t.unformed, 1)}</td><td>${p?.status === "scheduled" ? "Расчёт сохранён" : p?.status === "stale" ? "Устарел" : "Нужен расчёт"}</td></tr>`;
-      })
-      .join("")}</tbody></table></div></section>`;
-  }
-  const p = w.campaignPrograms?.[ui.month];
-  const totals = totalsFor(ui.month);
-  const groups = (p?.campaigns || []).filter(
-    (g) =>
-      (ui.plant === "ALL" || g.plant === ui.plant) &&
-      (ui.group === "ALL" ||
-        d.item.find((i) => i.item === g.item)?.itemgroup === ui.group),
-  );
-  const ids = new Set(groups.map((g) => g.id));
-  const operationById = new Map(w.operations.map((o) => [o.id, o]));
-  const ops = w.operations.filter((o) => ids.has(o.planningId || ""));
-  const stages =
-    w.stageCampaigns?.filter((s) => s.planningIds.some((id) => ids.has(id))) ||
-    [];
-  const stage = ui.planningStage || "press";
-  const atRisk = w.orders.filter(
-    (o) =>
-      o.status === "CONFIRMED" &&
-      (ui.group === "ALL" ||
-        d.item.find((i) => i.item === o.item)?.itemgroup === ui.group) &&
-      o.lines.some(
-        (l) =>
-          l.promised.startsWith(ui.month) &&
-          (ui.plant === "ALL" || l.plant === ui.plant) &&
-          (!l.forecast || l.forecast > l.promised),
-      ),
-  ).length;
-  const bp = sum(
-    d.campaign_bp?.filter(
-      (r) =>
-        r.month === ui.month && (ui.plant === "ALL" || r.plant === ui.plant),
-    ) || [],
-    (r) => Number(r.setup_hours),
-  );
-  const row = (g: ProductionCampaign) => {
-    const lots = (w.campaigns || []).filter(
-      (l) => l.planningId === g.id && l.month === ui.month,
-    );
-    const placed = sum(lots, (l) => l.scheduled);
-    const policy = familyPolicy(d, g.item);
-    return `<tr><td><input type="checkbox" aria-label="Выбрать ${esc(g.id)}" data-planning-select="${esc(g.id)}" ${(ui.planningSelected || []).includes(g.id) ? "checked" : ""}/></td><td>${button(g.id, "planning-card", g.id, "subtle")}<small>${esc(g.item)} · ${g.locked ? "🔒 фиксирована" : g.qty < policy.min ? "Малая / остаточная" : "сформирована"}</small></td><td>${esc(g.plant)}</td><td>${fmt(g.qty, 1)} ${g.unit === "T" ? "т" : "м³"}</td><td>${fmt(
-      sum(
-        g.assignments.filter((a) => a.kind === "order"),
-        (a) => a.qty,
-      ),
-      1,
-    )} / ${fmt(
-      sum(
-        g.assignments.filter((a) => a.kind === "forecast"),
-        (a) => a.qty,
-      ),
-      1,
-    )}</td><td>${fmt(placed, 1)} / ${fmt(g.qty - placed, 1)}</td><td>${esc(g.earliest)}<small>Лот ≤ ${fmt(g.lotSize, 1)} · ${esc(g.source || "Автоподбор маршрута")}</small></td><td>${button("↑", "planning-up", g.id)}${button("↓", "planning-down", g.id)}${button(g.locked ? "Снять фиксацию" : "Фиксировать", "planning-lock", g.id)}</td></tr>`;
-  };
-  return `<div class="callout"><div><strong>IBP → кампании → исполняемые лоты → операции</strong><p>Объёмы взяты из месячного плана, не добавлены к нему. Сформировано ≠ размещено. Общие заказы, материалы, дневные мощности и логистика. Учебные семейства, переходы, буферы и фиксированный БП — из CSV.</p></div>${badge(p?.status === "scheduled" ? "Расписание рассчитано" : p?.status === "stale" ? "Требуется перепроверка" : "Нужен расчёт", p?.status === "scheduled" && totals.unplaced < 0.01 ? "green" : "amber")}</div>
- <div class="planning-kpis">${[
-   ["План IBP", totals.planned],
-   ["Сформировано", totals.formed],
-   ["Размещено", totals.scheduled],
-   ["Не сформировано", totals.unformed],
-   ["Не размещено", totals.unplaced],
- ]
-   .map(
-     ([label, v]) =>
-       `<div class="panel"><small>${label}</small><strong>${fmt(Number(v), 1)}</strong><span>${unit === "T" ? "т" : "м³"}</span></div>`,
-   )
-   .join(
-     "",
-   )}<div class="panel"><small>Наладки / рисковые заказы</small><strong>${fmt(
-   sum(ops, (o) => o.setup),
-   1,
- )} ч / ${atRisk}</strong><span>БП наладок: ${fmt(bp, 1)} ч · сеть/площадка, все продукты</span></div></div>
- <section class="panel"><div class="panel-head"><div><h2>Материальный поток месяца</h2><p>Этапы определены фактическим маршрутом. Ламинирование — только там, где оно требуется. Это не суммирование объёмов разных переделов.</p></div></div><div class="planning-flow">${(
-   Object.entries(STAGE_NAMES) as [CampaignStage, string][]
- )
-   .map(([id, name]) => {
-     const ss = stages.filter((s) => s.stage === id);
-     return `<button data-action="planning-stage" data-id="${id}" aria-pressed="${stage === id}"><small>${name}</small><strong>${ss.length} ресурсных серий</strong><span>${fmt(
-       sum(ss, (s) => s.run),
-       1,
-     )} ч работы · ${fmt(
-       sum(ss, (s) => s.setup),
-       1,
-     )} ч наладок</span><span>Доп. переходы ${fmt(sum(ss, (s) => s.extraCost))} ₽</span></button>`;
-   })
-   .join("")}</div></section>
- <details class="panel"><summary>Потребности выпуска · ${p?.needs.filter((n) => ui.plant === "ALL" || n.plant === ui.plant).length || 0} · первичный баланс заказов и прогноза</summary><div class="table-scroll planning-flow-table"><table><thead><tr><th>Потребность</th><th>Площадка / изделие</th><th>Назначение</th><th>Нужно</th><th>Назначено кампаниям</th><th>Не обеспечено</th></tr></thead><tbody>${(
-   p?.needs || []
- )
-   .filter(
-     (n) =>
-       (ui.plant === "ALL" || n.plant === ui.plant) &&
-       (ui.group === "ALL" ||
-         d.item.find((i) => i.item === n.item)?.itemgroup === ui.group),
-   )
-   .map((n) => {
-     const assigned = sum(
-       groups.flatMap((g) => g.assignments).filter((a) => a.needId === n.id),
-       (a) => a.qty,
-     );
-     return `<tr><td>${esc(n.id)}</td><td>${esc(n.plant)} / ${esc(n.item)}</td><td>${esc(n.orderId || "Прогноз IBP")}</td><td>${fmt(n.qty, 1)} ${esc(n.unit)}</td><td>${fmt(assigned, 1)}</td><td>${fmt(Math.max(0, n.qty - assigned), 1)}</td></tr>`;
-   })
-   .join("")}</tbody></table></div></details>
- <section class="panel"><div class="panel-head"><div><h2>Программа выпуска · ${groups.length} кампаний</h2><p>Одна строка может покрывать несколько заказов и прогноз. Сортировка действует внутри площадки; физический ресурс выбирается из разрешённой версии производства.</p></div><div class="action-row">${btn("Сформировать заново", "planning-form", "outline")}${btn("Объединить выбранные", "planning-merge", "outline")}${btn("Предпросмотр размещения", "planning-schedule", "primary")}</div></div><div class="table-scroll"><table><thead><tr><th>Выбор</th><th>Кампания / изделие</th><th>Площадка</th><th>Сформировано</th><th>Заказы / прогноз</th><th>Размещено / остаток</th><th>Начало / лот / маршрут</th><th>Действия с предпросмотром</th></tr></thead><tbody>${groups.map(row).join("") || '<tr><td colspan="8">Нет выпуска в выбранном срезе</td></tr>'}</tbody></table></div></section>
- <section class="panel"><div class="panel-head"><div><h2>Реестр этапа · ${STAGE_NAMES[stage]}</h2><p>Серия = последовательные совместимые операции на конкретной линии. Количества показаны по ресурсу и изделию, без двойного сложения между переделами.</p></div></div><div class="tabs">${Object.entries(
-   STAGE_NAMES,
- )
-   .map(([id, name]) =>
-     button(name, "planning-stage", id, stage === id ? "primary" : "outline"),
-   )
-   .join(
-     "",
-   )}</div><div class="table-scroll"><table><thead><tr><th>Серия / линия</th><th>Изделие</th><th>Кампании / лоты</th><th>Прошло через ресурс</th><th>Окно</th><th>Работа / наладка, ч</th><th>Переходы, ₽</th></tr></thead><tbody>${
-   stages
-     .filter((s) => s.stage === stage)
-     .map(
-       (s) =>
-         `<tr><td>${esc(s.id)}<small>${esc(s.resource)} · ${esc(s.pool)}</small></td><td>${esc(s.item)}</td><td>${s.planningIds
-           .filter((id) => ids.has(id))
-           .map((id) => button(id, "planning-card", id, "subtle"))
-           .join("")}<small>${s.batches.length} лотов</small></td><td>${fmt(
-           sum(
-             s.operationIds.map((id) => operationById.get(id)!),
-             (o) => o.qty,
-           ),
-           1,
-         )} ${esc(d.item.find((i) => i.item === s.item)?.baseuom)}</td><td>${esc(s.start)}<small>${esc(s.end)}</small></td><td>${fmt(s.run, 1)} / ${fmt(s.setup, 1)}</td><td>${fmt(s.extraCost)}</td></tr>`,
-     )
-     .join("") ||
-   '<tr><td colspan="7">Операции этого этапа отсутствуют</td></tr>'
- }</tbody></table></div></section>
- <details class="panel"><summary>Диагностика межоперационных буферов и ожиданий</summary><p>Учебные пороги — предупреждения, не жёсткий оптимизатор ограниченных буферов. Пик считается по реальным интервалам выпуска → потребления, отдельно для каждой единицы.</p><table><thead><tr><th>Площадка / этап</th><th>Пиковый НЗП / порог</th><th>Макс. ожидание / порог</th></tr></thead><tbody>${bufferDiagnostics(
-   d,
-   w,
- )
-   .filter((r) => ui.plant === "ALL" || r.plant === ui.plant)
-   .map(
-     (r) =>
-       `<tr><td>${esc(r.plant)} / ${STAGE_NAMES[r.stage]}</td><td>${fmt(r.peak, 1)} ${esc(r.unit)} / ${r.bufferLimit === null ? "нет порога" : fmt(r.bufferLimit)} ${r.bufferLimit !== null && r.peak > r.bufferLimit ? badge("Превышение", "amber") : ""}</td><td>${fmt(r.maxWait, 1)} / ${fmt(r.waitLimit)} ч ${r.maxWait > r.waitLimit ? badge("Превышение", "amber") : ""}</td></tr>`,
-   )
-   .join("")}</tbody></table></details>
- <section class="panel"><h2>Предложения для IBP</h2><p>Перенос месяца или площадки не выполняется сдвигом на Ганте. Предложение — на согласование: текущий выпуск, запасы, обещания и БП не изменяются. Нужен отдельный пересчёт IBP и зависимых месяцев.</p>${(w.campaignProposals || []).map((x) => `<p>${esc(x.id)} · ${esc(x.item)} · ${fmt(x.qty, 1)} ${esc(x.unit)} · ${esc(x.fromPlant)} / ${esc(x.fromMonth)} → ${esc(x.toPlant)} / ${esc(x.toMonth)} · ${esc(x.reason)} ${button("Отозвать", "planning-discard", x.id)}</p>`).join("") || '<p class="panel-note">Нет предложений. Создайте предложение из карточки кампании.</p>'}</section>`;
 }
 export function planningCard(c: Context, id: string) {
   const { w, d, ui } = c;
-  const g = w.campaignPrograms?.[ui.month]?.campaigns.find((g) => g.id === id);
+  const g = Object.values(w.campaignPrograms || {})
+    .flatMap((p) => p.campaigns)
+    .find((g) => g.id === id);
   if (!g) return "<p>Кампания не найдена</p>";
   const lots = (w.campaigns || []).filter(
-    (l) => l.planningId === id && l.month === ui.month,
+    (l) => l.planningId === id && l.month === g.month,
   );
   const ops = w.operations.filter((o) => o.planningId === id);
   const flows = (w.supplyFlows || []).filter((f) => f.planningId === id);
@@ -238,6 +93,11 @@ export function planningCard(c: Context, id: string) {
     (v) => v.loc === g.plant && v.item === g.item,
   );
   const policy = familyPolicy(d, g.item);
+  if (w.config.demoRevision) {
+    const scope = { month: g.month, plant: g.plant, item: g.item };
+    policy.min = settingValue(d, w.config, "campaignMin", scope, 10);
+    policy.max = settingValue(d, w.config, "campaignMax", scope, 400);
+  }
   const waits = flows
     .filter((f) => f.source === "production")
     .map((f) => ({
@@ -291,9 +151,7 @@ export function planningImpact(before: Context, after: Context) {
       (o) =>
         o.status === "CONFIRMED" &&
         o.lines.some(
-          (l) =>
-            l.promised.startsWith(c.ui.month) &&
-            (!l.forecast || l.forecast > l.promised),
+          (l) => l.promised.startsWith(c.ui.month) && !orderOTIF(c.d, o).good,
         ),
     ).length;
   const changed = after.w.orders

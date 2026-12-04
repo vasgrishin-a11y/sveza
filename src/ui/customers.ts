@@ -45,6 +45,18 @@ export function customerBubbles(c: Context) {
       review: rate < target || (service !== null && service < otifTarget),
     };
   });
+  for (const client of clients) {
+    const condition = d.customer_conditions?.find(
+      (r) => r.customer === client.id,
+    );
+    if (condition) {
+      client.target = Number(condition.margin_percent);
+      client.otifTarget = Number(condition.otif_percent);
+      client.review =
+        client.rate < client.target ||
+        (client.service !== null && client.service < client.otifTarget);
+    }
+  }
   const max = Math.max(1, ...clients.map((r) => Math.abs(r.margin)));
   const segments = [...new Set(clients.map((r) => r.segment))]
     .map((id) => ({ id, rows: clients.filter((r) => r.segment === id) }))

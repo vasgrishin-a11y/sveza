@@ -31,7 +31,7 @@ export function decisionPanel(c: Context) {
   }</span><b>Раскрыть все строки ↓</b></summary><div class="table-wrap"><table>${th(["Месяц", "Покупатель", "Продукт", "Спрос", "Обеспечено", "Дефицит, " + u, "Основная причина", "Решение"])}<tbody>${rows
     .map((r) => {
       const cause = demandCauses(d, r)[0];
-      return `<tr><td>${month(r.month)}</td><td>${esc(d.loc.find((l) => l.loc === r.customer)?.locdescr || r.customer)}</td><td>${esc(d.item.find((i) => i.item === r.item)?.proddescr)}</td><td>${fmt(r.requested, 1)}</td><td>${fmt(r.covered, 1)}</td><td>${fmt(r.requested - r.covered, 1)}</td><td>${esc(cause.title)}</td><td>${esc(cause.action)}</td></tr>`;
+      return `<tr><td>${month(r.month)}</td><td>${esc(d.loc.find((l) => l.loc === r.customer)?.locdescr || r.customer)}</td><td>${esc(d.item.find((i) => i.item === r.item)?.proddescr)}</td><td>${fmt(r.requested, 1)}</td><td>${fmt(r.covered, 1)}</td><td>${fmt(r.requested - r.covered, 1)}</td><td>${esc(cause.title)}<small>${esc(cause.detail)}</small></td><td>${esc(cause.action)}</td></tr>`;
     })
     .join(
       "",

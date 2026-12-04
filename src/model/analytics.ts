@@ -1,3 +1,4 @@
+import { orderOTIF } from "./order-service";
 import { inPeriod, lastPeriod } from "./selection";
 import { budgetPlan } from "./business-plan";
 import {
@@ -130,47 +131,25 @@ export interface ServiceRow {
 }
 /** Forecast OTIF by whole order, never volume-weighted and never presented as fact.
  * Selected plant selects orders touching that site, but all their lines are evaluated.
- * Original promise is kept as the baseline even after a re-promise. */
+ * Customer requested delivery date is immutable and defines the ±7-day window. */
 export function service(d: Data, w: Workspace, s: Slice) {
   const rows: ServiceRow[] = w.orders
     .filter((o) => o.status === "CONFIRMED")
     .filter(
       (o) =>
-        (s.group === "ALL" ||
-          d.item.find((i) => i.item === o.item)?.itemgroup === s.group) &&
-        (!d.item.find((i) => i.item === o.item)?.baseuom ||
-          d.item.find((i) => i.item === o.item)?.baseuom === s.unit),
+        s.group === "ALL" ||
+        d.item.find((i) => i.item === o.item)?.itemgroup === s.group,
     )
     .filter(
       (o) => s.plant === "ALL" || o.lines.some((l) => l.plant === s.plant),
     )
     .map((order) => {
-      const due =
-        order.lines
-          .map((l) => l.baselineShip || l.promised)
-          .sort()
-          .at(-1) ||
-        order.originalPromise ||
-        order.requested;
-      const incomplete = sum(order.lines, (l) => l.qty) + EPS < order.qty;
-      const missing =
-        !order.lines.length || order.lines.some((l) => !l.forecast);
-      const late = order.lines.some(
-        (l) => l.forecast && l.forecast > (l.baselineShip || l.promised),
-      );
+      const status = orderOTIF(d, order);
       return {
         order,
-        due,
-        forecast: missing
-          ? ""
-          : order.lines
-              .map((l) => l.forecast)
-              .sort()
-              .at(-1)!,
-        incomplete,
-        missing,
-        late,
-        good: !incomplete && !missing && !late,
+        ...status,
+        due: order.requested,
+        forecast: status.delivery,
       };
     })
     .filter((r) => inPeriod(r.due, s));

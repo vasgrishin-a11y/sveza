@@ -32,6 +32,7 @@ export default defineConfig({
   timeout: 120000,
   workers: 1,
   use: {
+    actionTimeout: 15000,
     baseURL: process.env.TEST_URL || localURL,
     viewport: { width: 1440, height: 1000 },
     headless: true,
@@ -47,5 +48,6 @@ export default defineConfig({
         reuseExistingServer: !process.env.CI,
         timeout: 30000,
       },
-  reporter: "list",
+  // Surface failures as check annotations even when CI log downloads are unavailable.
+  reporter: process.env.GITHUB_ACTIONS ? [["list"], ["github"]] : "list",
 });

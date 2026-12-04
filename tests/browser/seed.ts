@@ -18,6 +18,7 @@ export async function boot(page: Page) {
     );
 }
 export async function nav(page: Page, id: string) {
+  if (id === "service") id = "orders";
   if (id === "compare") {
     await nav(page, "plan");
     await page.locator('[data-action="plan-tab"][data-id="versions"]').click();
@@ -27,4 +28,11 @@ export async function nav(page: Page, id: string) {
   await page
     .locator(`.sidebar button[data-action="navigate"][data-id="${id}"]`)
     .click();
+}
+export async function month(page: Page, value: string) {
+  if (await page.locator(".period-picker").count())
+    await page.locator(".period-picker summary").click();
+  await page.locator("#month").selectOption(value);
+  if (await page.locator('[data-action="period-close"]').isVisible())
+    await page.locator('[data-action="period-close"]').click();
 }

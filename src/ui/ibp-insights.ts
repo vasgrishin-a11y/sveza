@@ -1,3 +1,4 @@
+import { quantityFactor } from "../model/presentation";
 import type { Context } from "./context";
 import { metrics, resourceLoads } from "../model/analytics";
 import { budgetPlan } from "../model/business-plan";
@@ -27,7 +28,7 @@ export function salesInsights(c: Context) {
       (o) =>
         sum(
           o.lines.filter((l) => ui.plant === "ALL" || l.plant === ui.plant),
-          (l) => l.qty,
+          (l) => l.qty * quantityFactor(d, o.item, ui.analyticsUnit || "M3"),
         ),
     );
     return { ...metric, firm, forecast: Math.max(0, metric.requested - firm) };
@@ -73,7 +74,7 @@ export function salesInsights(c: Context) {
   )}${chartPanel(
     "ibp-demand-mix",
     "Заказы и прогноз будущего спроса",
-    "Январь 30% · Февраль 15% · Март 5% · далее прогноз",
+    "Исходный профиль пожеланий 30% / 15% / 5%; подтверждено только обеспеченное подмножество · далее прогноз",
     monthlyChart(
       "firm-forecast",
       "Заказы и прогноз",

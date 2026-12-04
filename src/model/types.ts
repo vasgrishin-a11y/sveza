@@ -11,6 +11,8 @@ export type Data = Record<string, Row[]>;
 export type Scenario = "BASE" | "TM_RESTART" | "LAM_OUTAGE";
 export type Mode = "network" | "control";
 export interface Config {
+  settings?: import("./settings").VersionSettings;
+  demoRevision?: number;
   horizon?: "month" | "year";
   priceFactor?: number;
   supplyFactor?: number;
@@ -180,6 +182,9 @@ export interface PromiseLine {
   path: string[];
   shipped: number;
   cause: string;
+  sourceLoc?: string;
+  delivery?: string;
+  feasible?: boolean;
 }
 export interface Campaign {
   planningId?: string;
@@ -259,6 +264,17 @@ export interface Version {
   overrides: string[];
 }
 export interface Workspace {
+  planningImpact?: {
+    month: string;
+    hours: number;
+    operations: number;
+    beforeGood: number;
+    afterGood: number;
+    total: number;
+    conflicts: number;
+  };
+  productionOrders?: import("./production-orders").ProductionOrder[];
+  planningIssues?: string[];
   needsRecalculation?: boolean;
   approvedCalculation?: string;
   campaignPrograms?: Record<string, CampaignProgram>;

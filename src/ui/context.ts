@@ -9,7 +9,11 @@ import type {
 } from "../model/types";
 export interface UIState {
   months?: string[];
-  campaignRegistryOpen?:boolean;
+  otifDimension?: string;
+  quotaDimension?: string;
+  orderConfirmed?: boolean;
+  orderRequests?: boolean;
+  ganttCollapsed?: string[];
   plants?: string[];
   volumeYear?: string;
   financeYear?: string;

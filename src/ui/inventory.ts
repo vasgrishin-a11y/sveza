@@ -16,7 +16,7 @@ export function inventoryScreen(c: Context) {
   const { d, w, ui } = c,
     p = w.plan!,
     bp = budgetPlan(d)!;
-  const level = ui.stockLevel || "group",
+  const level = ui.stockLevel || "subgroup",
     echelon = ui.stockEchelon || "all",
     location = ui.stockLocation || "ALL";
   const item = (id: string) => d.item.find((i) => i.item === id);
@@ -83,7 +83,18 @@ export function inventoryScreen(c: Context) {
       ),
       (r) => r.slow,
     );
-  const controls = `<div class="inventory-controls"><label>Детализация<select id="stock-level">${[
+  const controls = `<div class="chip-list">${[
+    ["group", "Группы"],
+    ["subgroup", "Подгруппы"],
+    ["sku", "SKU"],
+  ]
+    .map(
+      ([id, l]) =>
+        `<button data-action="stock-level" data-id="${id}" aria-pressed="${level === id}">${l}</button>`,
+    )
+    .join(
+      "",
+    )}</div><div class="inventory-controls"><label>Детализация<select id="stock-level">${[
     ["group", "Группы"],
     ["subgroup", "Подгруппы"],
     ["location", "Склады"],
@@ -170,7 +181,7 @@ export function inventoryScreen(c: Context) {
       .join(
         "",
       )}</div><p class="panel-note">Начальные когорты учебного остатка: 65% свежие, 25% — 90 дней, 10% — 180 дней. Далее возраст и выбытие пересчитываются помесячно, а не задаются процентом на графике.</p>`,
-  )}</div><h3>Тепловая карта покрытия · ${level === "sku" ? "SKU" : level === "location" ? "склады" : "продуктовые направления"} × месяцы</h3><p class="panel-note">Покрытие = конечный остаток / среднесуточный расход месяца. Красный — ниже 3 дней, зелёный — 3–12, янтарный — выше 12. Отсутствие расхода выделено отдельно.</p><div class="table-wrap"><table class="coverage-heatmap">${th(["Разрез", ...months.map(month)])}<tbody>${groups
+  )}</div><h3>Тепловая карта покрытия · ${level === "sku" ? "SKU" : level === "location" ? "склады" : "продуктовые направления"} × месяцы</h3><p class="panel-note">Покрытие = конечный остаток / среднесуточный расход месяца. Красный — ниже 3 дней, зелёный — 3–12, янтарный — выше 12. Отсутствие расхода выделено отдельно.</p><div class="table-wrap"><table class="coverage-heatmap" data-no-selection>${th(["Разрез", ...months.map(month)])}<tbody>${groups
     .map(
       (g) =>
         `<tr><th scope="row">${esc(g)}</th>${months

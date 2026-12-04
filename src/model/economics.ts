@@ -1,3 +1,4 @@
+import { settingValue } from "./settings";
 import {
   num,
   sum,
@@ -105,7 +106,14 @@ export function businessEconomics(d: Data, p: Plan, c: Config): Plan {
         num(
           d.transport_cost_input.find((r) => r.lane === lane.lane)
             ?.cost_rub_uom,
-        ) * a.qty;
+        ) *
+        a.qty *
+        settingValue(d, c, "freight", {
+          ...lane,
+          month: a.month,
+          plant: a.plant,
+          loc: lane.to_loc,
+        });
       freight += value;
       costs[
         lane.transport_mode === "SEA"
