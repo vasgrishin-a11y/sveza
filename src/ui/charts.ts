@@ -6,6 +6,7 @@ export interface ChartSeries {
   color: string;
   line?: boolean;
   dashed?: boolean;
+  secondary?: boolean;
 }
 const labels = [
   "Янв",
@@ -40,22 +41,41 @@ export function monthlyChart(
     top = 20,
     plotW = 526,
     plotH = 156;
-  const values = series.flatMap((s) =>
-    s.values.filter((v): v is number => v !== null),
-  );
+  const values = series
+    .filter((s) => !s.secondary)
+    .flatMap((s) => s.values.filter((v): v is number => v !== null));
   const min = Math.min(0, ...values),
     max = Math.max(1, ...values),
     span = max - min;
   const y = (v: number) => top + ((max - v) / span) * plotH;
-  const x = (i: number) => left + ((i + 0.5) * plotW) / 12;
+  const indexes = MONTHS.map((m, i) => (mm.includes(m) ? i : -1)).filter(
+      (i) => i >= 0,
+    ),
+    count = Math.max(1, indexes.length);
+  const x = (i: number) => left + ((indexes.indexOf(i) + 0.5) * plotW) / count;
+  const rightMax = Math.max(
+    1,
+    ...series
+      .filter((s) => s.secondary)
+      .flatMap((s) => s.values.filter((v): v is number => v !== null)),
+  );
+  const secondaryY = (v: number) => top + (1 - v / rightMax) * plotH;
   const barSeries = series.filter((s) => !s.line);
-  const barW = Math.min(14, plotW / 12 / (barSeries.length + 1));
+  const barW = Math.min(14, plotW / count / (barSeries.length + 1));
   let svg = `<svg viewBox="0 0 ${width} ${height}" class="executive-chart" role="group" aria-label="${esc(title)}; ${esc(unit)}. Точные значения в таблице под графиком."><title>${esc(title)} · ${esc(unit)}</title><defs><pattern id="hatch-${id}" patternUnits="userSpaceOnUse" width="5" height="5"><rect width="5" height="5" fill="#e7ebf4"/><path d="M0 5L5 0" stroke="#6b7891" stroke-width="1"/></pattern></defs>`;
   for (let i = 0; i <= 4; i++) {
     const v = min + (span * i) / 4;
     svg += `<line x1="${left}" x2="${width - 16}" y1="${y(v)}" y2="${y(v)}" stroke="#e3e9f2"/><text x="${left - 8}" y="${y(v) + 4}" text-anchor="end">${fmt(v, Math.abs(v) < 10 ? 1 : 0)}</text>`;
   }
+  if (series.some((s) => s.secondary))
+    for (let i = 0; i <= 4; i++) {
+      const v = (rightMax * i) / 4;
+      svg += `<text x="${width - 2}" y="${secondaryY(v) + 4}" text-anchor="end">${fmt(v, 1)}</text>`;
+    }
   series.forEach((s, si) => {
+    const y = s.secondary
+      ? secondaryY
+      : (v: number) => top + ((max - v) / span) * plotH;
     svg += `<g class="chart-series" data-series="${si}">`;
     if (s.line) {
       let path = "";
@@ -89,14 +109,15 @@ export function monthlyChart(
           `<line x1="${x(Number(m.slice(5)) - 1)}" x2="${x(Number(m.slice(5)) - 1)}" y1="${top}" y2="${top + plotH}" stroke="#04143a" stroke-dasharray="2 4" opacity=".4"/>`,
       )
       .join("") + "</svg>";
-  return `<div class="chart-legend">${series.map((s, si) => `<button class="legend-toggle" data-action="toggle-series" data-id="${si}" aria-pressed="true"><i class="series-key ${s.line ? "line-key" : ""} ${s.dashed ? "dashed-key" : ""}" style="--series:${s.color}"></i>${esc(s.name)}</button>`).join("")}<span class="axis-unit">${esc(unit)}</span></div>${svg}<div class="month-axis" aria-label="Выбрать месяц графика">${labels
+  return `<div class="chart-legend">${series.map((s, si) => `<button class="legend-toggle" data-action="toggle-series" data-id="${si}" aria-pressed="true"><i class="series-key ${s.line ? "line-key" : ""} ${s.dashed ? "dashed-key" : ""}" style="--series:${s.color}"></i>${esc(s.name)}</button>`).join("")}<span class="axis-unit">${esc(unit)}</span></div>${svg}<div class="month-axis" style="grid-template-columns:repeat(${count},1fr)" aria-label="Выбрать месяц графика">${labels
     .map((m, i) => {
+      if (!indexes.includes(i)) return "";
       const value = "2027-" + String(i + 1).padStart(2, "0");
       return `<button data-action="month" data-id="${value}" aria-label="${month(value)}" aria-pressed="${mm.includes(value)}">${m}</button>`;
     })
     .join(
       "",
-    )}</div><details class="chart-data"><summary>Значения графика · ${esc(unit)}</summary><div class="table-wrap"><table><caption>${esc(title)} · 2027 · ${esc(unit)}</caption><thead><tr><th scope="col">Месяц</th>${series.map((s) => `<th scope="col">${esc(s.name)}</th>`).join("")}</tr></thead><tbody>${labels.map((m, i) => `<tr><th scope="row">${m}</th>${series.map((s) => `<td>${s.values[i] === null ? "Нет данных" : fmt(s.values[i]!, 1)}</td>`).join("")}</tr>`).join("")}</tbody></table></div></details>`;
+    )}</div><details class="chart-data"><summary>Значения графика · ${esc(unit)}</summary><div class="table-wrap"><table><caption>${esc(title)} · 2027 · ${esc(unit)}</caption><thead><tr><th scope="col">Месяц</th>${series.map((s) => `<th scope="col">${esc(s.name)}</th>`).join("")}</tr></thead><tbody>${labels.map((m, i) => (!indexes.includes(i) ? "" : `<tr><th scope="row">${m}</th>${series.map((s) => `<td>${s.values[i] === null ? "Нет данных" : fmt(s.values[i]!, 1)}</td>`).join("")}</tr>`)).join("")}</tbody></table></div></details>`;
 }
 export function chartPanel(
   id: string,

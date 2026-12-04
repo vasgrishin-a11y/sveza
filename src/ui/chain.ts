@@ -72,8 +72,12 @@ export function mountChain(c: Context, onNode: (id: string) => void) {
     unit: u,
     tm: "Перемещение",
     label: `${fmt(e.qty)} ${u}`,
+    details: Object.entries(e.products).map(
+      ([item, qty]) =>
+        `${c.d.item.find((i) => i.item === item)?.proddescr || item}: ${fmt(qty, 1)} ${u}`,
+    ),
     cost: sum(
-      c.w.plan!.allocations.filter((a) => inPeriod(a.month, c.ui)),
+      g.routes.flatMap((r) => r.allocations),
       (a) => {
         const ix = a.path.findIndex(
           (id, j) =>
@@ -138,6 +142,18 @@ export function mountChain(c: Context, onNode: (id: string) => void) {
       unit: p.unit,
       tm: "Поставка",
       label: `${fmt(p.qty)} ${p.unit}`,
+      details: c.w
+        .plan!.materials.filter(
+          (r) =>
+            inPeriod(r.month, c.ui) &&
+            r.loc.startsWith(p.plant + "_") &&
+            r.unit === p.unit &&
+            r.receipts > 0,
+        )
+        .map(
+          (r) =>
+            `${c.d.item.find((i) => i.item === r.item)?.proddescr || r.item}: ${fmt(r.receipts, 1)} ${r.unit}`,
+        ),
       cost: 0,
     });
   }

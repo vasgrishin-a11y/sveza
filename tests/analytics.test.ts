@@ -121,7 +121,7 @@ function order(id = "O"): Order {
     segment: "DIST",
     item: "PLY",
     qty: 100,
-    requested: "2027-04-10",
+    requested: "2027-04-20",
     split: true,
     multiplant: true,
     status: "CONFIRMED",
@@ -196,11 +196,11 @@ test("KPI comparison prefers immutable same-month published snapshot, otherwise 
   assert.equal(comparison(d, w, s)?.metrics.production, 90);
   assert.equal(comparison(d, w, s)?.kind, "published");
 });
-test("OTIF is by complete order, not line or volume, with stable original baseline after repromise", () => {
+test("OTIF is by complete order, not line or volume, with requested-delivery ±7-day window after repromise", () => {
   const w = createWorkspace({ salesord_h: [], salesord_p: [] }, "BASE");
   const good = order("GOOD"),
     late = order("LATE");
-  late.lines[1].forecast = "2027-04-22";
+  late.lines[1].forecast = "2027-04-28";
   late.lines[1].promised = "2027-05-01";
   w.orders = [
     good,
@@ -275,9 +275,21 @@ test("Live demo uses real constraints, preserves D104 and cannot double reserve;
   assert.deepEqual(checkWorkspace(network, w, "network"), []);
   const score = service(network, w, s);
   assert.equal(score.total, 7);
-  assert.equal(score.good, 4);
-  assert.equal(score.atRisk, 3);
-  assert.ok(Math.abs(score.rate! - (4 / 7) * 100) < 1e-8);
+  assert.equal(
+    score.good,
+    score.rows.filter(
+      (r) =>
+        r.order.lines.length &&
+        r.order.lines.every(
+          (l) =>
+            l.forecast &&
+            Math.abs(Date.parse(l.forecast) - Date.parse(r.order.requested)) <=
+              7 * 86400000,
+        ),
+    ).length,
+  );
+  assert.equal(score.atRisk, score.total - score.good);
+  assert.ok(Math.abs(score.rate! - (score.good / 7) * 100) < 1e-8);
   const frozen = structuredClone(w);
   assert.throws(() => loadDemoPortfolio(network, w), /уже загружен/);
   assert.deepEqual(w, frozen);

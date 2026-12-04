@@ -1,5 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
-import { boot, nav } from "./seed";
+import { boot, nav, month } from "./seed";
 import AxeBuilder from "@axe-core/playwright";
 const total = (page: Page) =>
   page
@@ -34,7 +34,7 @@ test("Multi-period filters drive network lanes, customer economics, products and
       .locator(`#customer-economics [data-customer="${customer}"]`)
       .getAttribute("data-revenue"),
   );
-  await page.locator('#volume-panel .month-axis [data-id="2027-03"]').click();
+  await month(page, "2027-03");
   await expect(page.locator(".busy-curtain")).toHaveCount(0, {
     timeout: 60000,
   });
@@ -109,6 +109,9 @@ test("Gantt enforces one factory and one month for global filters, links and nav
   await page.locator('[data-action="period-all"]').click();
   await page.locator('[data-action="period-close"]').click();
   await nav(page, "gantt");
+  await expect(page.locator(".gantt-op").first()).toBeVisible({
+    timeout: 60000,
+  });
   await expect(page.locator("#plant")).toHaveValue("KS");
   await expect(page.locator('#plant option[value="ALL"]')).toHaveCount(0);
   await expect(page.locator(".period-picker")).toHaveCount(0);

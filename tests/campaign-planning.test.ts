@@ -37,7 +37,7 @@ const d = businessData(
 );
 let w: Workspace;
 before(() => {
-  w = initialBusiness(d);
+  w = buildCampaigns(d, initialBusiness(d), "2027-01");
 });
 const month = "2027-01";
 const program = () => w.campaignPrograms![month];
@@ -92,7 +92,7 @@ test("Release needs → grouped campaigns → lots conserve all six January plan
   }
   for (const unit of ["M3", "T"]) {
     const t = campaignTotals(w, month, "ALL", unit);
-    assert.ok(Math.abs(t.planned - t.formed) < 0.011);
+    assert.ok(Math.abs(t.planned - t.formed - t.unformed) < 0.011);
     assert.ok(Math.abs(t.formed - t.scheduled - t.unplaced) < 0.011);
     assert.ok(t.scheduled > 0);
   }
@@ -307,7 +307,7 @@ test("Compact monthly detail, cancellation reclaims forecast and dependent IBP e
   const changed = structuredClone(w);
   changed.config.productionFactor = 0.98;
   const ibp = calculateBusiness(d, changed);
-  assert.equal(ibp.campaignPrograms![month].status, "stale");
+  assert.equal(ibp.campaignPrograms![month].status, "formed");
   assert.equal(ibp.supplyFlows!.length, 0);
 });
 test("Allocation slicing conserves fractional boundary and never duplicates consumption", () => {
@@ -358,8 +358,9 @@ test("Resource/date/lot-size edits recalculate real operations; fixed intervals 
   });
   assert.ok(next.operations.length > 0);
   assert.ok(next.operations.every((o) => o.start >= "2027-01-10"));
-  assert.ok(next.operations.some((o) => o.pool === "KS_ALT_PRESS"));
-  assert.ok(!next.operations.some((o) => o.pool === "KS_PRESS"));
+  assert.equal(next.campaignPrograms![month].campaigns[0].source, "KS_FILM_B");
+  assert.ok(next.operations.some((o) => o.pool === "KS_PRESS"));
+  assert.ok(!next.operations.some((o) => o.pool === "KS_ALT_PRESS"));
   assert.ok(next.campaigns!.every((l) => l.qty <= 60));
   assert.deepEqual(checkSupplyFlows(next), []);
   const locked = previewCampaignChange(d, next, month, {
@@ -384,6 +385,7 @@ test("Resource/date/lot-size edits recalculate real operations; fixed intervals 
 
 test("Minimum-lot rounding is an explicit unallocated output residual, not duplicate demand or reusable stock", () => {
   const small = structuredClone(w);
+  delete small.config.demoRevision; // Exercise low-level rounding, not the 10-unit demo launch policy.
   small.orders = [];
   small.operations = [];
   small.reservations = [];

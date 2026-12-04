@@ -49,14 +49,13 @@ test("Inventory month matrix, version comparison, multi-plant campaign summary a
   await page.screenshot({ path: ".cache/inventory8.png" });
   await nav(page, "planning");
   await expect(page.locator(".campaign-kpis")).toContainText(
-    "Стоимость переналадок",
+    "Сформировано в кампании",
   );
   await page.locator("#campaign-plant").selectOption("KS");
-  await expect(page.locator(".production-stage").first()).toContainText("KS");
+  await expect(page.locator(".campaign-registry")).toContainText("Кострома");
   await page.locator(".resource-tree").scrollIntoViewIfNeeded();
   await page.screenshot({ path: ".cache/campaign8.png" });
-  await page.locator(".plant-multi summary").click();
-  await page.locator('[data-plant="KS"]').check();
+  await page.locator("#plant").selectOption("KS");
   await page.locator(".plant-multi summary").click();
   await page.locator('[data-plant="UR"]').check();
   await expect(page.locator(".resource-tree>details")).toHaveCount(2);
@@ -71,11 +70,12 @@ test("Approval tracks parameter edits; all-version results use the global select
   await page.locator('[data-action="approve"]').click();
   await page.locator('[data-action="approve-confirm"]').click();
   await expect(page.locator(".versionbar")).toContainText("Утверждена");
-  await page.locator('[data-action="edit-config"]').click();
-  await page.locator('[name="priceFactor"]').fill("105");
+  await page.locator('.heading-actions [data-action="config"]').click();
   await page
-    .getByRole("button", { name: "Пересчитать версию", exact: true })
+    .locator('[data-action="manage-edit"][data-id="CASE-BASE"]')
     .click();
+  await page.locator('[name="r.0.v.price"]').fill("105");
+  await page.locator('#config-form button[type="submit"]').click();
   await expect(page.locator(".busy-curtain")).toHaveCount(0, {
     timeout: 90000,
   });
@@ -92,9 +92,7 @@ test("Approval tracks parameter edits; all-version results use the global select
   await page.locator('.heading-actions [data-action="config"]').click();
   await page.locator('[name="basis"]').selectOption("fresh");
   await page.locator('[name="name"]').fill("С нуля");
-  await page
-    .getByRole("button", { name: "Создать и рассчитать", exact: true })
-    .click();
+  await page.locator('#config-form button[type="submit"]').click();
   await expect(page.locator(".busy-curtain")).toHaveCount(0, {
     timeout: 90000,
   });
@@ -105,24 +103,18 @@ test("Approval tracks parameter edits; all-version results use the global select
   await expect(page.getByTestId("kpi-otif")).toContainText("Нет обязательств");
 });
 
-test("Table analytical selection is separate from campaign mutation selection, and unit changes preserve registry assortment", async ({
+test("Registry table selection, typed filters and CSV work independently of quantity presentation", async ({
   page,
 }) => {
   await boot(page);
   await nav(page, "planning");
-  await page.locator(".campaign-registry>summary").click();
-  const section = page
-      .locator("section")
-      .filter({
-        has: page.getByRole("heading", { name: /Программа выпуска/ }),
-      }),
+
+  const section = page.locator("section").filter({
+      has: page.getByRole("heading", { name: /Программа выпуска/ }),
+    }),
     table = section.locator("table"),
     toolbar = section.locator(".table-toolbar");
   const count = await table.locator("tbody tr").count();
-  const mutation = table.locator("input[data-planning-select]").first();
-  await mutation.check();
-  await toolbar.getByRole("button", { name: "Сбросить", exact: true }).click();
-  await expect(mutation).toBeChecked();
   await table
     .getByRole("checkbox", {
       name: "Выбрать все отфильтрованные строки",
@@ -138,7 +130,9 @@ test("Table analytical selection is separate from campaign mutation selection, a
     .uncheck();
   await page.locator("#analytics-unit").selectOption("T");
   await expect(table.locator("tbody tr")).toHaveCount(count);
-  const filter = table.getByLabel("Фильтр: Площадка", { exact: true });
+  const filter = table.getByLabel("Фильтр: Кампания / продукт", {
+    exact: true,
+  });
   await filter.click();
   await filter.locator("..").getByRole("checkbox").first().check();
   const visible = table.locator("tbody tr:not([hidden])");

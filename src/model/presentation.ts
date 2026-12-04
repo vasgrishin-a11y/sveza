@@ -248,7 +248,9 @@ export function isApproved(w: Workspace) {
     w.approvedCalculation === w.calculatedAt &&
     !!w.plan &&
     Object.keys({ ...w.config, ...w.plan.config }).every(
-      (k) => (w.config as any)[k] === (w.plan!.config as any)[k],
+      (k) =>
+        JSON.stringify((w.config as any)[k]) ===
+        JSON.stringify((w.plan!.config as any)[k]),
     )
   );
 }

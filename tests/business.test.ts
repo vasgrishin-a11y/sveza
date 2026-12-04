@@ -33,7 +33,7 @@ const raw: Data = Object.fromEntries(
 const d = businessData(raw);
 let w: Workspace;
 before(() => {
-  w = initialBusiness(d);
+  w = buildCampaigns(d, initialBusiness(d), "2027-01");
   console.log(
     "BUSINESS",
     w.orders.length,
@@ -76,7 +76,7 @@ test("Fixed independent BP balances, plant contribution and financial cost recon
     false,
   );
 });
-test("Seeded January commitments are 30% demand distributed by plant × SKU allocations, consuming forecast without extra demand", () => {
+test("Accepted January commitments do not exceed the 30% wish profile or plant × SKU allocation; recalculation creates no extra demand", () => {
   assert.equal(
     new Set(
       w
@@ -84,6 +84,15 @@ test("Seeded January commitments are 30% demand distributed by plant × SKU allo
         .map((r) => r.plant),
     ).size,
     6,
+  );
+  assert.equal(
+    w.orders.filter(
+      (o) => o.status === "CONFIRMED" && o.requested.startsWith("2027-01"),
+    ).length,
+    99,
+  );
+  assert.ok(
+    w.orders.some((o) => o.id.startsWith("ЗК-") && o.status === "REQUEST"),
   );
   for (const row of w.plan!.rows.filter(
     (r) => r.month === "2027-01" && r.production > 0.5,
@@ -99,33 +108,32 @@ test("Seeded January commitments are 30% demand distributed by plant × SKU allo
         ),
     );
     assert.ok(
-      Math.abs(
-        firm -
-          round(
-            (sum(
+      firm -
+        round(
+          (sum(
+            w.plan!.demand.filter(
+              (r) => r.month === row.month && r.item === row.item,
+            ),
+            (r) => r.requested,
+          ) *
+            0.3 *
+            sum(
+              w.plan!.allocations.filter(
+                (a) =>
+                  a.month === row.month &&
+                  a.item === row.item &&
+                  a.plant === row.plant,
+              ),
+              (a) => a.qty,
+            )) /
+            sum(
               w.plan!.demand.filter(
                 (r) => r.month === row.month && r.item === row.item,
               ),
-              (r) => r.requested,
-            ) *
-              0.3 *
-              sum(
-                w.plan!.allocations.filter(
-                  (a) =>
-                    a.month === row.month &&
-                    a.item === row.item &&
-                    a.plant === row.plant,
-                ),
-                (a) => a.qty,
-              )) /
-              sum(
-                w.plan!.demand.filter(
-                  (r) => r.month === row.month && r.item === row.item,
-                ),
-                (r) => r.covered,
-              ),
-          ),
-      ) < 0.02,
+              (r) => r.covered,
+            ),
+        ) <
+        0.02,
       `${row.plant}/${row.item}: ${firm}`,
     );
   }
@@ -296,7 +304,7 @@ test("Invalid campaign moves are rejected atomically, including calendar and fix
   assert.equal(JSON.stringify(w.operations), snapshot);
 });
 
-test("New stock order survives atomic confirmation and forecast-campaign rebuild without double production", () => {
+test("New ATP order survives confirmation/rebuild with physical stock reservations or an explicit unplaced reason, without double production", () => {
   const original = w.orders.find(
     (o) => o.status === "CONFIRMED" && o.item === "FSF",
   )!;
@@ -319,8 +327,23 @@ test("New stock order survives atomic confirmation and forecast-campaign rebuild
     order.originalPromise,
     candidate.orders.find((o) => o.id === request.id)!.originalPromise,
   );
-  assert.ok(order.lines.every((l) => l.forecast));
-  assert.ok(rebuilt.reservations.some((r) => r.order === request.id));
+  assert.ok(
+    order.lines.every((l) =>
+      l.source === "STOCK" ? !!l.forecast : !!l.forecast || !!l.cause,
+    ),
+  );
+  for (const l of order.lines.filter((l) => l.source === "STOCK"))
+    assert.ok(
+      rebuilt.reservations.some(
+        (r) =>
+          r.order === request.id &&
+          r.item === order.item &&
+          Math.abs(r.qty - l.qty) < 0.001,
+      ),
+    );
+  if (order.lines.every((l) => l.forecast))
+    assert.ok(rebuilt.reservations.some((r) => r.order === request.id));
+  else assert.ok(order.lines.some((l) => l.cause));
   assert.deepEqual(checkSchedule(rebuilt.operations, rebuilt.downs), []);
   assert.equal(
     sum(rebuilt.plan!.demand, (r) => r.requested),

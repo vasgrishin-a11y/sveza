@@ -1,3 +1,8 @@
+import { calculateIBP } from "./ibp";
+import { defaults } from "./types";
+import { defaultSettings } from "./settings";
+import { simplifyProduction, calibrateCalendars } from "./processes";
+import { applySettings, settingValue } from "./settings";
 import { num, type Data, type Config, type Plan, round } from "./types";
 /** Explicit, deterministic teaching dataset. Original CSV network stays available
  * to the specification tests; these named modifications drive the business demo. */
@@ -167,10 +172,21 @@ export function businessData(source: Data): Data {
       })),
     );
   }
-  return d;
+  const simplified = simplifyProduction(d),
+    config = {
+      ...defaults("TM_RESTART"),
+      month: "2027-01",
+      horizon: "year" as const,
+      settings: defaultSettings(),
+    };
+  return calibrateCalendars(
+    simplified,
+    calculateIBP(applySettings(simplified, config), config, []),
+  );
 }
 export function configuredData(d: Data, c: Config): Data {
   if (!d.business_settings) return d;
+  d = applySettings(d, c);
   const applies = (r: Record<string, string>) =>
     (c.horizon === "year" || r.date?.startsWith(c.month)) &&
     (c.plant === "ALL" ||
@@ -203,6 +219,75 @@ export function monthlySchedulingData(
   w: import("./types").Workspace,
   month: string,
 ): Data {
+  d = {
+    ...d,
+    capacity_model_notes: d.capacity_model_notes.map((r) => {
+      const cap = num(
+        d.rescapacity.find(
+          (c) =>
+            c.res === r.res &&
+            c.scenario === w.scenario &&
+            c.date.startsWith(month),
+        )?.netavailbucketcapacity,
+      );
+      return {
+        ...r,
+        equivalent_parallel_units: String(
+          Math.max(1, Math.ceil(cap / (22 * 24))),
+        ),
+      };
+    }),
+    stock_levels: d.stock_levels.map((r) => ({
+      ...r,
+      min_qty: String(
+        num(r.min_qty) * settingValue(d, w.config, "safety", { ...r, month }),
+      ),
+      target_qty: String(
+        num(r.target_qty) *
+          settingValue(d, w.config, "target", { ...r, month }),
+      ),
+    })),
+    shipqty_constraints: d.shipqty_constraints.map((r) => {
+      const lane = d.tlane_prod.find((l) => l.lane === r.lane);
+      return {
+        ...r,
+        max_per_day: String(
+          num(r.max_per_day) *
+            settingValue(d, w.config, "throughput", {
+              ...lane,
+              ...r,
+              month,
+              plant: lane?.from_loc?.split("_")[0] || "",
+              loc: lane?.to_loc || "",
+            }),
+        ),
+      };
+    }),
+    transport_cost_input: d.transport_cost_input.map((r) => ({
+      ...r,
+      lead_days: String(
+        num(r.lead_days) *
+          settingValue(d, w.config, "leadtime", {
+            ...r,
+            month,
+            plant: r.from_loc.split("_")[0],
+            loc: r.to_loc,
+          }),
+      ),
+    })),
+    routing_operation: d.routing_operation.map((r) => {
+      const ctx = { ...r, month, plant: r.loc };
+      return {
+        ...r,
+        duration: String(
+          num(r.duration) / settingValue(d, w.config, "speed", ctx),
+        ),
+        setupduration: String(
+          num(r.setupduration) * settingValue(d, w.config, "setup", ctx),
+        ),
+      };
+    }),
+  };
   if (!d.business_settings || !w.plan) return d;
   const stock = new Map<
     string,

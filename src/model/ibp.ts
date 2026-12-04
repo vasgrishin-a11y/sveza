@@ -1,3 +1,4 @@
+import { settingValue } from "./settings";
 import {
   type Data,
   type Row,
@@ -181,6 +182,20 @@ export function calculateIBP(
     d.demand_stream.map((r) => [r.dmdstream, num(r.priority)]),
   );
   for (const month of months) {
+    for (const r of d.stock_levels)
+      stockMin.set(
+        key(r.loc, r.item),
+        num(r.min_qty) * settingValue(d, config, "safety", { ...r, month }),
+      );
+    const laneFactor = (parameter: string, lane: import("./types").Row) =>
+      settingValue(d, config, parameter, {
+        ...lane,
+        month,
+        plant: lane.from_loc.split("_")[0],
+        loc: lane.to_loc,
+      });
+    const warehouseFactor = (parameter: string, loc: string, item = "") =>
+      settingValue(d, config, parameter, { month, loc, item });
     const changed = config.horizon === "year" || month === config.month;
     const capFactor = changed ? config.capacityFactor : 1;
     const costFactor = changed ? config.costFactor : 1;
@@ -315,8 +330,22 @@ export function calculateIBP(
       const lots = Math.ceil((q - EPS) / num(v.prodvermaxlotsize));
       for (const c of caps.get(id) || []) {
         const h =
-          (q * num(c.qty_hours)) / num(c.output_basis) +
-          lots * num(c.setup_hours);
+          (q * num(c.qty_hours)) /
+            num(c.output_basis) /
+            settingValue(d, config, "speed", {
+              month,
+              plant: s.loc,
+              res: c.res,
+              item: s.item,
+            }) +
+          lots *
+            num(c.setup_hours) *
+            settingValue(d, config, "setup", {
+              month,
+              plant: s.loc,
+              res: c.res,
+              item: s.item,
+            });
         if ((state.hours.get(c.res) || 0) + EPS < h) {
           lastReason = `Мощность ${c.res}`;
           lastConstraint = {
@@ -376,8 +405,22 @@ export function calculateIBP(
           unit: items.get(item)!.baseuom,
         });
     }
+    const userPriority = (r: Record<string, string>) => {
+      const i =
+        config.settings?.priorities.findIndex(
+          (p) =>
+            p.id ===
+            (p.kind === "segment"
+              ? r.dmdstream
+              : p.kind === "client"
+                ? r.loc
+                : r.item),
+        ) ?? -1;
+      return i < 0 ? 1000 : i;
+    };
     demand.sort(
       (a, b) =>
+        userPriority(a) - userPriority(b) ||
         (a.dmdstream === config.prioritySegment
           ? 0
           : priorities.get(a.dmdstream) || 9) -
@@ -464,7 +507,13 @@ export function calculateIBP(
               source: s?.prodsource || "",
               path,
               cost:
-                c + sum(path, (l) => num(transport.get(l.lane)?.cost_rub_uom)),
+                c +
+                sum(
+                  path,
+                  (l) =>
+                    num(transport.get(l.lane)?.cost_rub_uom) *
+                    laneFactor("freight", l),
+                ),
             });
           }
       }
@@ -510,6 +559,13 @@ export function calculateIBP(
         }
         const price =
           (sales.get(key(r.loc, r.item)) || 0) *
+          settingValue(d, config, "price", {
+            month,
+            item: r.item,
+            customer: r.loc,
+            segment: r.dmdstream,
+            plant: c.plant,
+          }) *
           (changed &&
           affects(c.plant) &&
           (config.group === "ALL" ||
@@ -532,7 +588,9 @@ export function calculateIBP(
         for (const lane of c.path) {
           const free = Math.max(
             0,
-            num(shipLimits.get(lane.lane)?.max_per_day) * days -
+            num(shipLimits.get(lane.lane)?.max_per_day) *
+              laneFactor("throughput", lane) *
+              days -
               (state.lanes.get(lane.lane) || 0),
           );
           if (free < max - EPS) {
@@ -555,7 +613,9 @@ export function calculateIBP(
           if (!wh) continue;
           const free = Math.max(
             0,
-            num(wh.max_throughput_day) * days -
+            num(wh.max_throughput_day) *
+              warehouseFactor("throughput", wh.loc) *
+              days -
               (state.lanes.get("WH|" + lane.to_loc + "|" + r.unit) || 0),
           );
           if (free < max - EPS) {
@@ -646,7 +706,17 @@ export function calculateIBP(
           source: c.source || "STOCK",
           path: [c.origin, ...c.path.map((l) => l.to_loc)],
           cost: c.cost * max,
-          margin: ((sales.get(key(r.loc, r.item)) || 0) - c.cost) * max,
+          margin:
+            ((sales.get(key(r.loc, r.item)) || 0) *
+              settingValue(d, config, "price", {
+                month,
+                item: r.item,
+                customer: r.loc,
+                segment: r.dmdstream,
+                plant: c.plant,
+              }) -
+              c.cost) *
+            max,
           segment: r.dmdstream,
           item: r.item,
           month,
@@ -702,16 +772,22 @@ export function calculateIBP(
         rootUnit = policy.unit;
         const days = new Date(2027, Number(month.slice(5)), 0).getDate();
         const shipFree =
-          num(shipLimits.get(lane.lane)?.max_per_day) * days -
+          num(shipLimits.get(lane.lane)?.max_per_day) *
+            laneFactor("throughput", lane) *
+            days -
           (state.lanes.get(lane.lane) || 0);
         const wh = d.warehouse_limits.find(
           (w) => w.loc === policy.loc && w.uom === policy.unit,
         );
         const free =
-          (wh ? num(wh.max_throughput_day) * days : Infinity) -
+          (wh
+            ? num(wh.max_throughput_day) *
+              warehouseFactor("throughput", wh.loc) *
+              days
+            : Infinity) -
           (state.lanes.get("WH|" + policy.loc + "|" + policy.unit) || 0);
         const space = wh
-          ? num(wh.max_volume) -
+          ? num(wh.max_volume) * warehouseFactor("storage", wh.loc) -
             sum(
               [...state.stock].filter(
                 ([k]) =>

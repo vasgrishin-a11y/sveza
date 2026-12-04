@@ -1,3 +1,5 @@
+import { productionSignature } from "./production-orders";
+import { orderOTIF, transitDays } from "./order-service";
 import { campaignEconomics } from "./economics";
 import {
   ensureProgram,
@@ -183,6 +185,8 @@ function buildMonth(d: Data, input: Workspace, month: string): Workspace {
   // A fresh monthly opening snapshot replaces previous detailed ledgers. Annual
   // balances stay in IBP. Missing daily output is explicit, not rolled forward.
   w.operations = [];
+  w.planningIssues = [];
+  delete w.planningImpact;
   w.reservations = [];
   w.campaigns = [];
   w.reconciliation = [];
@@ -193,14 +197,10 @@ function buildMonth(d: Data, input: Workspace, month: string): Workspace {
   );
   for (const o of w.orders.filter((o) => o.status === "CONFIRMED"))
     for (const l of o.lines) {
-      const prior = w.campaignPrograms?.[l.promised.slice(0, 7)];
-      if (
-        !l.promised.startsWith(month) &&
-        prior?.status === "scheduled" &&
-        prior.fingerprint === programFingerprint(w, prior.month)
-      )
-        continue;
+      if (!l.promised.startsWith(month)) continue;
       l.forecast = "";
+      l.delivery = "";
+      l.feasible = true;
       l.ready = "";
       l.cause = l.promised.startsWith(month)
         ? ""
@@ -212,7 +212,7 @@ function buildMonth(d: Data, input: Workspace, month: string): Workspace {
     for (const line of order.lines.filter(
       (l) => l.source === "STOCK" && l.promised.startsWith(month),
     )) {
-      const loc = line.plant + "_FG";
+      const loc = line.sourceLoc || line.plant + "_FG";
       const stock =
         sum(
           d.inventory_sp.filter(
@@ -254,7 +254,12 @@ function buildMonth(d: Data, input: Workspace, month: string): Workspace {
         date: month + "-01",
       });
       line.ready = month + "-01";
-      line.forecast = line.promised;
+      line.forecast = [
+        month + "-01",
+        addDays(order.requested, -transitDays(d, line.path, order.item)),
+      ]
+        .sort()
+        .at(-1)!;
       line.cause = "";
     }
   const program = ensureProgram(d, w, month);
@@ -264,8 +269,12 @@ function buildMonth(d: Data, input: Workspace, month: string): Workspace {
   w.supplyFlows = [];
   w.productionOutputs = [];
   let sequence = 0;
-  for (const group of [...program.campaigns].sort(
-    (a, b) => a.sequence - b.sequence,
+  for (const group of [...program.campaigns].sort((a, b) =>
+    w.config.demoRevision
+      ? Number(!a.assignments.some((x) => x.kind === "order")) -
+          Number(!b.assignments.some((x) => x.kind === "order")) ||
+        a.sequence - b.sequence
+      : a.sequence - b.sequence,
   )) {
     let remaining = group.qty,
       offset = 0;
@@ -381,9 +390,12 @@ function buildMonth(d: Data, input: Workspace, month: string): Workspace {
         line.forecast = "";
         line.cause =
           assigned.find((c) => c.reason)?.reason ||
-          "Месячный выпуск меньше обязательства";
+          "Не сформировано / не размещено: проверьте минимум, кратность кампании и ресурсное окно";
       } else {
-        line.forecast = [line.promised, addDays(line.ready || month + "-01", 1)]
+        line.forecast = [
+          addDays(order.requested, -transitDays(d, line.path, order.item)),
+          addDays(line.ready || month + "-01", 1),
+        ]
           .sort()
           .at(-1)!;
         line.cause =
@@ -465,6 +477,268 @@ function buildMonth(d: Data, input: Workspace, month: string): Workspace {
   }
   program.resourceSummaries = [...resourceRows.values()];
   deriveStages(w, d);
+  rebuildDispatch(d, w, month);
+  const errors = checkSchedule(w.operations, w.downs);
+  if (errors.length) throw new Error(errors.slice(0, 4).join("; "));
+  for (const old of input.operations.filter(
+    (o) => o.fixed && o.start.startsWith(month),
+  )) {
+    const replacement = w.operations.find((o) => o.id === old.id);
+    if (
+      !replacement ||
+      replacement.start !== old.start ||
+      replacement.end !== old.end ||
+      replacement.res !== old.res
+    )
+      throw new Error(
+        "Пересчёт изменяет фиксированные операции; снимите фиксацию",
+      );
+  }
+  for (const order of monthOrders)
+    for (const line of order.lines.filter((l) => l.promised.startsWith(month)))
+      line.delivery = line.forecast
+        ? addDays(line.forecast, transitDays(d, line.path, order.item))
+        : "";
+  campaignEconomics(w, month);
+  for (const p of w.productionOrders || [])
+    if (
+      p.month === month &&
+      p.signature !==
+        productionSignature(
+          w,
+          p.requirements.map((r) => r.operationId),
+        )
+    )
+      p.status = "STALE";
+  w.campaignOriginal = structuredClone(w.operations);
+  return w;
+}
+export function moveCampaign(
+  w: Workspace,
+  batch: string,
+  hours: number,
+  cascade: boolean,
+  d?: Data,
+): Workspace {
+  const next = structuredClone(w),
+    selected = new Set(
+      next.operations.filter((o) => o.batch === batch).map((o) => o.id),
+    );
+  if (!selected.size) throw new Error("Кампания не найдена");
+  if (cascade || w.config.demoRevision) {
+    let changed = true;
+    while (changed) {
+      changed = false;
+      for (const o of next.operations)
+        if (
+          (selected.has(o.predecessor) ||
+            (o.dependencies || []).some((id) => selected.has(id))) &&
+          !selected.has(o.id)
+        ) {
+          selected.add(o.id);
+          changed = true;
+        }
+    }
+  }
+  for (const o of next.operations.filter((o) => selected.has(o.id))) {
+    if (o.fixed) throw new Error("Есть зафиксированные операции");
+    o.start = new Date(Date.parse(o.start + "Z") + hours * H)
+      .toISOString()
+      .slice(0, 16);
+    o.end = new Date(Date.parse(o.end + "Z") + hours * H)
+      .toISOString()
+      .slice(0, 16);
+  }
+  if (!d) throw new Error("Для сдвига необходим календарь и параметры версии");
+  const moved = next.operations.filter((o) => selected.has(o.id));
+  for (const o of moved) {
+    const c = next.campaigns?.find((c) => c.id === o.batch);
+    if (!c || !o.start.startsWith(c.month) || !o.end.startsWith(c.month))
+      throw new Error("Сдвиг за границы месяца требует пересчёта IBP");
+  }
+  const materialIssues: string[] = [];
+  for (const f of next.supplyFlows || []) {
+    const from = next.operations.find((o) => o.id === f.from),
+      to = next.operations.find((o) => o.id === f.to);
+    if (from) f.available = from.end;
+    if (to) f.needed = to.start;
+    if (f.available > f.needed)
+      materialIssues.push(
+        "Материал " + f.item + ": готовность позже потребности",
+      );
+  }
+  for (const o of moved) {
+    const campaign = next.campaignPrograms?.[
+      o.start.slice(0, 7)
+    ]?.campaigns.find((c) => c.id === o.planningId);
+    const incoming = (next.supplyFlows || [])
+      .filter((f) => f.to === o.id)
+      .map((f) => f.available);
+    const preds = [o.predecessor, ...(o.dependencies || [])].map(
+      (id) => next.operations.find((p) => p.id === id)?.end || "",
+    );
+    o.materialDate =
+      [
+        campaign?.earliest ? campaign.earliest + "T00:00" : "",
+        ...incoming,
+        ...preds,
+      ]
+        .sort()
+        .at(-1) || o.start.slice(0, 7) + "-01T00:00";
+  }
+  const issues = [
+    ...checkSchedule(next.operations, next.downs),
+    ...materialIssues,
+  ];
+  for (const o of moved) {
+    const row = d.daily_calendar.find(
+      (r) =>
+        r.scenario === next.scenario &&
+        r.res === o.pool &&
+        r.date === o.start.slice(0, 10),
+    );
+    const units = Math.max(
+      1,
+      num(
+        d.capacity_model_notes.find((r) => r.res === o.pool)
+          ?.equivalent_parallel_units,
+      ),
+    );
+    const end =
+      Date.parse(o.start.slice(0, 10) + "T00:00Z") +
+      Math.min(24, num(row?.available_hours) / units) * H;
+    if (!row || num(row.available_hours) <= 0 || Date.parse(o.end + "Z") > end)
+      issues.push(
+        "Ресурс " + o.pool + ": выход за рабочее окно " + o.start.slice(0, 10),
+      );
+  }
+  if (!w.config.demoRevision && issues.length)
+    throw new Error("Сдвиг отклонён: " + issues.slice(0, 3).join("; "));
+  next.planningIssues = issues;
+  for (const c of next.campaigns || [])
+    if (next.operations.some((o) => selected.has(o.id) && o.batch === c.id))
+      c.ready =
+        next.operations
+          .filter((o) => o.batch === c.id)
+          .map((o) => o.end.slice(0, 10))
+          .sort()
+          .at(-1) || "";
+  for (const o of next.orders.filter((o) => o.status === "CONFIRMED"))
+    for (const l of o.lines) {
+      const cc = next.campaigns?.filter(
+        (c) =>
+          (c.assignments?.some((a) => a.lineId === l.id) ||
+            c.orderId === o.id) &&
+          c.plant === l.plant,
+      );
+      if (cc?.length && cc.some((c) => moved.some((op) => op.batch === c.id))) {
+        const covered = sum(cc, (c) =>
+          c.scheduled
+            ? sum(
+                c.assignments?.filter((a) => a.lineId === l.id) || [],
+                (a) => a.qty,
+              )
+            : 0,
+        );
+        l.feasible = issues.length === 0;
+        const ready =
+          cc
+            .map((c) => c.ready)
+            .sort()
+            .at(-1) || "";
+        l.ready = ready;
+        l.forecast = ready && covered >= l.qty - 0.011 ? addDays(ready, 1) : "";
+        l.delivery = l.forecast
+          ? addDays(l.forecast, transitDays(d, l.path, o.item))
+          : "";
+        l.cause = issues.length
+          ? "Ручной вариант: конфликты мощности / материалов. Прогноз условный."
+          : "Ручной вариант: цепочка перестроена; требуется подтверждение логистики";
+      }
+    }
+  // A sequence-dependent transition cannot be moved across its resource neighbour.
+  for (const res of new Set(moved.map((o) => o.res))) {
+    const before = w.operations
+      .filter((o) => o.res === res)
+      .sort((a, b) => a.start.localeCompare(b.start))
+      .map((o) => o.id)
+      .join("|");
+    const after = next.operations
+      .filter((o) => o.res === res)
+      .sort((a, b) => a.start.localeCompare(b.start))
+      .map((o) => o.id)
+      .join("|");
+    if (before !== after) {
+      const message =
+        "Изменение последовательности " +
+        res +
+        " требует пересчёта межпродуктовых переходов";
+      if (!w.config.demoRevision) throw new Error(message);
+      next.planningIssues!.push(message);
+    }
+  }
+  deriveStages(next, d);
+  const month = moved[0]?.start.slice(0, 7);
+  if (month && next.campaignPrograms?.[month])
+    next.campaignPrograms[month].status = "stale";
+  if (month) rebuildDispatch(d, next, month);
+  next.planningIssues = [...new Set(next.planningIssues)];
+  if (next.planningIssues.length)
+    for (const o of next.orders.filter((o) => o.status === "CONFIRMED"))
+      for (const l of o.lines) {
+        const affected = next.campaigns?.some(
+          (c) =>
+            c.assignments?.some((a) => a.lineId === l.id) &&
+            moved.some((op) => op.batch === c.id),
+        );
+        if (affected) {
+          l.feasible = false;
+          l.cause =
+            "Ручной вариант не выполним без устранения конфликтов: " +
+            next.planningIssues.slice(0, 3).join("; ");
+        }
+      }
+  for (const p of next.productionOrders || [])
+    if (
+      p.signature !==
+      productionSignature(
+        next,
+        p.requirements.map((r) => r.operationId),
+      )
+    )
+      p.status = "STALE";
+  const monthOrders = (workspace: Workspace) =>
+    workspace.orders.filter(
+      (o) => o.status === "CONFIRMED" && o.requested.startsWith(month),
+    );
+  next.planningImpact = {
+    month,
+    hours,
+    operations: moved.length,
+    beforeGood: monthOrders(w).filter((o) => orderOTIF(d, o).good).length,
+    afterGood: monthOrders(next).filter((o) => orderOTIF(d, o).good).length,
+    total: monthOrders(next).length,
+    conflicts: next.planningIssues.length,
+  };
+  next.revision++;
+  return next;
+}
+
+/** Rebuild the monthly edge/day and warehouse ledgers from all commitments,
+ * including untouched orders. A manual move may not bypass dispatch limits. */
+function rebuildDispatch(d: Data, w: Workspace, month: string) {
+  const monthEnd = new Date(
+    Number(month.slice(0, 4)),
+    Number(month.slice(5)),
+    0,
+  )
+    .toISOString()
+    .slice(0, 10);
+  const monthOrders = w.orders.filter(
+    (o) =>
+      o.status === "CONFIRMED" &&
+      o.lines.some((l) => l.promised.startsWith(month)),
+  );
   // Dispatch limits are checked on every edge/day; order promises are NOT moved.
   w.campaignDispatch = [];
   const traffic = new Map<string, number>();
@@ -540,153 +814,10 @@ function buildMonth(d: Data, input: Workspace, month: string): Workspace {
         l.cause =
           "Ограничение доступной даты выпуска / дневной пропускной способности маршрута";
     }
-  const errors = checkSchedule(w.operations, w.downs);
-  if (errors.length) throw new Error(errors.slice(0, 4).join("; "));
-  for (const old of input.operations.filter(
-    (o) => o.fixed && o.start.startsWith(month),
-  )) {
-    const replacement = w.operations.find((o) => o.id === old.id);
-    if (
-      !replacement ||
-      replacement.start !== old.start ||
-      replacement.end !== old.end ||
-      replacement.res !== old.res
-    )
-      throw new Error(
-        "Пересчёт изменяет фиксированные операции; снимите фиксацию",
-      );
-  }
-  campaignEconomics(w, month);
-  w.campaignOriginal = structuredClone(w.operations);
-  return w;
-}
-export function moveCampaign(
-  w: Workspace,
-  batch: string,
-  hours: number,
-  cascade: boolean,
-  d?: Data,
-): Workspace {
-  const next = structuredClone(w),
-    selected = new Set(
-      next.operations.filter((o) => o.batch === batch).map((o) => o.id),
-    );
-  if (!selected.size) throw new Error("Кампания не найдена");
-  if (cascade) {
-    let changed = true;
-    while (changed) {
-      changed = false;
-      for (const o of next.operations)
-        if (
-          (selected.has(o.predecessor) ||
-            (o.dependencies || []).some((id) => selected.has(id))) &&
-          !selected.has(o.id)
-        ) {
-          selected.add(o.id);
-          changed = true;
-        }
-    }
-  }
-  for (const o of next.operations.filter((o) => selected.has(o.id))) {
-    if (o.fixed) throw new Error("Есть зафиксированные операции");
-    o.start = new Date(Date.parse(o.start + "Z") + hours * H)
-      .toISOString()
-      .slice(0, 16);
-    o.end = new Date(Date.parse(o.end + "Z") + hours * H)
-      .toISOString()
-      .slice(0, 16);
-  }
-  if (!d)
-    throw new Error("Для сдвига необходим календарь и параметры версии");
-  const moved = next.operations.filter((o) => selected.has(o.id));
-  for (const o of moved) {
-    const c = next.campaigns?.find((c) => c.id === o.batch);
-    if (!c || !o.start.startsWith(c.month) || !o.end.startsWith(c.month))
-      throw new Error("Сдвиг за границы месяца требует пересчёта IBP");
-    const row = d.daily_calendar.find(
-      (r) =>
-        r.scenario === next.scenario &&
-        r.res === o.pool &&
-        r.date === o.start.slice(0, 10),
-    );
-    const units = Math.max(
-      1,
-      num(
-        d.capacity_model_notes.find((r) => r.res === o.pool)
-          ?.equivalent_parallel_units,
-      ),
-    );
-    const applies =
-      (next.config.plant === "ALL" || o.plant === next.config.plant) &&
-      (next.config.horizon === "year" || o.start.startsWith(next.config.month));
-    const factor = applies ? next.config.capacityFactor : 1,
-      n = Math.ceil(units * Math.max(1, factor));
-    const open = Date.parse(o.start.slice(0, 10) + "T00:00Z"),
-      close = open + Math.min(24, (num(row?.available_hours) * factor) / n) * H;
-    if (Date.parse(o.end + "Z") > close || Date.parse(o.start + "Z") < open)
-      throw new Error("Сдвиг выходит за доступное рабочее окно");
-  }
-  const issues = checkSchedule(next.operations, next.downs);
-  if (issues.length)
-    throw new Error("Сдвиг отклонён: " + issues.slice(0, 3).join("; "));
-  for (const c of next.campaigns || [])
-    if (next.operations.some((o) => selected.has(o.id) && o.batch === c.id))
-      c.ready =
-        next.operations
-          .filter((o) => o.batch === c.id)
-          .map((o) => o.end.slice(0, 10))
-          .sort()
-          .at(-1) || "";
-  for (const o of next.orders.filter((o) => o.status === "CONFIRMED"))
-    for (const l of o.lines) {
-      const cc = next.campaigns?.filter(
-        (c) =>
-          (c.assignments?.some((a) => a.lineId === l.id) ||
-            c.orderId === o.id) &&
-          c.plant === l.plant,
-      );
-      if (cc?.length) {
-        const ready =
-          cc
-            .map((c) => c.ready)
-            .sort()
-            .at(-1) || "";
-        l.ready = ready;
-        l.forecast = "";
-        l.cause =
-          "Сдвиг кампании: требуется пересчёт логистики перед подтверждением прогноза";
-      }
-    }
-  // A sequence-dependent transition cannot be moved across its resource neighbour.
-  for (const res of new Set(moved.map((o) => o.res))) {
-    const before = w.operations
-      .filter((o) => o.res === res)
-      .sort((a, b) => a.start.localeCompare(b.start))
-      .map((o) => o.id)
-      .join("|");
-    const after = next.operations
-      .filter((o) => o.res === res)
-      .sort((a, b) => a.start.localeCompare(b.start))
-      .map((o) => o.id)
-      .join("|");
-    if (before !== after)
-      throw new Error(
-        "Изменение последовательности требует предпросмотра переходов в планировании кампаний",
-      );
-  }
-  for (const f of next.supplyFlows || []) {
-    const from = next.operations.find((o) => o.id === f.from),
-      to = next.operations.find((o) => o.id === f.to);
-    if (from) f.available = from.end;
-    if (to) f.needed = to.start;
-    if (f.available > f.needed)
-      throw new Error("Нарушена количественная зависимость материала");
-  }
-  deriveStages(next, d);
-  const month = moved[0]?.start.slice(0, 7);
-  if (month && next.campaignPrograms?.[month])
-    next.campaignPrograms[month].status = "stale";
-  next.campaignDispatch = [];
-  next.revision++;
-  return next;
+
+  for (const o of monthOrders)
+    for (const l of o.lines.filter((l) => l.promised.startsWith(month)))
+      l.delivery = l.forecast
+        ? addDays(l.forecast, transitDays(d, l.path, o.item))
+        : "";
 }

@@ -1,6 +1,6 @@
 import { test, expect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
-import { boot, nav } from "./seed";
+import { boot, nav, month } from "./seed";
 test("Fixed Business Plan, prepopulated January, interactive charts and merged finance", async ({
   page,
 }) => {
@@ -24,18 +24,9 @@ test("Fixed Business Plan, prepopulated January, interactive charts and merged f
   await expect(page.locator("#volume-panel")).toHaveClass(/chart-expanded/);
   await page.keyboard.press("Escape");
   await expect(page.locator("#volume-panel")).not.toHaveClass(/chart-expanded/);
-  await page
-    .locator('#volume-panel .month-axis [data-id="2027-12"]')
-    .first()
-    .click();
-  await expect(page.locator(".busy-curtain")).toHaveCount(0, {
-    timeout: 60000,
-  });
+  await month(page, "2027-12");
   await expect(page.locator("#month")).toHaveValue("2027-12");
-  await page.locator('#volume-panel .month-axis [data-id="2027-01"]').click();
-  await expect(page.locator(".busy-curtain")).toHaveCount(0, {
-    timeout: 60000,
-  });
+  await month(page, "2027-01");
   await page.locator("#analytics-unit").selectOption("T");
   await expect(
     page.getByTestId("kpi-shipments").locator(".kpi-value small"),
@@ -76,15 +67,17 @@ test("Service → immutable order promise → single-plant campaign Gantt and mu
 }) => {
   await boot(page);
   await nav(page, "service");
-  await expect(page.locator(".service-kpis")).toContainText("БП OTIF");
-  await expect(page.locator("tbody tr").first()).toBeVisible();
-  await page.locator('[data-action="open-order"]').first().click();
+  await expect(page.locator(".service-kpis")).toContainText("OTIF · прогноз");
+  await expect(
+    page.locator(".obligations-table").last().locator("tbody tr").first(),
+  ).toBeVisible();
+  await page.locator(".order-row").first().click();
   await expect(page.locator(".promise-summary")).toBeVisible();
   const original = await page.locator(".order-card").innerText();
   expect(original).toContain("Исходное обещание");
   await page.locator('[data-action="order-gantt"]').click();
   await expect(page.locator(".gantt-op.selected").first()).toBeVisible();
-  await expect(page.locator(".gantt-label")).toContainText(["Кострома"]);
+  await expect(page.locator(".gantt-label").nth(1)).toContainText("Кострома");
   await page.locator("#gantt-days").selectOption("31");
   await page.locator(".gantt-op.selected").first().click();
   await expect(page.getByRole("dialog")).toContainText(
@@ -101,7 +94,7 @@ test("Unified creation, global version filter, scenario isolation, comparison an
   await nav(page, "plan");
   await page.locator('.heading-actions [data-action="config"]').click();
   await page.locator('[name="name"]').fill("Цены +5%");
-  await page.locator('[name="priceFactor"]').fill("105");
+  await page.locator('[name="r.0.v.price"]').fill("105");
   await page.locator('button[type="submit"]').click();
   await expect(page.locator(".busy-curtain")).toHaveCount(0, {
     timeout: 90000,
@@ -116,13 +109,19 @@ test("Unified creation, global version filter, scenario isolation, comparison an
   await nav(page, "compare");
   await expect(page.locator("#compare-a,#compare-b")).toHaveCount(0);
   await expect(page.locator(".version-results tbody tr")).toHaveCount(2);
-  await expect(page.locator(".version-parameters")).toContainText("Цены");
+  await expect(page.locator(".version-results")).toContainText("Цены +5%");
   await expect(page.locator("main")).toContainText("Версии плана");
   await nav(page, "plan");
-  await page.locator('[data-action="delete-case"]').click();
-  await page.locator('[data-action="delete-case-confirm"]').click();
+  {
+    const id = await page.locator("#edition").inputValue();
+    await page.locator('.heading-actions [data-action="config"]').click();
+    await page
+      .locator(`[data-action="manage-delete"][data-id="${id}"]`)
+      .click();
+    await page.locator('[data-action="delete-case-confirm"]').click();
+  }
   await expect(page.locator("#edition option")).toHaveCount(1);
-  await expect(page.locator(".versionbar")).toContainText("Базовый план");
+  await expect(page.locator(".versionbar")).toContainText("Базовая");
   await page.locator('.heading-actions [data-action="config"]').click();
   await page.locator('[name="name"]').fill("База пересмотра");
   await page.locator('button[type="submit"]').click();
@@ -131,8 +130,14 @@ test("Unified creation, global version filter, scenario isolation, comparison an
   });
   await expect(page.locator("#edition option")).toHaveCount(2);
   await page.locator('[data-action="plan-tab"][data-id="versions"]').click();
-  await page.locator('[data-action="delete-case"]').click();
-  await page.locator('[data-action="delete-case-confirm"]').click();
+  {
+    const id = await page.locator("#edition").inputValue();
+    await page.locator('.heading-actions [data-action="config"]').click();
+    await page
+      .locator(`[data-action="manage-delete"][data-id="${id}"]`)
+      .click();
+    await page.locator('[data-action="delete-case-confirm"]').click();
+  }
   await expect(page.locator("#edition option")).toHaveCount(1);
 });
 test("Keyboard navigation and WCAG A/AA in overview, IBP, service and comparison", async ({
@@ -180,6 +185,9 @@ test("Responsive offline dashboard, persistent sidebar collapse and top navigati
   await page.locator('[data-action="nav-collapse"]').click();
   await expect(page.locator("body")).toHaveAttribute("data-nav", "collapsed");
   await page.reload();
+  await expect(page.getByTestId("kpi-shipments")).toBeVisible({
+    timeout: 90000,
+  });
   await expect(page.locator("body")).toHaveAttribute("data-nav", "collapsed");
   await page.locator('[data-action="nav-position"]').click();
   await expect(page.locator("body")).toHaveAttribute("data-nav", "top");

@@ -1,0 +1,212 @@
+import type { Context } from "./context";
+import type { Order } from "../model/types";
+import { sum } from "../model/types";
+import { orderOTIF } from "../model/order-service";
+import { quotas, quotaUsage } from "../model/orders";
+import { quantityFactor } from "../model/presentation";
+import { selectedMonths } from "../model/selection";
+import { esc, fmt, date, th, badge, month, groupNames } from "./helpers";
+export function obligationsTable(c: Context, orders: Order[]) {
+  const { d } = c;
+  const loc = (id: string) => d.loc.find((l) => l.loc === id)?.locdescr || id;
+  return `<div class="table-wrap obligations-table"><table data-no-selection>${th(["Заказ / клиент", "Продукт", "Кол-во, т", "Требуемая дата", "Запас доступен", "Схема обеспечения", "Место отгрузки клиенту", "Производство", "Отгрузка", "Поставка", "Отклонение", "OTIF", "Происхождение запаса", "Статус"])}<tbody>${
+    orders
+      .map((o) => {
+        const s = orderOTIF(d, o),
+          stock = o.lines.filter((l) => l.source === "STOCK");
+        return `<tr><td><button class="text-btn" data-action="open-order" data-id="${esc(o.id)}">${esc(o.id)}</button><small>${esc(loc(o.customer))}</small></td><td>${esc(d.item.find((i) => i.item === o.item)?.proddescr || o.item)}</td><td>${fmt(o.qty * quantityFactor(d, o.item, "T"), 1)}</td><td>${date(o.requested)}</td><td>${stock.length ? stock.map((l) => `${fmt(l.qty * quantityFactor(d, o.item, "T"), 1)} т · ${esc(loc(l.sourceLoc || l.plant + "_FG"))}`).join("<br>") : "—"}</td><td>${[...new Set(o.lines.map((l) => (l.source === "STOCK" ? "Со склада" : "Под производство")))].join(" / ") || "Не проверено"}</td><td>${[...new Set(o.lines.map((l) => loc(l.sourceLoc || l.path.at(-2) || l.plant + "_FG")))].map(esc).join("<br>") || "—"}</td><td>${stock.length === o.lines.length && stock.length ? "Не требуется" : o.lines.map((l) => `${esc(loc(l.plant))} · ${date(l.ready)}`).join("<br>") || "—"}</td><td>${o.lines.map((l) => date(l.forecast)).join("<br>") || "—"}</td><td>${date(s.delivery)}</td><td>${s.delta === null ? "—" : `${s.delta > 0 ? "+" : ""}${s.delta} дн.`}</td><td>${o.status === "CONFIRMED" ? badge(s.good ? "✓ OTIF" : "! Вне OTIF", s.good ? "green" : "red") : "—"}</td><td>${stock.length ? stock.map((l) => `Входящий остаток IBP на ${date(l.promised.slice(0, 7) + "-01")} · ${esc(loc(l.sourceLoc || l.plant + "_FG"))}`).join("<br>") : "—"}</td><td>${o.status === "REQUEST" ? "Заявка" : o.status === "CONFIRMED" ? "Подтверждён" : esc(o.status)}<small>${esc(o.lines.find((l) => l.cause)?.cause || "")}</small></td></tr>`;
+      })
+      .join("") ||
+    '<tr><td colspan="14">Нет заказов в выбранном срезе</td></tr>'
+  }</tbody></table></div>`;
+}
+export function ordersAnalytics(c: Context, orders: Order[]) {
+  const { d, w, ui } = c,
+    confirmed = orders.filter((o) => o.status === "CONFIRMED"),
+    good = confirmed.filter((o) => orderOTIF(d, o).good).length,
+    rate = confirmed.length ? (100 * good) / confirmed.length : null,
+    target = 95;
+  const mode = ui.otifDimension || "plant";
+  const keys = (o: Order) =>
+    mode === "plant"
+      ? [...new Set(o.lines.map((l) => l.plant))]
+      : mode === "warehouse"
+        ? [
+            ...new Set(
+              o.lines.map(
+                (l) => l.sourceLoc || l.path.at(-2) || l.plant + "_FG",
+              ),
+            ),
+          ]
+        : [mode === "client" ? o.customer : o.item];
+  const ids = [...new Set(confirmed.flatMap(keys))];
+  const label = (id: string) =>
+    mode === "product"
+      ? d.item.find((i) => i.item === id)?.proddescr || id
+      : d.loc.find((l) => l.loc === id)?.locdescr || id;
+  const quotaView = ui.quotaDimension || "product";
+  const qs = quotas(d, w).filter(
+    (q) =>
+      selectedMonths(ui).includes(q.month) &&
+      (ui.plant === "ALL" || q.plant === ui.plant),
+  );
+  const entries = selectedMonths(ui).flatMap((m) => {
+    const q = qs.filter((q) => q.month === m),
+      groups = [
+        ...new Set(
+          q.map((q) => (quotaView === "segment" ? q.segment : q.group)),
+        ),
+      ];
+    return groups
+      .filter(
+        (key) =>
+          ui.group === "ALL" || quotaView === "segment" || key === ui.group,
+      )
+      .map((key) => {
+        const eligible = orders.filter(
+          (o) =>
+            o.requested.startsWith(m) &&
+            (quotaView === "segment"
+              ? o.segment === key
+              : d.item.find((i) => i.item === o.item)?.itemgroup === key),
+        );
+        const rows = q.filter(
+          (q) => (quotaView === "segment" ? q.segment : q.group) === key,
+        );
+        const qty = sum(
+          eligible,
+          (o) => o.qty * quantityFactor(d, o.item, "T"),
+        );
+        const limit = sum(rows, (q) => {
+          const published =
+            w.versions.find((v) => v.id === q.version)?.plan || w.plan!;
+          const mix = published.allocations.filter(
+            (a) =>
+              a.month === q.month &&
+              a.plant === q.plant &&
+              d.item.find((i) => i.item === a.item)?.itemgroup === q.group &&
+              (a.segment === q.segment ||
+                (q.segment === "OTHER" && a.segment !== "DIST")),
+          );
+          const native = sum(mix, (a) => a.qty);
+          const factor = native
+            ? sum(mix, (a) => a.qty * quantityFactor(d, a.item, "T")) / native
+            : quantityFactor(
+                d,
+                d.item.find((i) => i.itemgroup === q.group)?.item || "",
+                "T",
+              );
+          return q.limit * factor;
+        });
+        return {
+          month: m,
+          key,
+          label:
+            quotaView === "segment"
+              ? d.demand_stream.find((s) => s.dmdstream === key)?.descr || key
+              : groupNames[key] || key,
+          qty,
+          limit,
+          orders: eligible,
+        };
+      });
+  });
+  const max =
+      Math.max(1, ...entries.map((r) => Math.max(r.qty, r.limit))) * 1.06,
+    x = (n: number) => (100 * n) / max;
+  return `<div class="orders-analytics"><div class="callout"><div><strong>OTIF = поставка всего заказа в окне ±7 дней от требуемой даты клиента</strong><p>Прогноз, не факт исполнения. В исходной версии — воспроизводимый контрольный прогноз конечных мощностей. После изменения параметров — предварительные даты месячного плана до перепроверки Ганта; после расчёта Ганта — связанные операции и перевозки. Смена источника и статуса фильтрует таблицу, график и KPI одновременно.</p></div></div><div class="kpis service-kpis">${[
+    ["Заказов", orders.length],
+    ["Подтверждено", confirmed.length],
+    ["Вовремя и полностью", good],
+    ["OTIF · прогноз", rate === null ? "—" : fmt(rate, 1) + "%"],
+    ["Δ к цели 95%", rate === null ? "—" : fmt(rate - target, 1) + " п.п."],
+  ]
+    .map(
+      ([k, v]) =>
+        `<div class="kpi"><div class="kpi-label">${k}</div><div class="kpi-value">${v}</div></div>`,
+    )
+    .join(
+      "",
+    )}</div><section class="panel"><div class="panel-head"><h2>OTIF по цепочке поставок</h2><label>Разрез<select id="otif-dimension">${[
+    ["plant", "Заводы"],
+    ["warehouse", "Склады отгрузки"],
+    ["client", "Клиенты"],
+    ["product", "Продукты"],
+  ]
+    .map(
+      ([id, l]) =>
+        `<option value="${id}" ${mode === id ? "selected" : ""}>${l}</option>`,
+    )
+    .join("")}</select></label></div><div class="otif-comparison">${
+    ids
+      .map((id) => {
+        const oo = confirmed.filter((o) => keys(o).includes(id)),
+          v = (100 * oo.filter((o) => orderOTIF(d, o).good).length) / oo.length;
+        return `<div class="otif-compare-row"><span>${esc(label(id))}<small>${oo.length} заказов</small></span><div class="otif-track"><i style="width:${v}%" class="${v >= target ? "positive-fill" : "negative-fill"}"></i><b style="left:${target}%" title="Цель ${target}%"></b></div><strong class="${v >= target ? "positive" : "warning"}">${fmt(v, 1)}% <small>${fmt(v - target, 1)} п.п.</small></strong></div>`;
+      })
+      .join("") || "<p>Нет подтверждённых заказов</p>"
+  }</div></section><section class="panel"><div class="panel-head"><div><h2>Портфель / квота S&OP</h2><p>Тонны квоты — по SKU-миксу соответствующей публикации; коммерческий лимит в родных единицах не меняется.</p></div><div class="chip-list">${[
+    ["product", "По продуктам"],
+    ["segment", "По сегментам клиентов"],
+  ]
+    .map(
+      ([id, l]) =>
+        `<button data-action="quota-dimension" data-id="${id}" aria-pressed="${quotaView === id}">${l}</button>`,
+    )
+    .join(
+      "",
+    )}</div></div><div class="quota-legend"><span><i class="fill"></i>Портфель в пределах квоты</span><span><i class="over"></i>Сверх квоты</span><span><i class="marker"></i>Квота S&OP</span></div><div class="quota-chart">${selectedMonths(
+    ui,
+  )
+    .map(
+      (m) =>
+        `<div class="quota-month"><h3>${month(m)}</h3>${entries
+          .filter((r) => r.month === m)
+          .map(
+            (q) =>
+              `<details class="quota-entry"><summary class="quota-row ${q.qty > q.limit ? "over" : q.qty > q.limit * 0.85 ? "near" : ""}"><span class="quota-label"><b>${esc(q.label)}</b>${q.qty > q.limit ? `<small class="warning">Сверх квоты +${fmt(q.qty - q.limit, 1)} т</small>` : ""}</span><span class="quota-track"><i class="quota-fill" style="width:${x(Math.min(q.qty, q.limit))}%"></i>${q.qty > q.limit ? `<i class="quota-over" style="left:${x(q.limit)}%;width:${x(q.qty - q.limit)}%"></i>` : ""}<b class="quota-marker" style="left:${x(q.limit)}%"></b></span><span class="quota-value"><strong>${q.limit ? fmt((q.qty / q.limit) * 100) : "—"}%</strong><small>${fmt(q.qty, 1)} / ${fmt(q.limit, 1)} т</small></span></summary>${obligationsTable(c, q.orders)}</details>`,
+          )
+          .join("")}</div>`,
+    )
+    .join(
+      "",
+    )}</div></section><section class="panel"><div class="panel-head"><h2>Обязательства и заявки</h2></div>${obligationsTable(c, orders)}</section></div>`;
+}
+export function orderEconomics(c: Context, o: Order) {
+  const aa = c.w.plan!.allocations.filter(
+      (a) =>
+        a.customer === o.customer &&
+        a.item === o.item &&
+        a.month === o.requested.slice(0, 7),
+    ),
+    qty = sum(aa, (a) => a.qty),
+    share = qty ? o.qty / qty : 0,
+    revenue = sum(aa, (a) => a.cost + a.margin) * share;
+  const costs = Object.assign({}, ...[]);
+  for (const a of aa)
+    for (const [k, v] of Object.entries(a.costs || {}))
+      costs[k] = (costs[k] || 0) + v * share;
+  const labels: Record<string, string> = {
+    raw: "Сырьё",
+    semi: "Полуфабрикаты",
+    finished: "Производство",
+    conversion: "Переработка",
+    electricity: "Электроэнергия",
+    road: "Автотранспорт",
+    rail: "Ж/д транспорт",
+    sea: "Морская перевозка",
+    handling: "Перевалка",
+    holding: "Хранение",
+  };
+  const total = sum(aa, (a) => a.cost) * share;
+  return `<section class="order-economics"><h3>Маржинальность заказа · расчёт IBP</h3><p class="panel-note">Доля месячного распределения клиент × SKU. Фактические затраты исполнения не получены.</p><dl class="parameter-grid"><div><dt>Выручка</dt><dd>${fmt(revenue)} ₽</dd></div>${Object.entries(
+    costs,
+  )
+    .map(
+      ([k, v]) =>
+        `<div><dt>${labels[k] || k}</dt><dd>${fmt(Number(v))} ₽</dd></div>`,
+    )
+    .join(
+      "",
+    )}<div><dt>Полная себестоимость</dt><dd>${fmt(total)} ₽</dd></div><div><dt>Маржинальный доход</dt><dd class="${revenue >= total ? "positive" : "warning"}">${fmt(revenue - total)} ₽ · ${revenue ? fmt((100 * (revenue - total)) / revenue, 1) : "—"}%</dd></div></dl></section>`;
+}

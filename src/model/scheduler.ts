@@ -1,3 +1,4 @@
+import { settingValue } from "./settings";
 import type { SupplyFlow, ProductionOutput } from "./campaign-types";
 import { operationStage, familyKey } from "./campaign-planning";
 import {
@@ -391,13 +392,23 @@ export function scheduleBatch(input: SchedulingInput): {
       const same =
         previous?.family === operationFamily && previous?.item === item;
       const transition = input.planning
-        ? same
+        ? same && !input.config?.demoRevision
           ? 0
-          : num(previous ? policy?.change_hours : policy?.start_hours)
+          : num(previous ? policy?.change_hours : policy?.start_hours) *
+            (input.config
+              ? settingValue(d, input.config, "setup", {
+                  month: new Date(earliest).toISOString().slice(0, 7),
+                  plant,
+                  res: r.res,
+                  item,
+                })
+              : 1)
         : 0;
       const actualDuration = duration + Math.ceil(transition * 60) * 60000;
       const appendFrom =
-        input.planning && previous ? Date.parse(previous.end + "Z") : 0;
+        input.planning && previous && !input.config?.demoRevision
+          ? Date.parse(previous.end + "Z")
+          : 0;
       const occupied = [
         ...(occupiedByResource.get(res) || []),
         ...(line === 1 && res !== r.res
