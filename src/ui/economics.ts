@@ -160,6 +160,7 @@ export function economicsScreen(c: Context) {
         },
       ],
       selectedMonths(ui),
+      true,
     ),
   )}</div><section class="panel" id="customer-economics"><div class="panel-head"><div><h2>Покупатели: экономика и риск сервиса</h2><p>Сегментация по экономическому вкладу · цели маржи и риск сервиса</p></div><button class="panel-link" data-action="navigate" data-id="service">Все обязательства →</button></div>${customerBubbles(c)}<details class="customer-table"><summary>Таблица покупателей · экономика и сервис</summary><div class="table-wrap"><table>${th(["Покупатель", "Выручка, млн ₽", "МД, млн ₽", "Доля МД", "OTIF · прогноз", "Выборка сервиса"])}<tbody>${clients
     .slice(0, 1000)

@@ -22,7 +22,7 @@ export function decisionPanel(c: Context) {
     reasons.set(label, (reasons.get(label) || 0) + r.requested - r.covered);
   }
   const u = ui.analyticsUnit === "T" ? "т" : "м³";
-  return `<section class="panel management-focus" id="decision-panel"><div class="panel-head"><div><span class="eyebrow">ДО УТВЕРЖДЕНИЯ ВЕРСИИ</span><h2>! Требуют решения</h2></div>${btn("Рассмотреть и утвердить", "approve", "primary")}</div><details class="decision-summary"><summary><span><strong>${fmt(qty, 1)} ${u} не обеспечено</strong><small>${rows.length} строк спроса · дефицит сети по проверяемым площадкам</small></span><span>${
+  return `<section class="panel management-focus" id="decision-panel"><div class="panel-head"><div><span class="eyebrow">ДО УТВЕРЖДЕНИЯ ВЕРСИИ</span><h2>! Требуют решения</h2></div>${btn("Рассмотреть и утвердить", "navigate", "primary", 'data-id="plan"')}</div><details class="decision-summary"><summary><span><strong>${fmt(qty, 1)} ${u} не обеспечено</strong><small>${rows.length} строк спроса · дефицит сети по проверяемым площадкам</small></span><span>${
     [...reasons]
       .sort((a, b) => b[1] - a[1])
       .slice(0, 3)

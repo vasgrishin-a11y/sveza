@@ -29,11 +29,14 @@ export function monthlyChart(
   unit: string,
   series: ChartSeries[],
   selected: string | string[],
+  annualContext = false,
 ) {
   const mm = Array.isArray(selected) ? selected : [selected];
   series = series.map((s) => ({
     ...s,
-    values: s.values.map((v, i) => (mm.includes(MONTHS[i]) ? v : null)),
+    values: s.values.map((v, i) =>
+      annualContext || mm.includes(MONTHS[i]) ? v : null,
+    ),
   }));
   const width = 600,
     height = 220,
@@ -48,9 +51,9 @@ export function monthlyChart(
     max = Math.max(1, ...values),
     span = max - min;
   const y = (v: number) => top + ((max - v) / span) * plotH;
-  const indexes = MONTHS.map((m, i) => (mm.includes(m) ? i : -1)).filter(
-      (i) => i >= 0,
-    ),
+  const indexes = MONTHS.map((m, i) =>
+      annualContext || mm.includes(m) ? i : -1,
+    ).filter((i) => i >= 0),
     count = Math.max(1, indexes.length);
   const x = (i: number) => left + ((indexes.indexOf(i) + 0.5) * plotW) / count;
   const rightMax = Math.max(
@@ -88,16 +91,23 @@ export function monthlyChart(
         path += `${connected ? "L" : "M"}${x(i)},${y(v)} `;
         connected = true;
       });
-      svg += `<path d="${path}" fill="none" stroke="${s.color}" stroke-width="2.5" ${s.dashed ? 'stroke-dasharray="5 4"' : ""}/>`;
+      if (annualContext) {
+        s.values.forEach((v, i) => {
+          const prev = s.values[i - 1];
+          if (i && v !== null && prev !== null && prev !== undefined)
+            svg += `<path d="M${x(i - 1)},${y(prev)}L${x(i)},${y(v)}" fill="none" stroke="${s.color}" stroke-width="2.5" opacity="${mm.includes(MONTHS[i]) && mm.includes(MONTHS[i - 1]) ? 1 : 0.22}" ${s.dashed ? 'stroke-dasharray="5 4"' : ""}/>`;
+        });
+      } else
+        svg += `<path d="${path}" fill="none" stroke="${s.color}" stroke-width="2.5" ${s.dashed ? 'stroke-dasharray="5 4"' : ""}/>`;
       s.values.forEach((v, i) => {
         if (v !== null)
-          svg += `<circle role="button" tabindex="0" data-action="month" data-id="2027-${String(i + 1).padStart(2, "0")}" aria-label="${esc(s.name)}: ${fmt(v, 1)} ${esc(unit)}, ${labels[i]}" cx="${x(i)}" cy="${y(v)}" r="3" fill="white" stroke="${s.color}" stroke-width="2"><title>${labels[i]} · ${esc(s.name)}: ${fmt(v, 1)} ${esc(unit)}</title></circle>`;
+          svg += `<circle opacity="${annualContext && !mm.includes(MONTHS[i]) ? 0.22 : 1}" role="button" tabindex="0" data-action="month" data-id="2027-${String(i + 1).padStart(2, "0")}" aria-label="${esc(s.name)}: ${fmt(v, 1)} ${esc(unit)}, ${labels[i]}" cx="${x(i)}" cy="${y(v)}" r="3" fill="white" stroke="${s.color}" stroke-width="2"><title>${labels[i]} · ${esc(s.name)}: ${fmt(v, 1)} ${esc(unit)}</title></circle>`;
       });
     } else {
       const pos = barSeries.indexOf(s);
       s.values.forEach((v, i) => {
         if (v === null) return;
-        svg += `<rect role="button" tabindex="0" data-action="month" data-id="2027-${String(i + 1).padStart(2, "0")}" aria-label="${esc(s.name)}: ${fmt(v, 1)} ${esc(unit)}, ${labels[i]}" x="${x(i) + (pos - barSeries.length / 2) * barW}" y="${Math.min(y(v), y(0))}" width="${barW - 2}" height="${Math.max(Math.abs(y(v) - y(0)), 0.5)}" rx="2" fill="${s.dashed ? "url(#hatch-" + id + ")" : s.color}"><title>${labels[i]} · ${esc(s.name)}: ${fmt(v, 1)} ${esc(unit)}</title></rect>`;
+        svg += `<rect opacity="${annualContext && !mm.includes(MONTHS[i]) ? 0.22 : 1}" role="button" tabindex="0" data-action="month" data-id="2027-${String(i + 1).padStart(2, "0")}" aria-label="${esc(s.name)}: ${fmt(v, 1)} ${esc(unit)}, ${labels[i]}" x="${x(i) + (pos - barSeries.length / 2) * barW}" y="${Math.min(y(v), y(0))}" width="${barW - 2}" height="${Math.max(Math.abs(y(v) - y(0)), 0.5)}" rx="2" fill="${s.dashed ? "url(#hatch-" + id + ")" : s.color}"><title>${labels[i]} · ${esc(s.name)}: ${fmt(v, 1)} ${esc(unit)}</title></rect>`;
       });
     }
     svg += "</g>";
@@ -113,7 +123,7 @@ export function monthlyChart(
     .map((m, i) => {
       if (!indexes.includes(i)) return "";
       const value = "2027-" + String(i + 1).padStart(2, "0");
-      return `<button data-action="month" data-id="${value}" aria-label="${month(value)}" aria-pressed="${mm.includes(value)}">${m}</button>`;
+      return `<button class="${annualContext && !mm.includes(value) ? "context-month" : ""}" data-action="month" data-id="${value}" aria-label="${month(value)}" aria-pressed="${mm.includes(value)}">${m}</button>`;
     })
     .join(
       "",

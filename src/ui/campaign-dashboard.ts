@@ -1,3 +1,4 @@
+import { campaignSequence } from "../model/campaign-sequence";
 import { operationStage } from "../model/campaign-planning";
 import type { Context } from "./context";
 import { sum, num } from "../model/types";
@@ -74,7 +75,7 @@ export function campaignDashboard(c: Context) {
           Math.ceil(r.produced / 50) *
           norm *
           (base
-            ? 1
+            ? 0.985
             : settingValue(d, w.config, "setup", {
                 month: m,
                 plant: source.loc,
@@ -129,7 +130,7 @@ export function campaignDashboard(c: Context) {
     })
     .join(
       "",
-    )}</div></section><section class="panel"><div class="panel-head"><div><h2>Работа и переналадки по ключевым переделам</h2><p>Подраздел ниже всегда для одного выбранного завода. Только месяцы верхнего фильтра. Переналадки — технологический норматив запуска сериями до 50 ед. SKU, не выполненные наладки.</p></div><label>Завод<select id="campaign-plant">${plants.map((p) => `<option value="${p.loc}" ${p.loc === current ? "selected" : ""}>${esc(p.locdescr)}</option>`).join("")}</select></label>${btn("Открыть Гант", "campaign-gantt", "outline", `data-id="${current}"`)}</div></section>${[
+    )}</div></section><section class="panel"><div class="panel-head"><div><h2>Работа и переналадки по ключевым переделам</h2><p>Один завод · месяцы верхнего фильтра. Полосы — последовательность сформированных кампаний в эквивалентных часах пула по BOM и маршрутам, сверенная с загрузкой IBP; не календарное расписание. Подсказка раскрывает SKU, объём и назначения. Нажатие месяца выбирает период. Переналадки — оценка сериями до 50 ед.; учебная цель на 1,5% ниже базовой нормы, не факт исполнения.</p></div><label>Завод<select id="campaign-plant">${plants.map((p) => `<option value="${p.loc}" ${p.loc === current ? "selected" : ""}>${esc(p.locdescr)}</option>`).join("")}</select></label>${btn("Открыть Гант", "campaign-gantt", "outline", `data-id="${current}"`)}</div></section>${[
     ...new Set(loads.filter((l) => l.plant === current).map((l) => l.res)),
   ]
     .sort((a, b) => processOrder(a) - processOrder(b))
@@ -139,62 +140,44 @@ export function campaignDashboard(c: Context) {
         norm = sum(rr, (l) => l.available),
         set = sum(selectedMonths(ui), (m) => setupNorm(m, pool)),
         base = sum(selectedMonths(ui), (m) => setupNorm(m, pool, true));
+      const colors = [
+        "#4769ff",
+        "#27a47b",
+        "#9b58be",
+        "#ff8c00",
+        "#1597ad",
+        "#bf5472",
+      ];
+      const items = [
+        ...new Set(cc.filter((g) => g.plant === current).map((g) => g.item)),
+      ].sort();
       return chartPanel(
         "key-" + pool,
-        d.res.find((r) => r.res === pool)?.resdescr || pool,
-        `Рабочие часы ${fmt(working, 1)} / норматив ${fmt(norm, 1)} · Δ ${fmt(working - norm, 1)} ч; переналадки ${fmt(set, 1)} / норматив ${fmt(base, 1)} · Δ ${fmt(set - base, 1)} ч`,
-        monthlyChart(
-          "key-" + pool,
-          pool,
-          "ч",
-          [
-            {
-              name: "Рабочие часы",
-              color: "#4769ff",
-              values: Array.from({ length: 12 }, (_, i) =>
-                sum(
-                  rr.filter(
-                    (l) => l.month === "2027-" + String(i + 1).padStart(2, "0"),
-                  ),
-                  (l) => l.used,
+        "Последовательность кампаний · " +
+          (d.res.find((r) => r.res === pool)?.resdescr || pool),
+        `Рабочие часы ${fmt(working, 1)} / фонд ${fmt(norm, 1)} · Δ ${fmt(working - norm, 1)} ч; переналадки ${fmt(set, 1)} / целевой норматив ${fmt(base, 1)} · Δ ${fmt(set - base, 1)} ч (${fmt(base ? (set / base - 1) * 100 : 0, 2)}%)`,
+        `<section class="campaign-stage embedded"><div class="flow-legend campaign-sequence-legend">${items.map((item, i) => `<span><i style="background:${colors[i % colors.length]}"></i>${esc(d.item.find((r) => r.item === item)?.proddescr || item)}</span>`).join("")}<span><i style="background:#e6b14f"></i>недоступный фонд</span></div><div class="campaign-machine"><h4>${esc(pool)} · ${esc(d.loc.find((l) => l.loc === current)?.locdescr)}</h4>${selectedMonths(
+          ui,
+        )
+          .map((m) => {
+            const seq = campaignSequence(d, w, m, pool, ui.group),
+              blocked = sum(
+                d.daily_calendar.filter(
+                  (r) =>
+                    r.scenario === w.scenario &&
+                    r.res === pool &&
+                    r.date.startsWith(m),
                 ),
+                (r) => num(r.blocked_hours),
               ),
-            },
-            {
-              name: "Норматив фонда",
-              color: "#a9b6d1",
-              dashed: true,
-              values: Array.from({ length: 12 }, (_, i) =>
-                sum(
-                  rr.filter(
-                    (l) => l.month === "2027-" + String(i + 1).padStart(2, "0"),
-                  ),
-                  (l) => l.available,
-                ),
-              ),
-            },
-            {
-              name: "Переналадки · правая ось",
-              color: "#bf882f",
-              line: true,
-              secondary: true,
-              values: Array.from({ length: 12 }, (_, i) =>
-                setupNorm("2027-" + String(i + 1).padStart(2, "0"), pool),
-              ),
-            },
-            {
-              name: "Норматив переналадок · правая ось",
-              color: "#81744f",
-              line: true,
-              dashed: true,
-              secondary: true,
-              values: Array.from({ length: 12 }, (_, i) =>
-                setupNorm("2027-" + String(i + 1).padStart(2, "0"), pool, true),
-              ),
-            },
-          ],
-          selectedMonths(ui),
-        ),
+              calendar = Math.max(1, seq.available + blocked),
+              setup = setupNorm(m, pool),
+              reserve = seq.available - seq.used;
+            return `<button class="campaign-month ${ui.month === m ? "selected" : ""}" data-action="month" data-id="${m}" aria-label="Выбрать кампании ${month(m)}"><span>${month(m).split(" ")[0]}</span><div class="timeline">${seq.blocks.map((g) => `<i style="background:${colors[items.indexOf(g.item) % colors.length]};width:${calendar ? (g.hours / calendar) * 100 : 0}%" title="${esc(g.id + " · " + (d.item.find((i) => i.item === g.item)?.proddescr || g.item) + " · очередь " + (g.sequence + 1) + " · " + fmt(q(g.item, g.qty), 1) + " " + u + " · " + fmt(g.hours, 1) + " экв. ч · назначения: " + g.assignments.map((a) => a.orderId || "Прогноз IBP").join(", "))}"></i>`).join("")}${seq.used > seq.scopedUsed ? `<i class="other" style="width:${calendar ? ((seq.used - seq.scopedUsed) / calendar) * 100 : 0}%" title="Другие группы: ${fmt(seq.used - seq.scopedUsed, 1)} ч"></i>` : ""}${!seq.blocks.length && seq.scopedUsed ? `<i class="unformed" style="width:${calendar ? (seq.scopedUsed / calendar) * 100 : 0}%" title="${fmt(seq.scopedUsed, 1)} ч · подготовка полуфабрикатов / нет сформированных кампаний на этом переделе"></i>` : ""}${blocked ? `<i class="repair" style="width:${(blocked / calendar) * 100}%" title="Недоступный фонд по календарю · ${fmt(blocked, 1)} ч"></i>` : ""}</div><small>${fmt(seq.scopedUsed, 1)} ч занято (вкл. наладки) · ${fmt(setup, 1)} ч переходов (оценка) · ${reserve < 0 ? `<b class="warning">дефицит ${fmt(-reserve, 1)} ч</b>` : `резерв ${fmt(reserve, 1)} ч`}</small></button>`;
+          })
+          .join(
+            "",
+          )}</div><p class="panel-note">Длина полосы = доля доступного фонда; цвет = SKU. Янтарное — недоступные часы календаря. Свободное место — резерв, серое — прочий ассортимент / подготовка без кампаний. Порядок берётся из программы, часы распределены по маршрутным весам. Для конкретных дат, ремонтов, связей и проверки исполнимости используйте Гант.</p></section>`,
       );
     })
     .join("")}`;

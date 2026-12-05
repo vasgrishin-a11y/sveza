@@ -45,7 +45,7 @@ test("one baseline, scoped version manager, IndexedDB restoration and merged ord
   await expect(page.locator(".obligations-table").last()).toBeVisible();
   await expect(
     page.locator(".obligations-table table").last().locator("thead th"),
-  ).toHaveCount(14);
+  ).toHaveCount(8);
   const n = await page
     .locator(".orders-screen .service-kpis .kpi-value")
     .first()

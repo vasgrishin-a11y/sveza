@@ -79,7 +79,7 @@ export function ordersScreen(c: Context) {
         ui.orderSource === "all" ||
         o.lines.some((l) => l.source === ui.orderSource)),
   );
-  const quick = `<section class="panel portfolio-summary"><div class="panel-head"><div><h2>Портфель заказов · ${periodLabel(ui)}</h2><p>Заказы января–марта 2027. Обязательства потребляют прогноз IBP, не добавляются поверх него.</p></div>${btn("+ Новый заказ", "new-order", "primary")}</div><div class="portfolio-quick">${[
+  const quick = `<section class="panel portfolio-summary"><div class="panel-head"><div><h2>Портфель заказов · ${periodLabel(ui)}</h2><p>Заказы января–марта 2027. Обязательства потребляют прогноз IBP, не добавляются поверх него. Утверждение IBP публикует квоты, но не подтверждает заявки автоматически.</p></div>${btn("Обновить портфель · +5 заявок / 4000 т", "refresh-portfolio", "outline")}${btn("+ Новый заказ", "new-order", "primary")}</div><div class="portfolio-quick">${[
     ["all", "Все", sourced.length],
     ["otif", "✓ OTIF · прогноз", sourced.filter(ontime).length],
     [
@@ -165,7 +165,7 @@ export function ordersScreen(c: Context) {
    )
    .join(
      "",
-   )}</select></label><label>Объём, ${d.item.find((i) => i.item === order.item)?.baseuom === "T" ? "т" : "м³"}<input name="qty" type="number" min="0.1" step="0.1" value="${order.qty}" ${active ? "disabled" : ""}/></label><label>Требуемая поставка<input name="requested" type="date" min="2027-01-01" max="2027-03-31" value="${order.requested}" ${active ? "disabled" : ""}/></label><label>Старт маршрута<select name="startFrom" ${active ? "disabled" : ""}><option value="veneer" ${order.startFrom === "veneer" ? "selected" : ""}>Подготовленный шпон</option><option value="log" ${order.startFrom === "log" ? "selected" : ""}>Круглый лес · полный маршрут</option></select></label><div class="order-checks"><label><input type="checkbox" name="split" ${order.split ? "checked" : ""} ${active ? "disabled" : ""}/> Разрешить дробление</label><label><input type="checkbox" name="multiplant" ${order.multiplant ? "checked" : ""} ${active ? "disabled" : ""}/> Несколько площадок</label></div></form>
+   )}</select></label><label>Объём, ${d.item.find((i) => i.item === order.item)?.baseuom === "T" ? "т" : "м³"}<input name="qty" type="number" min="0.1" step="0.1" value="${order.qty}" ${active ? "disabled" : ""}/></label><label>Требуемая поставка<input name="requested" type="date" min="2027-01-01" max="2027-03-31" value="${order.requested}" ${active ? "disabled" : ""}/></label><label>Старт маршрута<select name="startFrom" ${active ? "disabled" : ""}><option value="veneer" ${order.startFrom === "veneer" ? "selected" : ""}>Подготовленный шпон</option><option value="log" ${order.startFrom === "log" ? "selected" : ""}>Круглый лес · полный маршрут</option></select></label><div class="order-checks"><label title="Разрешает частичное обеспечение заказа несколькими партиями и датами. Общий объём и OTIF проверяются по всему заказу; допуск поставки — ±7 дней от требуемой даты."><input type="checkbox" name="split" ${order.split ? "checked" : ""} ${active ? "disabled" : ""}/> Разрешить дробление</label><label><input type="checkbox" name="multiplant" ${order.multiplant ? "checked" : ""} ${active ? "disabled" : ""}/> Несколько площадок</label></div></form>
  <div class="sku-spec">${icon("box", 18)}<span>${attr ? `${esc(attr.length_mm)} × ${esc(attr.width_mm)} × ${esc(attr.thickness_mm)} мм · ${esc(attr.grade)} · ${esc(attr.finish)}` : "Нет размерных атрибутов"} <em>Демонстрационная спецификация</em></span></div>
  ${
    active

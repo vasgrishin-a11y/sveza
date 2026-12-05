@@ -1,13 +1,18 @@
+import { processOrder } from "../model/processes";
 import { quantityFactor } from "../model/presentation";
 import type { Context } from "./context";
-import { metrics, resourceLoads } from "../model/analytics";
+import {
+  metrics,
+  resourceLoads,
+  placedOrderCoverage,
+} from "../model/analytics";
 import { budgetPlan } from "../model/business-plan";
 import { inPeriod, selectedMonths } from "../model/selection";
 import { sum } from "../model/types";
 import { isApproved } from "../model/presentation";
 import { monthlyChart, chartPanel } from "./charts";
 import { parameterRows } from "./workspace";
-import { fmt, esc, th, btn } from "./helpers";
+import { fmt, esc, th, btn, groupNames } from "./helpers";
 export function salesInsights(c: Context) {
   const { d, w, ui } = c;
   const s = { ...ui, unit: ui.analyticsUnit || ("M3" as "M3" | "T") },
@@ -101,7 +106,12 @@ export function capacityInsights(c: Context) {
     ...c.ui,
     unit: c.ui.analyticsUnit || "M3",
   });
-  const res = [...new Set(loads.map((r) => r.res))];
+  const res = [...new Set(loads.map((r) => r.res))].sort(
+    (a, b) =>
+      a.split("_")[0].localeCompare(b.split("_")[0]) ||
+      processOrder(a) - processOrder(b) ||
+      a.localeCompare(b),
+  );
   return `<div class="capacity-summary"><h3>Загрузка по месяцам · ресурс × период</h3><div class="table-wrap"><table class="coverage-heatmap">${th(["Ресурс", ...months])}<tbody>${res
     .map(
       (id) =>
@@ -116,14 +126,29 @@ export function capacityInsights(c: Context) {
 }
 export function versionSummary(c: Context) {
   const versions = c.workspaces || [c.w];
-  return `<div class="panel-head"><div><h2>Версии плана · параметры и бизнес-результаты</h2><p>Выбранная версия задаётся только общим фильтром сверху. Ниже — сравнение альтернатив в том же периоде и срезе.</p></div>${btn("Утвердить текущую версию", "approve", "primary")}</div><div class="table-wrap version-results"><table>${th(["Версия", "Статус", "Спрос / мощности", "Цена / себестоимость", "Выручка, млн ₽", "МД, млн ₽", "Покрытие", "Запас", "Загрузка", "Не размещено"])}<tbody>${(
+  const factor = (w: Context["w"], key: string, base: number) => {
+    const rules = (w.config.settings?.rules || []).filter(
+      (r) =>
+        r.values[key] !== undefined &&
+        selectedMonths(c.ui).some((m) => m >= r.from && m <= r.to),
+    );
+    const scopeName = (id: string) =>
+      c.d.loc.find((r) => r.loc === id)?.locdescr ||
+      c.d.res.find((r) => r.res === id)?.resdescr ||
+      c.d.item.find((r) => r.item === id)?.proddescr ||
+      groupNames[id] ||
+      id;
+    return `База ${fmt(base * 100)}%${rules.length ? `<details><summary>Локальные правила: ${rules.length}</summary>${rules.map((r) => `<p>${fmt(r.values[key] * 100, 1)}% · ${esc([...r.plants, ...r.items, ...r.groups, ...r.resources, ...r.clients, ...r.segments, ...r.locations, ...r.lanes].map(scopeName).join(", ") || "Вся сеть")} · ${esc(r.from)} — ${esc(r.to)}</p>`).join("")}</details>` : ""}`;
+  };
+  return `<div class="panel-head"><div><h2>Версии плана · параметры и бизнес-результаты</h2><p>Выбранная версия задаётся только общим фильтром сверху. Ниже — сравнение альтернатив в том же периоде и срезе. Покрытие спроса = обеспеченный объём / весь прогноз сети, не доля подтверждённых заказов. Сетевой дефицит учитывает обеспечение всеми заводами, даже при выборе одного комбината. Индексы параметров: общая база и отдельные локальные правила, а не единый средний процент для всего ассортимента.</p></div>${btn("Утвердить текущую версию", "approve", "primary")}${isApproved(c.w) ? btn("Откатить утверждение", "approval-rollback", "outline") : ""}</div><div class="table-wrap version-results"><table>${th(["Версия", "Статус", "Спрос, % исходного", "Доступные часы, %", "Цена, % исходной", "Базовая себестоимость, %", "Выручка, млн ₽", "МД, млн ₽", "Обеспечено / спрос сети", "Покрытие заказов", "Остаточный дефицит сети", "Запас", "Загрузка", "Не размещено"])}<tbody>${(
     c.workspaces || [c.w]
   )
     .map((w) => {
       const s = { ...c.ui, unit: c.ui.analyticsUnit || ("M3" as "M3" | "T") },
         m = metrics(c.d, w.plan!, s),
-        ll = resourceLoads(c.d, w.plan!, s);
-      return `<tr><td><strong>${esc(w.meta?.caseName || w.config.name)}</strong><small>${esc(w.meta?.parent || "Исходная версия")}</small></td><td>${isApproved(w) ? "Утверждена" : "Рассчитана"}</td><td>${fmt(w.config.demandFactor * 100)}% / ${fmt(w.config.capacityFactor * 100)}%</td><td>${fmt((w.config.priceFactor || 1) * 100)}% / ${fmt(w.config.costFactor * 100)}%</td><td>${fmt(m.revenue / 1e6, 1)}</td><td>${fmt(m.margin / 1e6, 1)}</td><td>${fmt(m.coverage || 0, 1)}%</td><td>${fmt(m.stock)}</td><td>${fmt((100 * sum(ll, (r) => r.used)) / (sum(ll, (r) => r.available) || 1), 1)}%</td><td>${fmt(
+        ll = resourceLoads(c.d, w.plan!, s),
+        orders = placedOrderCoverage(c.d, w, s);
+      return `<tr><td><strong>${esc(w.meta?.caseName || w.config.name)}</strong><small>${esc(w.meta?.parent || "Исходная версия")}</small></td><td>${isApproved(w) ? "Утверждена" : "Рассчитана"}</td><td>${factor(w, "demand", w.config.demandFactor)}</td><td>${factor(w, "hours", w.config.capacityFactor)}</td><td>${factor(w, "price", w.config.priceFactor || 1)}</td><td>${fmt(w.config.costFactor * 100)}%</td><td>${fmt(m.revenue / 1e6, 1)}</td><td>${fmt(m.margin / 1e6, 1)}</td><td>${fmt(m.coverage || 0, 1)}%<small>${fmt(m.covered)} / ${fmt(m.requested)} · спрос сети, не заказы</small></td><td>${orders.rate === null ? "Нет заказов" : fmt(orders.rate, 1) + "%"}<small>${fmt(orders.covered, 1)} / ${fmt(orders.requested, 1)} · размещённые заказы</small></td><td>${fmt(m.networkUncovered, 1)}</td><td>${fmt(m.stock)}</td><td>${fmt((100 * sum(ll, (r) => r.used)) / (sum(ll, (r) => r.available) || 1), 1)}%</td><td>${fmt(
         sum(
           (w.reconciliation || []).filter(
             (r) =>

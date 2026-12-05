@@ -159,6 +159,7 @@ export function overview(c: Context) {
           },
         ],
         selectedMonths(ui),
+        true,
       ),
   )}${chartPanel(
     "finance-panel",
@@ -199,6 +200,7 @@ export function overview(c: Context) {
           },
         ],
         selectedMonths(ui),
+        true,
       ),
   )}</div>${economicsScreen(c)}<section class="panel"><div class="panel-head"><div><h2>Схема дивизиона и распределительных центров</h2><p>Схематичная цепочка: комбинат → РЦ → покупатель. Объекты и объёмы синхронизированы с фильтрами; географические координаты не используются.</p></div></div>${chainPanel()}<details class="legacy-network"><summary>Цепочки поставок · дорожки объектов и сверка связей</summary>${networkMap(c)}</details></section>`;
 }

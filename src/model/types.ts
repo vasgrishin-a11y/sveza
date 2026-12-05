@@ -11,6 +11,9 @@ export type Data = Record<string, Row[]>;
 export type Scenario = "BASE" | "TM_RESTART" | "LAM_OUTAGE";
 export type Mode = "network" | "control";
 export interface Config {
+  demandPriority?: string[];
+  marginScores?: Record<string, number>;
+
   settings?: import("./settings").VersionSettings;
   demoRevision?: number;
   horizon?: "month" | "year";
@@ -264,6 +267,15 @@ export interface Version {
   overrides: string[];
 }
 export interface Workspace {
+  shortageActions?: string[];
+  shortageDecision?: {
+    month: string;
+    id: string;
+    accepted: number;
+    rejected: number;
+    unit: string;
+  }[];
+
   planningImpact?: {
     month: string;
     hours: number;

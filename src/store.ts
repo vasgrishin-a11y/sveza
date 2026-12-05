@@ -134,6 +134,8 @@ function signature(w: Workspace) {
     w.campaignPrograms,
     w.planningIssues,
     w.productionOrders,
+    w.shortageActions,
+    w.shortageDecision,
   ];
 }
 /** Only the changed version is cloned/written; deletions are atomic with the write.

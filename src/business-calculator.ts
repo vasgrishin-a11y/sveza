@@ -22,7 +22,12 @@ export function businessCalculator() {
   }
   return (
     data: Data,
-    kind: "initial" | "business" | "campaigns" | "campaign-command",
+    kind:
+      | "initial"
+      | "business"
+      | "campaigns"
+      | "campaign-command"
+      | "shortage-auto",
     month: string,
     workspace?: Workspace,
     command?: CampaignCommand,
