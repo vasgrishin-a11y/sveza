@@ -1,31 +1,37 @@
 import { previewCampaignChange } from "./campaign-transaction";
 /// <reference lib="webworker" />
 import { calculateIBP } from "./ibp";
-import { initialBusiness, calculateBusiness } from "./business-engine";
+import {
+  initialBusiness,
+  calculateBusiness,
+  optimizeShortage,
+} from "./business-engine";
 import { buildCampaigns } from "./campaigns";
 import { configuredData } from "./business-data";
 self.onmessage = (e) => {
   const { id, data, config, orders } = e.data;
   try {
     const result =
-      e.data.kind === "campaign-command"
-        ? previewCampaignChange(
-            data,
-            e.data.workspace,
-            e.data.month,
-            e.data.command,
-          )
-        : e.data.kind === "initial"
-          ? initialBusiness(data)
-          : e.data.kind === "business"
-            ? calculateBusiness(data, e.data.workspace)
-            : e.data.kind === "campaigns"
-              ? buildCampaigns(
-                  configuredData(data, e.data.workspace.config),
-                  e.data.workspace,
-                  e.data.month,
-                )
-              : null;
+      e.data.kind === "shortage-auto"
+        ? optimizeShortage(data, e.data.workspace)
+        : e.data.kind === "campaign-command"
+          ? previewCampaignChange(
+              data,
+              e.data.workspace,
+              e.data.month,
+              e.data.command,
+            )
+          : e.data.kind === "initial"
+            ? initialBusiness(data)
+            : e.data.kind === "business"
+              ? calculateBusiness(data, e.data.workspace)
+              : e.data.kind === "campaigns"
+                ? buildCampaigns(
+                    configuredData(data, e.data.workspace.config),
+                    e.data.workspace,
+                    e.data.month,
+                  )
+                : null;
     self.postMessage(
       result
         ? { id, workspace: result }

@@ -65,7 +65,7 @@ export function matchesRule(
     (!rule.items.length || rule.items.includes(r.item || "")) &&
     (!rule.groups.length ||
       rule.groups.includes(
-        d.item.find((i) => i.item === r.item)?.itemgroup || "",
+        r.group || d.item.find((i) => i.item === r.item)?.itemgroup || "",
       )) &&
     (!rule.resources.length || rule.resources.includes(r.res || "")) &&
     (!rule.clients.length ||
@@ -114,6 +114,10 @@ export function applySettings(d: Data, c: Config): Data {
   return {
     ...d,
     independent_demand: demand,
+    production_limits: maps("production_limits", (r) => ({
+      ...r,
+      max_qty: String(num(r.max_qty) * factor("production", r)),
+    })),
     availability: maps("availability", (r) => {
       const source = d.prodsource_sp.find((p) => p.prodsource === r.prodsource);
       return {

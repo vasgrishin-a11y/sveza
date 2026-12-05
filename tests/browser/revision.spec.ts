@@ -82,6 +82,10 @@ test("Approval tracks parameter edits; all-version results use the global select
   await expect(page.locator(".versionbar")).toContainText("не утверждена");
   await expect(page.locator("#edition option")).toHaveCount(1);
   await page.locator('[data-action="plan-tab"][data-id="versions"]').click();
+  await expect(page.locator(".version-results")).toContainText(
+    "Локальные правила",
+  );
+  await expect(page.locator(".version-results")).toContainText("105,0%");
   await page.locator(".version-history>summary").click();
   await expect(page.locator(".version-history")).toContainText(
     "Изменение параметров",

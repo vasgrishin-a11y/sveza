@@ -21,11 +21,13 @@ const groups: [string, string, RegExp][] = [
 export function processGroup(pool: string) {
   const code = pool.split("_").slice(1).join("_").replace(/#.*$/, "");
   return (
+    groups.find(([key]) => key === code) ||
     groups.find(([, , rx]) => rx.test(code)) || ["OTHER", "Производство", /.*/]
   );
 }
 export function processOrder(pool: string) {
-  return groups.findIndex(([key]) => key === processGroup(pool)[0]);
+  const index = groups.findIndex(([key]) => key === processGroup(pool)[0]);
+  return index < 0 ? groups.length : index;
 }
 export function processPool(pool: string) {
   return pool.split("_")[0] + "_" + processGroup(pool)[0];

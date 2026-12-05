@@ -1,3 +1,9 @@
+import {
+  refreshPortfolio,
+  rollbackApproval,
+  applyShortageActions,
+  recordShortageDecision,
+} from "./model/decisions";
 import { createProductionOrder } from "./model/production-orders";
 import { productionOrderCard } from "./ui/production-orders";
 import {
@@ -797,6 +803,64 @@ async function action(a: string, id: string) {
     );
     return;
   }
+  if (a === "refresh-portfolio") {
+    const added = refreshPortfolio(data, ws());
+    ui.month = "2027-01";
+    ui.months = [ui.month];
+    ui.group = "ALL";
+    ui.plant = "ALL";
+    ui.plants = [];
+    ui.orderRequests = true;
+    ui.orderSource = "all";
+    ui.orderQuick = "request";
+    persist();
+    render();
+    toast(
+      added
+        ? "Загружено 5 заявок на 4000 т. Каждая подтверждается отдельно."
+        : "Эта партия из 5 заявок уже загружена.",
+    );
+    return;
+  }
+  if (a === "approval-rollback") {
+    modalOpen(
+      "Откатить утверждение?",
+      `<p>Восстановятся предыдущие опубликованные квоты. Подтверждённые заказы и обещания не отменяются; превышения нужно урегулировать отдельно.</p>${btn("Откатить утверждение", "approval-rollback-confirm", "primary")}${btn("Отмена", "close-modal")}`,
+    );
+    return;
+  }
+  if (a === "approval-rollback-confirm") {
+    rollbackApproval(ws());
+    modal = "";
+    persist();
+    render();
+    toast("Утверждение отозвано. Заказы сохранены.");
+    return;
+  }
+  if (a === "shortage-auto" || a === "shortage-apply") {
+    busy = true;
+    render();
+    try {
+      const candidate =
+        a === "shortage-auto" ? ws() : applyShortageActions(data, ws());
+      if (a === "shortage-apply") delete candidate.config.marginScores;
+      workspaces[key()] = await engine(
+        data,
+        a === "shortage-auto" ? "shortage-auto" : "business",
+        ui.month,
+        candidate,
+      );
+      if (a === "shortage-apply") recordShortageDecision(ws());
+      persist();
+      toast(
+        "Распределение пересчитано. Принят только обеспеченный объём; остаток показан отдельно.",
+      );
+    } finally {
+      busy = false;
+      render();
+    }
+    return;
+  }
   if (a === "approve") {
     const review = approvalReview({ ...context(), d: data, w: ws() });
     modalOpen(
@@ -1042,16 +1106,31 @@ async function action(a: string, id: string) {
     return;
   }
   if (a === "gantt-prev" || a === "gantt-next") {
-    const candidate = addDays(ui.ganttStart, a === "gantt-prev" ? -7 : 7),
-      last = new Date(2027, Number(ui.month.slice(5)), 0)
-        .toISOString()
-        .slice(0, 10);
-    ui.ganttStart =
-      candidate < ui.month + "-01"
-        ? ui.month + "-01"
-        : candidate > last
-          ? last
-          : candidate;
+    const first = Date.parse(ui.month + "-01T00:00Z"),
+      last = new Date(
+        Number(ui.month.slice(0, 4)),
+        Number(ui.month.slice(5)),
+        0,
+      ).getDate();
+    const current =
+      Date.parse(
+        (ui.ganttStart.startsWith(ui.month)
+          ? ui.ganttStart
+          : ui.month + "-01") + "T00:00Z",
+      ) +
+      (ui.ganttHour || 0) * 3600000;
+    const next = new Date(
+      Math.max(
+        first,
+        Math.min(
+          first + last * 86400000 - 3600000,
+          current +
+            (a === "gantt-prev" ? -1 : 1) * (ui.ganttDays || 7) * 86400000,
+        ),
+      ),
+    );
+    ui.ganttStart = next.toISOString().slice(0, 10);
+    ui.ganttHour = next.getUTCHours();
     persist();
     render();
     return;
@@ -1366,6 +1445,21 @@ document.addEventListener("keydown", (e) => {
 });
 document.addEventListener("change", async (e) => {
   const el = e.target as HTMLInputElement;
+  if (el.dataset.shortageAction) {
+    const chosen = new Set(ws().shortageActions || []);
+    el.checked
+      ? chosen.add(el.dataset.shortageAction)
+      : chosen.delete(el.dataset.shortageAction);
+    ws().shortageActions = [...chosen];
+    document
+      .querySelectorAll<HTMLInputElement>("input[data-shortage-action]")
+      .forEach((input) => {
+        if (input.dataset.shortageAction === el.dataset.shortageAction)
+          input.checked = el.checked;
+      });
+    persist();
+    return;
+  }
   try {
     if (busy) return;
     if (el.dataset.plant) {
@@ -1462,6 +1556,8 @@ document.addEventListener("change", async (e) => {
         "compare-a",
         "compare-b",
         "gantt-days",
+        "gantt-hour",
+        "gantt-end",
       ].includes(el.id)
     ) {
       if (el.id === "gantt-start") {
@@ -1471,7 +1567,21 @@ document.addEventListener("change", async (e) => {
         }
         ui.ganttStart = el.value;
       } else if (el.id === "gantt-days") ui.ganttDays = Number(el.value);
-      else if (el.id === "analytics-unit")
+      else if (el.id === "gantt-hour") ui.ganttHour = Number(el.value);
+      else if (el.id === "gantt-end") {
+        const start = ui.ganttStart.startsWith(ui.month)
+          ? ui.ganttStart
+          : ui.month + "-01";
+        if (!el.value.startsWith(ui.month) || el.value < start)
+          throw new Error(
+            "Конец периода должен быть не раньше начала и в выбранном месяце",
+          );
+        ui.ganttDays =
+          (Date.parse(el.value + "T00:00Z") - Date.parse(start + "T00:00Z")) /
+            86400000 +
+          1 -
+          (ui.ganttHour || 0) / 24;
+      } else if (el.id === "analytics-unit")
         ui.analyticsUnit = el.value as "M3" | "T";
       else if (el.id === "compare-a") ui.compareA = el.value;
       else if (el.id === "compare-b") ui.compareB = el.value;

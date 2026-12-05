@@ -1,4 +1,10 @@
 import {
+  applyShortageActions,
+  marginalScores,
+  recordShortageDecision,
+  shortageProposals,
+} from "./decisions";
+import {
   seedReferenceRequests,
   applyReferenceForecast,
 } from "./reference-forecast";
@@ -100,4 +106,54 @@ export function initialBusiness(d: Data): Workspace {
   formAllPrograms(configuredData(d, w.config), w);
   applyReferenceForecast(configuredData(d, w.config), w);
   return w;
+}
+
+/** Greedy feasible marginal-income search plus baseline safeguard. Not an exact MILP optimum. */
+export function optimizeShortage(d: Data, w: Workspace): Workspace {
+  const proposals = w
+    .plan!.demand.filter((r) => r.requested - r.covered > 0.05)
+    .flatMap((r) => shortageProposals(r));
+  const scores = marginalScores(w);
+  let best = w,
+    bestMargin = w.plan!.margin;
+  // Compare no investment, logistics, production/inputs, and their combination.
+  // Each alternative runs the same constrained engine; accepting all actions is not assumed optimal.
+  for (const kinds of [
+    ["priority"],
+    ["priority", "logistics"],
+    ["priority", "capacity", "production", "material"],
+    ["priority", "logistics", "capacity", "production", "material"],
+  ]) {
+    const candidate = structuredClone(w);
+    candidate.shortageActions = proposals
+      .filter((a) => kinds.includes(a.kind))
+      .map((a) => a.id);
+    candidate.config.marginScores = scores;
+    const input = applyShortageActions(d, candidate),
+      configured = configuredData(d, input.config);
+    const plan = businessEconomics(
+      configured,
+      calculateIBP(configured, input.config, input.orders),
+      input.config,
+    );
+    if (checkPlan(plan).length) continue;
+    if (
+      plan.margin > bestMargin + 0.01 ||
+      (Math.abs(plan.margin - bestMargin) <= 0.01 &&
+        (input.shortageActions?.length || 0) <
+          (best.shortageActions?.length || 0))
+    ) {
+      input.plan = plan;
+      best = input;
+      bestMargin = plan.margin;
+    }
+  }
+  const next = best === w ? structuredClone(w) : calculateBusiness(d, best);
+  if (best === w) next.shortageActions = w.shortageActions || [];
+  recordShortageDecision(next);
+  next.journal.at(-1)!.detail +=
+    best === w
+      ? " Автоподбор не улучшил МД: оставлено исходное распределение."
+      : " Выбран лучший МД среди 4 допустимых наборов предпосылок и исходного распределения.";
+  return next;
 }

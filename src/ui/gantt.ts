@@ -13,14 +13,27 @@ export function ganttScreen(c: Context) {
       .slice(0, 10),
     start =
       ui.ganttStart >= first && ui.ganttStart <= last ? ui.ganttStart : first,
+    hour = ui.ganttHour || 0,
+    startTime = start + "T" + String(hour).padStart(2, "0") + ":00",
     days = Math.min(
       ui.ganttDays || (ui.month === "2027-01" ? 24 : 31),
       Math.round(
         (Date.parse(last + "T00:00Z") - Date.parse(start + "T00:00Z")) /
           86400000,
-      ) + 1,
+      ) +
+        1 -
+        hour / 24,
     ),
-    end = addDays(start, days),
+    end = new Date(Date.parse(startTime + "Z") + days * 86400000)
+      .toISOString()
+      .slice(0, 16),
+    calendarDays = Math.ceil(days + hour / 24),
+    tickHours = days <= 1 ? 1 : days <= 3 ? 8 : 24,
+    ticks = Math.ceil((days * 24) / tickHours),
+    tickTime = (i: number) =>
+      new Date(
+        Date.parse(startTime + "Z") + i * tickHours * 3600000,
+      ).toISOString(),
     selected = ui.ganttSelected || [],
     filters = ui.ganttPools || [];
   if (ui.plant === "ALL")
@@ -51,8 +64,8 @@ export function ganttScreen(c: Context) {
   );
   const visible = inScope.filter(
     (o) =>
-      o.start.slice(0, 10) < end &&
-      o.end.slice(0, 10) >= start &&
+      o.start < end &&
+      o.end > startTime &&
       (!filters.length || filters.includes(o.pool)),
   );
   const resources = [...new Set(visible.map((o) => o.res))]
@@ -62,10 +75,12 @@ export function ganttScreen(c: Context) {
         a.localeCompare(b, undefined, { numeric: true }),
     )
     .filter((res) => !(ui.ganttCollapsed || []).includes(res.split("#")[0]));
-  const pools = [...new Set(inScope.map((o) => o.pool))].sort();
+  const pools = [...new Set(inScope.map((o) => o.pool))].sort(
+    (a, b) => processOrder(a) - processOrder(b) || a.localeCompare(b),
+  );
   const pct = (dt: string) =>
     ((Date.parse(dt + (dt.length === 10 ? "T00:00Z" : "Z")) -
-      Date.parse(start + "T00:00Z")) /
+      Date.parse(startTime + "Z")) /
       (days * 86400000)) *
     100;
   const errors = [
@@ -115,7 +130,7 @@ export function ganttScreen(c: Context) {
           })
           .join("")
       : "";
-  return `<div class="action-row">${btn("← Планирование кампаний", "navigate", "outline", 'data-id="planning"')}</div><div class="gantt-toolbar"><div class="date-window">${btn("←", "gantt-prev", "outline")}<label>Начало<input type="date" id="gantt-start" min="${first}" max="${last}" value="${start}"/></label><label>Масштаб<select id="gantt-days">${[7, 14, 24, 31].map((n) => `<option value="${n}" ${days === n ? "selected" : ""}>${n} дней</option>`).join("")}</select></label>${btn("→", "gantt-next", "outline")}</div><div class="action-row">${btn(ui.ganttLinks ? "✓ Связи" : "Связи", "gantt-links", "outline")}${btn(ui.ganttCascade ? "✓ Каскад" : "Без каскада", "gantt-cascade", "outline")}${btn("Сбросить сдвиги", "gantt-reset", "outline")}${btn("Сброс фильтров", "gantt-clear", "subtle")}</div></div><div class="callout"><div><strong>${esc(plantName(c, ui.plant))} · ${ui.month} · один комбинат, один месяц</strong><p>Показаны только выбранный комбинат и месяц; переход за границы периода заблокирован. Партии делят единые часы и материалы. Входящие остатки — по IBP выбранного месяца, не факт выполнения предыдущих месяцев. Хранится одно месячное расписание. Каскад — зависимые операции маршрута, не автоматическое вытеснение чужих партий. Ручной сдвиг перестраивает связанную цепочку. Конфликты мощности и материалов сохраняются как предупреждения; такой вариант нельзя утвердить без решения конфликтов. Исходные обещания не меняются.</p></div>${badge(errors.length ? errors.length + " ошибок" : "✓ Без пересечений", errors.length ? "red" : "green")}</div><details class="panel gantt-filters"><summary>Переделы и выбор заказов · ${filters.length} ресурсов / ${selected.length} заказов</summary><h3>Ресурсные пулы</h3><div class="chip-list">${pools.map((pool) => `<button data-action="gantt-pool" data-id="${pool}" aria-pressed="${filters.includes(pool)}">${esc(plantName(c, d.res.find((r) => r.res === pool)?.loc || ""))} · ${esc(d.res.find((r) => r.res === pool)?.resdescr)}</button>`).join("")}</div><h3>Подсветить заказы (можно несколько)</h3><div class="chip-list order-chips">${[
+  return `<div class="action-row">${btn("← Планирование кампаний", "navigate", "outline", 'data-id="planning"')}</div><div class="gantt-toolbar"><div class="date-window">${btn("←", "gantt-prev", "outline")}<label>Начало<input type="date" id="gantt-start" min="${first}" max="${last}" value="${start}"/></label><label>Час начала<select id="gantt-hour">${Array.from({ length: 24 }, (_, i) => `<option value="${i}" ${hour === i ? "selected" : ""}>${String(i).padStart(2, "0")}:00</option>`).join("")}</select></label><label>Конец периода<input type="date" id="gantt-end" min="${start}" max="${last}" value="${new Date(Date.parse(end + "Z") - 1).toISOString().slice(0, 10)}"/></label><label>Масштаб<select id="gantt-days">${ui.ganttDays && ![1 / 24, 1 / 3, 1, 3, 7, 14, 24, 31].includes(ui.ganttDays) ? `<option value="${ui.ganttDays}" selected>Диапазон · ${fmt(days * 24, 1)} ч</option>` : ""}${[1 / 24, 1 / 3, 1, 3, 7, 14, 24, 31].map((n) => `<option value="${n}" ${(ui.ganttDays || (ui.month === "2027-01" ? 24 : 31)) === n ? "selected" : ""}>${n < 1 ? (n === 1 / 24 ? "1 час" : "1 смена · 8 ч") : n + " дней"}</option>`).join("")}</select></label>${btn("→", "gantt-next", "outline")}</div><div class="action-row">${btn(ui.ganttLinks ? "✓ Связи" : "Связи", "gantt-links", "outline")}${btn(ui.ganttCascade ? "✓ Каскад" : "Без каскада", "gantt-cascade", "outline")}${btn("Сбросить сдвиги", "gantt-reset", "outline")}${btn("Сброс фильтров", "gantt-clear", "subtle")}</div></div><div class="callout"><div><strong>${esc(plantName(c, ui.plant))} · ${ui.month} · один комбинат, один месяц</strong><p>Показаны только выбранный комбинат и месяц; переход за границы периода заблокирован. Партии делят единые часы и материалы. Входящие остатки — по IBP выбранного месяца, не факт выполнения предыдущих месяцев. Хранится одно месячное расписание. Каскад — зависимые операции маршрута, не автоматическое вытеснение чужих партий. Ручной сдвиг перестраивает связанную цепочку. Конфликты мощности и материалов сохраняются как предупреждения; такой вариант нельзя утвердить без решения конфликтов. Исходные обещания не меняются.</p></div>${badge(errors.length ? errors.length + " ошибок" : "✓ Без пересечений", errors.length ? "red" : "green")}</div><details class="panel gantt-filters"><summary>Переделы и выбор заказов · ${filters.length} ресурсов / ${selected.length} заказов</summary><h3>Ресурсные пулы</h3><div class="chip-list">${pools.map((pool) => `<button data-action="gantt-pool" data-id="${pool}" aria-pressed="${filters.includes(pool)}">${esc(plantName(c, d.res.find((r) => r.res === pool)?.loc || ""))} · ${esc(d.res.find((r) => r.res === pool)?.resdescr)}</button>`).join("")}</div><h3>Подсветить заказы (можно несколько)</h3><div class="chip-list order-chips">${[
     ...new Set(
       inScope.flatMap(
         (o) =>
@@ -149,14 +164,16 @@ export function ganttScreen(c: Context) {
       )
       .join("") ||
     '<span class="secondary">ПЗ ещё не созданы. Нажмите операцию в графике.</span>'
-  }</div></section><section class="panel gantt-panel"><div class="panel-head"><div><h2>Ресурсный график кампаний</h2><p>${visible.length} операций · ${resources.length} конкретных линий · ${date(start)} — ${date(addDays(end, -1))}</p></div><span class="gantt-legend"><i class="square"></i> Заказы <i class="square mint"></i> Под прогноз · бледные — вне выбора</span></div><div class="gantt-scroll"><div class="gantt-grid" style="min-width:${300 + days * 44}px"><div class="gantt-header"><div class="gantt-label">Комбинат / передел / линия</div><div class="gantt-timeline">${Array.from({ length: days }, (_, i) => `<button class="gantt-day" data-action="workload-day" data-id="${addDays(start, i)}"><strong>${addDays(start, i).slice(8)}</strong><small>${["вс", "пн", "вт", "ср", "чт", "пт", "сб"][new Date(addDays(start, i) + "T00:00Z").getUTCDay()]}</small></button>`).join("")}</div></div><div class="gantt-body">${resources
+  }</div></section><section class="panel gantt-panel"><div class="panel-head"><div><h2>Ресурсный график кампаний</h2><p>${visible.length} операций · ${resources.length} конкретных линий · ${date(start)} ${String(hour).padStart(2, "0")}:00 — ${date(end.slice(0, 10))} ${end.slice(11, 16)} · шаг ${tickHours === 8 ? "смена · 8 ч" : tickHours + " ч"}</p></div><span class="gantt-legend"><i class="square"></i> Заказы <i class="square mint"></i> Под прогноз · бледные — вне выбора</span></div><div class="gantt-scroll"><div class="gantt-grid" style="min-width:${300 + ticks * 52}px"><div class="gantt-header"><div class="gantt-label">Комбинат / передел / линия</div><div class="gantt-timeline">${Array.from({ length: ticks }, (_, i) => `<button class="gantt-day" style="flex:0 0 ${(Math.min(tickHours, days * 24 - i * tickHours) / (days * 24)) * 100}%" data-action="workload-day" data-id="${tickTime(i).slice(0, 10)}"><strong>${tickHours === 24 ? tickTime(i).slice(8, 10) : tickTime(i).slice(11, 16)}</strong><small>${tickHours === 24 ? ["вс", "пн", "вт", "ср", "чт", "пт", "сб"][new Date(tickTime(i)).getUTCDay()] : tickTime(i).slice(5, 10) + (tickHours === 8 ? " · смена" : "")}</small></button>`).join("")}</div></div><div class="gantt-body">${resources
     .map((res) => {
       const pool = res.split("#")[0],
         r = d.res.find((r) => r.res === pool);
-      return `<div class="gantt-row"><div class="gantt-label"><strong>${esc(r?.resdescr || res)}</strong><small>${esc(plantName(c, r?.loc || ""))} · линия ${res.split("#")[1] || "1"}</small></div><div class="gantt-track">${Array.from({ length: days }, (_, i) => `<i class="gantt-gridline" style="left:${(i / days) * 100}%"></i>`).join("")}${w.downs
+      return `<div class="gantt-row"><div class="gantt-label"><strong>${esc(r?.resdescr || res)}</strong><small>${esc(plantName(c, r?.loc || ""))} · линия ${res.split("#")[1] || "1"}</small></div><div class="gantt-track">${Array.from({ length: ticks }, (_, i) => `<i class="gantt-gridline" style="left:${((i * tickHours) / (days * 24)) * 100}%"></i>`).join("")}${w.downs
         .filter(
           (x) =>
-            (x.res === res || x.res === pool) && x.start < end && x.end > start,
+            (x.res === res || x.res === pool) &&
+            x.start < end &&
+            x.end > startTime,
         )
         .map(
           (x) =>
@@ -174,15 +191,21 @@ export function ganttScreen(c: Context) {
     })
     .join(
       "",
-    )}${connections ? `<svg class="gantt-links" viewBox="0 0 100 ${Math.max(44, resources.length * 44)}" preserveAspectRatio="none" aria-hidden="true">${connections}</svg>` : ""}</div></div></div>${visible.length ? "" : empty("Нет операций в окне", "Измените период или снимите фильтры.")}</section><section class="panel"><div class="panel-head"><div><h2>Заказ → кампании → готовность → прогноз</h2><p>Прогноз отгрузки учитывает готовность и дневные лимиты логистики, не означает фактическую доставку.</p></div></div><div class="table-wrap portfolio-table"><table>${th(["Заказ / покупатель", "Продукция / площадка", "Объём", "Исходное обещание", "Готовность", "Отгрузка", "Требуемая поставка", "Прогноз поставки / OTIF", "Причина"])}<tbody>${lines.map(({ o, l }) => `<tr><td><button class="text-btn" data-action="open-order" data-id="${o.id}">${esc(o.id)}</button><small>${esc(d.loc.find((r) => r.loc === o.customer)?.locdescr)}</small></td><td>${esc(productName(c, o.item))}<small>${esc(plantName(c, l.plant))}</small></td><td>${fmt(l.qty, 1)} ${unitName(d.item.find((i) => i.item === o.item)?.baseuom || "M3")}</td><td>${date(l.baselineShip || l.promised)}</td><td>${date(l.ready)}</td><td>${l.forecast ? date(l.forecast) : badge("! Не размещено", "amber")}</td><td>${date(o.requested)}</td><td>${date(l.delivery || "")} ${orderOTIF(d, o).good ? badge("✓ OTIF", "green") : badge("! Вне OTIF", "red")}</td><td>${esc(l.cause) || "—"}</td></tr>`).join("")}</tbody></table></div></section><details class="panel daily-load"><summary>Суточная загрузка конкретных линий · часы</summary><div class="table-wrap"><table>${th(["Ресурс", ...Array.from({ length: days }, (_, i) => addDays(start, i).slice(5))])}<tbody>${resources
+    )}${connections ? `<svg class="gantt-links" viewBox="0 0 100 ${Math.max(44, resources.length * 44)}" preserveAspectRatio="none" aria-hidden="true">${connections}</svg>` : ""}</div></div></div>${visible.length ? "" : empty("Нет операций в окне", "Измените период или снимите фильтры.")}</section><section class="panel"><div class="panel-head"><div><h2>Заказ → кампании → готовность → прогноз</h2><p>Прогноз отгрузки учитывает готовность и дневные лимиты логистики, не означает фактическую доставку.</p></div></div><div class="table-wrap portfolio-table"><table>${th(["Заказ / покупатель", "Продукция / площадка", "Объём", "Исходное обещание", "Готовность", "Отгрузка", "Требуемая поставка", "Прогноз поставки / OTIF", "Причина"])}<tbody>${lines.map(({ o, l }) => `<tr><td><button class="text-btn" data-action="open-order" data-id="${o.id}">${esc(o.id)}</button><small>${esc(d.loc.find((r) => r.loc === o.customer)?.locdescr)}</small></td><td>${esc(productName(c, o.item))}<small>${esc(plantName(c, l.plant))}</small></td><td>${fmt(l.qty, 1)} ${unitName(d.item.find((i) => i.item === o.item)?.baseuom || "M3")}</td><td>${date(l.baselineShip || l.promised)}</td><td>${date(l.ready)}</td><td>${l.forecast ? date(l.forecast) : badge("! Не размещено", "amber")}</td><td>${date(o.requested)}</td><td>${date(l.delivery || "")} ${orderOTIF(d, o).good ? badge("✓ OTIF", "green") : badge("! Вне OTIF", "red")}</td><td>${esc(l.cause) || "—"}</td></tr>`).join("")}</tbody></table></div></section><details class="panel daily-load"><summary>Суточная загрузка конкретных линий · часы</summary><div class="table-wrap"><table>${th(["Ресурс", ...Array.from({ length: calendarDays }, (_, i) => addDays(start, i).slice(5))])}<tbody>${resources
     .map(
       (res) =>
         `<tr><th>${esc(d.res.find((r) => r.res === res.split("#")[0])?.resdescr)} · ${res.split("#")[1] || 1}</th>${Array.from(
-          { length: days },
+          { length: calendarDays },
           (_, i) => {
             const dt = addDays(start, i),
-              a = Date.parse(dt + "T00:00Z"),
-              b = a + 86400000,
+              a = Math.max(
+                Date.parse(dt + "T00:00Z"),
+                Date.parse(startTime + "Z"),
+              ),
+              b = Math.min(
+                Date.parse(dt + "T00:00Z") + 86400000,
+                Date.parse(end + "Z"),
+              ),
               hours = sum(
                 visible.filter((o) => o.res === res),
                 (o) =>

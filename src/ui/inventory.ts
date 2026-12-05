@@ -169,15 +169,44 @@ export function inventoryScreen(c: Context) {
     "inventory-aging",
     "Оборачиваемость запасов и неликвиды",
     "Возраст остатков по FIFO · " + u,
-    `<div class="aging-bars">${[
-      ["До 90 дней", Math.max(0, stock - slow - obsolete), "#16998b"],
-      ["91–180 дней", slow, "#c68823"],
-      ["Более 180 дней", obsolete, "#cc486a"],
-    ]
-      .map(
-        ([l, v, color]) =>
-          `<div><b>${l}</b><i style="width:${(100 * Number(v)) / (stock || 1)}%;background:${color}"></i><strong>${fmt(Number(v), 1)} ${u}</strong></div>`,
-      )
+    `<div class="aging-bars">${groups
+      .map((g) => {
+        const rr = end.filter((r) => name(r) === g),
+          total = sum(rr, (r) => r.closing),
+          aged = age.filter(
+            (a) =>
+              a.month === lastPeriod(ui) &&
+              rr.some((r) => r.loc === a.loc && r.item === a.item),
+          ),
+          slow = sum(aged, (a) => a.slow),
+          obsolete = sum(aged, (a) => a.obsolete);
+        const balance = rows.filter((r) => name(r) === g),
+          average =
+            sum(balance, (r) => (r.opening + r.closing) / 2) / months.length;
+        // Network uses external shipments; a single echelon/object uses its own outflow.
+        const flow =
+          echelon === "all" && location === "ALL"
+            ? sum(
+                p.allocations.filter(
+                  (a) =>
+                    inPeriod(a.month, ui) &&
+                    (ui.plant === "ALL" || a.plant === ui.plant) &&
+                    balance.some((r) => r.item === a.item),
+                ),
+                (a) => a.qty,
+              )
+            : sum(balance, (r) => r.consumed);
+        return `<section><h4>${esc(g)}<small> · ${average ? fmt(((flow / average) * 365) / periodDays(ui), 1) : "—"} оборотов/год · ${flow ? fmt((average / flow) * periodDays(ui), 1) : "—"} дней запаса</small></h4>${[
+          ["До 90 дней", Math.max(0, total - slow - obsolete), "#16998b"],
+          ["91–180 дней", slow, "#c68823"],
+          ["Более 180 дней", obsolete, "#cc486a"],
+        ]
+          .map(
+            ([l, v, color]) =>
+              `<div><b>${l}</b><i style="width:${(100 * Number(v)) / (total || 1)}%;background:${color}"></i><strong>${fmt(Number(v), 1)} ${u}</strong></div>`,
+          )
+          .join("")}</section>`;
+      })
       .join(
         "",
       )}</div><p class="panel-note">Начальные когорты учебного остатка: 65% свежие, 25% — 90 дней, 10% — 180 дней. Далее возраст и выбытие пересчитываются помесячно, а не задаются процентом на графике.</p>`,

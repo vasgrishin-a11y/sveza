@@ -91,6 +91,8 @@ export function metrics(d: Data, p: Plan, s: Slice) {
         ? Math.max(0, requested - covered)
         : null,
     coverage: percent(covered, requested),
+    // A plant selection narrows contribution, never turns other plants' covered demand into a network deficit.
+    networkUncovered: sum(demand, (r) => Math.max(0, r.requested - r.covered)),
     revenue,
     margin,
     marginRate: percent(margin, revenue),
@@ -246,4 +248,50 @@ export function dailyWorkload(w: Workspace, s: Pick<Slice, "month" | "plant">) {
   return [...days]
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([day, hours]) => ({ day, hours }));
+}
+
+/** Coverage of confirmed placement buckets by actual IBP allocations, not by their
+ * own promise lines (which would tautologically report 100%). Forecast retains a
+ * separate denominator in metrics(). Works on native or presentation workspaces. */
+export function placedOrderCoverage(d: Data, w: Workspace, s: Slice) {
+  const item = (id: string) => d.item.find((i) => i.item === id);
+  const included = (id: string) =>
+    (s.group === "ALL" || item(id)?.itemgroup === s.group) &&
+    item(id)?.baseuom === s.unit;
+  const site = (plant: string) =>
+    s.plant === "ALL"
+      ? !w.plan?.selectedPlants?.length || w.plan.selectedPlants.includes(plant)
+      : plant === s.plant;
+  const orders = w.orders.filter(
+    (o) =>
+      o.status === "CONFIRMED" && inPeriod(o.requested, s) && included(o.item),
+  );
+  const requested = sum(orders, (o) => o.qty),
+    commitments = new Map<string, number>(),
+    supply = new Map<string, number>();
+  const key = (
+    month: string,
+    plant: string,
+    item: string,
+    customer: string,
+    segment: string,
+  ) => [month.slice(0, 7), plant, item, customer, segment].join("|");
+  for (const o of orders)
+    for (const l of o.lines.filter(
+      (l) => inPeriod(l.promised, s) && site(l.plant),
+    )) {
+      const k = key(l.promised, l.plant, o.item, o.customer, o.segment);
+      commitments.set(k, (commitments.get(k) || 0) + l.qty);
+    }
+  for (const a of w.plan!.allocations.filter(
+    (a) => inPeriod(a.month, s) && included(a.item) && site(a.plant),
+  )) {
+    const k = key(a.month, a.plant, a.item, a.customer, a.segment);
+    supply.set(k, (supply.get(k) || 0) + a.qty);
+  }
+  const covered = Math.min(
+    requested,
+    sum([...commitments], ([k, q]) => Math.min(q, supply.get(k) || 0)),
+  );
+  return { requested, covered, rate: percent(covered, requested) };
 }

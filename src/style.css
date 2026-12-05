@@ -5036,10 +5036,9 @@ td:first-child > input {
 }
 .resource-tree-row {
   display: grid;
-  grid-template-columns: minmax(150px, 1.5fr) 75px minmax(
-      170px,
-      2fr
-    ) 120px 135px;
+  grid-template-columns:
+    minmax(150px, 1.5fr) 75px minmax(170px, 2fr)
+    120px 135px;
   gap: 14px;
   align-items: center;
   padding: 14px 10px;
@@ -5603,4 +5602,211 @@ td:first-child > input {
 }
 
 /* Time bars must not expand into their neighbour's physical interval. */
-.gantt-op { min-width: 1px; padding: 0; border-left-width: .5px; border-right-width: .5px; }
+.gantt-op {
+  min-width: 1px;
+  padding: 0;
+  border-left-width: 0.5px;
+  border-right-width: 0.5px;
+}
+/* Annual context remains discoverable, including months outside the filter. */
+.month-axis .context-month {
+  opacity: 1;
+  color: #59667f;
+  background: #f5f7fb;
+  font-weight: 400;
+}
+.shortage-choice {
+  display: flex;
+  gap: 7px;
+  align-items: flex-start;
+  margin: 9px 0;
+  min-width: 210px;
+  white-space: normal;
+}
+.shortage-choice input {
+  flex: 0 0 auto;
+}
+.aging-bars {
+  max-height: 460px;
+  overflow: auto;
+}
+.aging-bars section {
+  margin-bottom: 16px;
+}
+.aging-bars h4 {
+  margin: 8px 0;
+  font-size: 11px;
+}
+/* Native top-layer popovers are not clipped by scrolling tables or sticky headers. */
+.table-wrap details.column-filter {
+  min-width: 0;
+  margin: 0 0 0 5px;
+}
+.table-filter-menu[popover] {
+  border: 1px solid #dce5f0;
+  padding: 10px;
+  border-radius: 8px;
+  background: white;
+  color: #243b5b;
+  box-shadow: 0 8px 28px #132b5030;
+  overflow: auto;
+  z-index: 10000;
+}
+.table-filter-menu label {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 6px;
+  white-space: normal;
+}
+.table-filter-menu input[type="search"] {
+  width: 100%;
+  box-sizing: border-box;
+}
+.table-wrap table,
+.table-scroll table {
+  border-collapse: separate;
+  border-spacing: 0;
+}
+.frozen-column {
+  position: sticky;
+  left: var(--pin-left);
+  z-index: 3;
+  background: #fff;
+  box-shadow: 1px 0 #e3e9f2;
+}
+tbody .frozen-column {
+  background: #fff;
+}
+thead .frozen-column,
+thead th.frozen-column {
+  z-index: 7;
+  background: #f4f6fa;
+}
+tr:hover td.frozen-column {
+  background: #f5f8fc;
+}
+/* Compact business view; detailed stock provenance and route remain expandable. */
+.obligations-table table {
+  min-width: 1050px;
+  table-layout: fixed;
+  font-size: 10px;
+}
+.obligations-table td,
+.obligations-table td:first-child,
+.obligations-table td:nth-child(2),
+.obligations-table td:last-child {
+  min-width: 0;
+  padding: 8px !important;
+  overflow-wrap: anywhere;
+}
+.obligations-table th {
+  padding: 8px;
+  white-space: normal;
+}
+.obligations-table td:first-child,
+.obligations-table th:first-child {
+  width: 170px;
+}
+.obligations-table td:nth-child(2),
+.obligations-table th:nth-child(2) {
+  width: 145px;
+}
+.obligations-table td details {
+  min-width: 0;
+}
+.approval-business td {
+  min-width: 115px;
+  vertical-align: top;
+}
+.approval-business td details {
+  min-width: 130px;
+}
+/* KAMA campaign sequence: a month button, track and capacity summary per row. */
+.campaign-machine {
+  margin: 12px 0 22px;
+}
+.campaign-machine h4 {
+  font-size: 12px;
+}
+.campaign-month {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 52px minmax(230px, 1fr) minmax(240px, 0.8fr);
+  align-items: center;
+  gap: 12px;
+  background: #fff;
+  border: 0;
+  border-bottom: 1px solid #edf0f3;
+  padding: 5px 8px;
+  text-align: left;
+  color: #243b5b;
+  cursor: pointer;
+}
+.campaign-month:hover,
+.campaign-month.selected {
+  background: #f2f5ff;
+}
+.campaign-month > span {
+  font-weight: 700;
+  font-size: 11px;
+}
+.campaign-month small {
+  color: #59667f;
+  font-size: 10px;
+}
+.campaign-month .timeline {
+  display: flex;
+  position: relative;
+  height: 19px;
+  min-width: 0;
+  margin: 0;
+  background: #f1f4f6;
+  overflow: hidden;
+  border-radius: 4px;
+}
+.campaign-month .timeline i {
+  display: block;
+  flex: 0 0 auto;
+  min-width: 0;
+  background: #4769ff;
+  border-right: 1px solid white;
+  box-sizing: border-box;
+}
+.campaign-month .timeline .other,
+.campaign-month .timeline .unformed {
+  background: #a1a9b7;
+}
+.campaign-sequence-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  font-size: 10px;
+  margin: 12px 0;
+}
+.campaign-sequence-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.campaign-sequence-legend i {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+}
+.gantt-toolbar .date-window {
+  flex-wrap: wrap;
+}
+@media (max-width: 900px) {
+  .campaign-month {
+    grid-template-columns: 42px minmax(200px, 1fr);
+  }
+  .campaign-month small {
+    grid-column: 2;
+  }
+}
+
+.campaign-month .timeline .repair {
+  background: #e6b14f;
+}

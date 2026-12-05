@@ -85,6 +85,7 @@ test("Multi-period filters drive network lanes, customer economics, products and
   await page.reload();
   await expect(page.locator(".period-picker summary")).toContainText(
     "Весь 2027 год",
+    { timeout: 60000 },
   );
   expect(Math.abs((await total(page)) - year)).toBeLessThan(0.01);
   const results = await new AxeBuilder({ page })

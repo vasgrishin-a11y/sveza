@@ -420,6 +420,17 @@ export function calculateIBP(
     };
     demand.sort(
       (a, b) =>
+        // Existing commercial commitments retain priority over discretionary forecast.
+        (config.marginScores || config.demandPriority?.length
+          ? Number(!firm.has([a.loc, a.item, a.dmdstream].join("|"))) -
+            Number(!firm.has([b.loc, b.item, b.dmdstream].join("|")))
+          : 0) ||
+        (config.demandPriority
+          ? Number(!config.demandPriority.includes(month + "|" + a.demand_id)) -
+            Number(!config.demandPriority.includes(month + "|" + b.demand_id))
+          : 0) ||
+        (config.marginScores?.[month + "|" + b.demand_id] || 0) -
+          (config.marginScores?.[month + "|" + a.demand_id] || 0) ||
         userPriority(a) - userPriority(b) ||
         (a.dmdstream === config.prioritySegment
           ? 0
@@ -540,7 +551,14 @@ export function calculateIBP(
         if (intake) {
           const available = Math.max(
             0,
-            num(intake.available_qty) * (config.logisticsFactor ?? 1) -
+            num(intake.available_qty) *
+              (config.logisticsFactor ?? 1) *
+              settingValue(d, config, "throughput", {
+                month,
+                item: r.item,
+                loc: r.loc,
+                plant: c.plant,
+              }) -
               (state.lanes.get(intakeKey) || 0),
           );
           if (available < left - EPS) {
@@ -634,7 +652,14 @@ export function calculateIBP(
         if (max < EPS) {
           if (
             intake &&
-            num(intake.available_qty) * (config.logisticsFactor ?? 1) -
+            num(intake.available_qty) *
+              (config.logisticsFactor ?? 1) *
+              settingValue(d, config, "throughput", {
+                month,
+                item: r.item,
+                loc: r.loc,
+                plant: c.plant,
+              }) -
               (state.lanes.get(intakeKey) || 0) <=
               EPS
           ) {

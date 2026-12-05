@@ -1,3 +1,5 @@
+import { shortageProposals } from "../model/decisions";
+import { processOrder } from "../model/processes";
 import { inventoryScreen } from "./inventory";
 import {
   salesInsights,
@@ -72,7 +74,7 @@ export function planScreen(c: Context) {
             : r.group;
       groups.set(k, [...(groups.get(k) || []), r]);
     }
-    body = `<div class="panel-head"><div><h2>План продаж и операций</h2><p>Входной спрос сети, обеспеченный расчётом объём и подтверждённые заказы — разные показатели. Все Δ — к Бизнес-плану.</p></div>${granularity(c)}${btn("Утвердить версию", "approve", "primary")}</div><div class="table-wrap"><table>${th(["Продукция / площадка", "Ед.", "Входной спрос сети", "Обеспечено в срезе", "Подтверждённые заказы", "Выпуск / БП", "Δ выпуска", "Отгрузки / БП", "Конечный запас / БП", "Статус"])}<tbody>${[
+    body = `<div class="panel-head"><div><h2>План продаж и операций</h2><p>Входной спрос сети, обеспеченный расчётом объём и подтверждённые заказы — разные показатели. Все Δ — к Бизнес-плану.</p></div>${granularity(c)}${btn("Утвердить версию", "approve", "primary")}</div><div class="table-wrap"><table>${th(["Продукция / площадка", "Ед.", "Входной спрос сети", "Обеспечено в срезе", "Подтверждённые заказы", "Выпуск / БП", "Δ выпуска", "Отгрузки / БП", "Конечный запас / БП", "Маржинальность / цель", "Статус"])}<tbody>${[
       ...groups,
     ]
       .filter(([, rr]) =>
@@ -101,6 +103,14 @@ export function planScreen(c: Context) {
             ),
             (a) => a.qty,
           );
+        const aa = p.allocations.filter(
+          (a) =>
+            inPeriod(a.month, ui) && items.has(a.item) && plants.has(a.plant),
+        );
+        const rate =
+            (100 * sum(aa, (a) => a.margin)) /
+            (sum(aa, (a) => a.cost + a.margin) || 1),
+          marginTarget = 36;
         const firm = sum(
           w.orders.filter((o) => o.status === "CONFIRMED" && items.has(o.item)),
           (o) =>
@@ -111,7 +121,7 @@ export function planScreen(c: Context) {
               (l) => l.qty,
             ),
         );
-        return `<tr><td><button class="text-btn" data-action="plan-product" data-id="${rr[0].item}">${esc(ui.granularity === "group" ? groupNames[rr[0].group] : productName(c, rr[0].item))}</button><small>${ui.granularity === "plant-sku" ? plantName(c, rr[0].plant) : plants.size + " площадок"}</small></td><td>${unitName(rr[0].unit)}</td><td>${fmt(demand, 1)}</td><td>${fmt(covered, 1)}</td><td>${fmt(firm, 1)}</td><td><b>${fmt(production, 1)}</b><small>БП ${fmt(target, 1)}</small></td><td>${difference(production, target)}</td><td>${fmt(ship, 1)}<small>БП ${fmt(
+        return `<tr><td><button class="text-btn" data-action="plan-product" data-id="${rr[0].item}">${esc((ui.granularity || "group") === "group" ? groupNames[rr[0].group] : productName(c, rr[0].item))}</button><small>${ui.granularity === "plant-sku" ? plantName(c, rr[0].plant) : plants.size + " площадок"}</small></td><td>${unitName(rr[0].unit)}</td><td>${fmt(demand, 1)}</td><td>${fmt(covered, 1)}</td><td>${fmt(firm, 1)}</td><td><b>${fmt(production, 1)}</b><small>БП ${fmt(target, 1)}</small></td><td>${difference(production, target)}</td><td>${fmt(ship, 1)}<small>БП ${fmt(
           sum(bb, (r) => r.shipments),
           1,
         )}</small>${difference(
@@ -123,36 +133,62 @@ export function planScreen(c: Context) {
         )}</small>${difference(
           stock,
           closingStock(bb, ui),
-        )}</td><td>${badge(covered + 0.1 < demand ? "! Есть дефицит" : "✓ Обеспечено", covered + 0.1 < demand ? "amber" : "green")}</td></tr>`;
+        )}</td><td><b>${fmt(rate, 1)}%</b><small>Учебная цель ${marginTarget}%</small>${difference(rate, marginTarget, "п.п.", "up")}<div class="mini-progress"><i style="width:${Math.min(100, (rate / marginTarget) * 100)}%" class="${rate < marginTarget ? "amber" : ""}"></i></div></td><td>${badge(covered + 0.1 < demand ? "! Есть дефицит" : "✓ Обеспечено", covered + 0.1 < demand ? "amber" : "green")}</td></tr>`;
       })
       .join(
         "",
       )}</tbody></table></div><p class="panel-note">При выборе площадки входной спрос остаётся спросом сети, а обеспеченный объём — её вкладом. Строки «площадка × SKU» не следует суммировать по колонке спроса сети.</p>`;
   }
-  if (tab === "plan")
-    body += `<section class="subsection"><h3>Месячный баланс · выбранный ассортимент</h3><div class="table-wrap"><table data-no-selection>${th(["Месяц", "Запас на начало", "Производство", "Отгрузки", "Запас на конец"])}<tbody>${selectedMonths(
-      ui,
-    )
-      .map((m) => {
-        const rr = p.rows.filter((r) => matches(r) && r.month === m);
-        return `<tr><td>${month(m)}</td><td>${fmt(
-          sum(rr, (r) => r.opening),
-          1,
-        )}</td><td>${fmt(
-          sum(rr, (r) => r.production),
-          1,
-        )}</td><td>${fmt(
-          sum(rr, (r) => r.shipments),
-          1,
-        )}</td><td>${fmt(
-          sum(rr, (r) => r.closing),
-          1,
-        )}</td></tr>`;
-      })
+  if (tab === "plan") {
+    const key = (r: Plan["rows"][number]) =>
+      ui.granularity === "plant-sku"
+        ? r.plant + "|" + r.item
+        : ui.granularity === "sku"
+          ? r.item
+          : r.group;
+    const rr = p.rows.filter(matches),
+      keys = [...new Set(rr.map(key))];
+    body += `<section class="subsection"><h3>Месячный баланс · та же детализация</h3><div class="table-wrap"><table data-no-selection>${th(["Продукция / площадка", "Месяц", "Запас на начало", "Производство", "Отгрузки", "Запас на конец"])}<tbody>${keys
+      .flatMap((k) =>
+        selectedMonths(ui).map((m) => {
+          const rows = rr.filter((r) => key(r) === k && r.month === m),
+            r = rr.find((r) => key(r) === k)!;
+          const label =
+            ui.granularity === "plant-sku"
+              ? plantName(c, r.plant) + " · " + productName(c, r.item)
+              : ui.granularity === "sku"
+                ? productName(c, r.item)
+                : groupNames[r.group];
+          return `<tr><td>${esc(label)}</td><td>${month(m)}</td>${[
+            "opening",
+            "production",
+            "shipments",
+            "closing",
+          ]
+            .map(
+              (f) =>
+                `<td>${fmt(
+                  sum(rows, (r) => r[f as "opening"]),
+                  1,
+                )}</td>`,
+            )
+            .join("")}</tr>`;
+        }),
+      )
       .join("")}</tbody></table></div></section>`;
+  }
   if (tab === "stocks") body = inventoryScreen(c);
   if (tab === "loads") {
-    const rows = resourceLoads(d, p, { ...ui, unit: ui.analyticsUnit || "M3" });
+    const rows = resourceLoads(d, p, {
+      ...ui,
+      unit: ui.analyticsUnit || "M3",
+    }).sort(
+      (a, b) =>
+        a.plant.localeCompare(b.plant) ||
+        processOrder(a.res) - processOrder(b.res) ||
+        a.res.localeCompare(b.res) ||
+        a.month.localeCompare(b.month),
+    );
     const bpLoads = bp.loads;
     body = `<div class="panel-head"><div><h2>Загрузка ресурсов и резерв</h2><p>Физическая занятость ресурсов выбранной продукции — всеми продуктами. Вклад выбранной группы/единицы показан отдельно; общая мощность не делится условно между SKU.</p></div>${btn("Открыть кампании", "navigate", "outline", 'data-id="gantt"')}</div><div class="table-wrap"><table>${th(["Комбинат / передел", "Занято всего / вклад среза, ч", "Доступно, ч", "Резерв, ч", "План", "БП", "Δ, п.п.", "Статус"])}<tbody>${rows
       .map((r) => {
@@ -188,14 +224,49 @@ export function planScreen(c: Context) {
         demandInPlants(r, ui) &&
         r.requested - r.covered > 0.05,
     );
-    body = `<div class="panel-head"><div><h2>Непокрытый спрос: причины и решения</h2><p>Дефицит сети не приписывается одному заводу. Показаны ограничения проверенных альтернатив; рекомендация требует пересчёта.</p></div>${badge(rows.length + " кейсов", "amber")}</div><div class="table-wrap"><table>${th(["Продукт / покупатель", "Спрос", "Обеспечено", "Дефицит", "Причины на проверенных маршрутах", "Действие"])}<tbody>${rows
+    body = `<div class="panel-head"><div><h2>Непокрытый спрос: причины и решения</h2><p>Дефицит сети не приписывается одному заводу. Показаны ограничения проверенных альтернатив; рекомендация требует пересчёта.</p></div>${badge(rows.length + " кейсов", "amber")}</div><div class="action-row">${btn("Применить выбранные действия", "shortage-apply", "primary")}${btn("Автоподбор по максимальному МД", "shortage-auto", "outline")}</div><p class="panel-note">Автоподбор всей версии за год: сравнение четырёх наборов предпосылок и исходного распределения; жадное ранжирование по удельному МД с проверкой всех физических ограничений и защитой от снижения общего МД; это не доказательство глобального математического оптимума. Подтверждённые обязательства приоритетнее прогноза. Дополнительные смены, провозная способность и закупки — согласуемые предпосылки версии, не факт исполнения. Каждое решение допускает полное или частичное принятие спроса; непокрытый остаток не подтверждается.</p>${
+      w.shortageDecision
+        ? `<details><summary>Результаты решений: принято / остаток</summary><div class="table-wrap"><table data-no-selection>${th(["Период / спрос", "Принято", "Остаток не подтверждён", "Решение"])}<tbody>${p.demand
+            .filter(
+              (r) =>
+                inPeriod(r.month, ui) &&
+                r.unit === (ui.analyticsUnit || "M3") &&
+                (ui.group === "ALL" ||
+                  d.item.find((i) => i.item === r.item)?.itemgroup ===
+                    ui.group) &&
+                demandInPlants(r, ui),
+            )
+            .map(
+              (r) =>
+                `<tr><td>${month(r.month)} · ${esc(productName(c, r.item))}<small>${esc(r.customer)}</small></td><td>${fmt(r.covered, 1)} ${unitName(r.unit)}</td><td>${fmt(Math.max(0, r.requested - r.covered), 1)} ${unitName(r.unit)}</td><td>${r.covered < 0.05 ? "Не принят" : r.requested - r.covered > 0.05 ? "Принят частично" : "Принят полностью"}</td></tr>`,
+            )
+            .join("")}</tbody></table></div></details>`
+        : ""
+    }<div class="table-wrap"><table>${th(["Продукт / покупатель", "Спрос", "Обеспечено", "Дефицит", "Причины на проверенных маршрутах", "Действие"])}<tbody>${rows
       .map((r) => {
         const causes = demandCauses(d, r);
-        return `<tr><td><strong>${esc(productName(c, r.item))}</strong><small>${esc(d.loc.find((l) => l.loc === r.customer)?.locdescr)}</small></td><td>${fmt(r.requested, 1)} ${unitName(r.unit)}</td><td>${fmt(r.covered, 1)}</td><td class="warning">! ${fmt(r.requested - r.covered, 1)}</td><td>${causes.map((c) => `<details><summary>${esc(c.title)}</summary><p>${esc(c.detail)}</p></details>`).join("")}</td><td>${causes.map((cause) => `<button class="text-btn" data-action="navigate" data-id="${cause.tab}">${esc(cause.action)} →</button>`).join("<br>")}</td></tr>`;
+        return `<tr><td><strong>${esc(productName(c, r.item))}</strong><small>${esc(d.loc.find((l) => l.loc === r.customer)?.locdescr)}</small></td><td>${fmt(r.requested, 1)} ${unitName(r.unit)}</td><td>${fmt(r.covered, 1)}</td><td class="warning">! ${fmt(r.requested - r.covered, 1)}</td><td>${causes.map((c) => `<details><summary>${esc(c.title)}</summary><p>${esc(c.detail)}</p></details>`).join("")}</td><td>${shortageProposals(
+          r,
+        )
+          .map(
+            (a) =>
+              `<label class="shortage-choice"><input type="checkbox" data-shortage-action="${esc(a.id)}" ${(w.shortageActions || []).includes(a.id) ? "checked" : ""}/> ${esc(a.label)}</label>`,
+          )
+          .join(
+            "",
+          )}<details><summary>Проверить предпосылки</summary>${causes.map((cause) => `<p>${esc(cause.action)}</p>`).join("")}${btn("Параметры версии", "edit-config", "subtle")}</details></td></tr>`;
       })
       .join(
         "",
       )}</tbody></table>${rows.length ? "" : empty("Спрос обеспечен", "В этом срезе дефицита нет.")}</div>`;
+  }
+  if (tab === "shortage" && w.shortageActions?.length) {
+    const chosen = w.plan!.demand.flatMap((r) =>
+      shortageProposals(r, w.shortageActions)
+        .filter((a) => w.shortageActions!.includes(a.id))
+        .map((a) => ({ r, a })),
+    );
+    body += `<details class="subsection"><summary>Выбранные предпосылки, включая закрытые дефициты · ${chosen.length}</summary><p>Снимите отметку и примените решения, чтобы отменить предпосылку.</p>${chosen.map(({ r, a }) => `<label class="shortage-choice"><input type="checkbox" data-shortage-action="${esc(a.id)}" checked/>${month(r.month)} · ${esc(productName(c, r.item))} · ${esc(a.label)} · ${esc(a.object)}</label>`).join("")}</details>`;
   }
   if (tab === "versions") body = versionSummary(c);
   if (tab === "plan") body = salesInsights(c) + body;

@@ -33,6 +33,7 @@ export interface UIState {
   orderQuick?: string;
   orderSource?: string;
   ganttDays?: number;
+  ganttHour?: number;
   ganttPools?: string[];
   ganttLinks?: boolean;
   ganttCascade?: boolean;
