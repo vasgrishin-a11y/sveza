@@ -8,6 +8,9 @@ import type {
   Plan,
 } from "../model/types";
 export interface UIState {
+  items?: string[];
+  turnoverYear?: string;
+  ganttShowContinuous?: boolean;
   months?: string[];
   otifDimension?: string;
   quotaDimension?: string;

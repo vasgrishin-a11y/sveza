@@ -94,6 +94,43 @@ export function presentation(
   return {
     d: {
       ...d,
+      production_cost_input: d.production_cost_input.map((r) => ({
+        ...r,
+        conversion_rub_per_output_uom: String(
+          Number(r.conversion_rub_per_output_uom) /
+            quantityFactor(
+              d,
+              d.prodsource_sp.find((s) => s.prodsource === r.prodsource)
+                ?.item || "",
+              target,
+            ),
+        ),
+      })),
+      purchase_price_input: d.purchase_price_input.map((r) => ({
+        ...r,
+        cost_rub_uom: String(
+          Number(r.cost_rub_uom) /
+            quantityFactor(
+              d,
+              d.purchsource_sp.find((p) => p.purchsource === r.purchsource)
+                ?.item || "",
+              target,
+            ),
+        ),
+      })),
+      comp_req_sp: d.comp_req_sp.map((r) => ({
+        ...r,
+        qty: String(Number(r.qty) * quantityFactor(d, r.component, target)),
+        qty_basis: String(
+          Number(r.qty_basis) *
+            quantityFactor(
+              d,
+              d.prodsource_sp.find((s) => s.prodsource === r.prodsource)
+                ?.item || "",
+              target,
+            ),
+        ),
+      })),
       sales_price_input: d.sales_price_input.map((r) => ({
         ...r,
         price_rub_uom: String(
@@ -107,6 +144,8 @@ export function presentation(
       inventory_policy: convertTable(d.inventory_policy, [
         "safety_qty",
         "target_qty",
+        "norm_safety_qty",
+        "norm_target_qty",
       ]),
       historical_budget: convertTable(d.historical_budget, [
         "opening",

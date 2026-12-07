@@ -1,3 +1,4 @@
+import { difference } from "./business-helpers";
 import { processOrder } from "../model/processes";
 import { quantityFactor } from "../model/presentation";
 import type { Context } from "./context";
@@ -19,6 +20,13 @@ export function salesInsights(c: Context) {
     m = metrics(d, w.plan!, s),
     bp = budgetPlan(d)!,
     b = metrics(d, bp, s);
+  const budgetSeries = Array.from({ length: 12 }, (_, i) =>
+    metrics(d, bp, {
+      ...s,
+      month: `2027-${String(i + 1).padStart(2, "0")}`,
+      months: undefined,
+    }),
+  );
   const series = Array.from({ length: 12 }, (_, i) => {
     const month = `2027-${String(i + 1).padStart(2, "0")}`;
     const metric = metrics(d, w.plan!, { ...s, month, months: [month] });
@@ -51,7 +59,7 @@ export function salesInsights(c: Context) {
   ]
     .map(
       ([label, v, target, u]) =>
-        `<div class="kpi"><div class="kpi-label">${label}</div><div class="kpi-value">${fmt(Number(v), 1)}<small>${u}</small></div><p>БП ${fmt(Number(target), 1)} · Δ ${fmt(Number(v) - Number(target), 1)} ${u}</p></div>`,
+        `<div class="kpi"><div class="kpi-label">${label}</div><div class="kpi-value">${fmt(Number(v), 1)}<small>${u}</small></div><p>БП ${fmt(Number(target), 1)} ${u}</p>${difference(Number(v), Number(target), String(u), label === "Переменные затраты" ? "down" : "up")}</div>`,
     )
     .join("")}</div><div class="analytics-grid">${chartPanel(
     "ibp-finance",
@@ -62,6 +70,19 @@ export function salesInsights(c: Context) {
       "Финансовый профиль",
       "млн ₽",
       [
+        {
+          name: "Выручка · БП",
+          values: budgetSeries.map((r) => r.revenue / 1e6),
+          color: "#8794b2",
+          dashed: true,
+        },
+        {
+          name: "МД · БП",
+          values: budgetSeries.map((r) => r.margin / 1e6),
+          color: "#9b7651",
+          line: true,
+          dashed: true,
+        },
         {
           name: "Выручка",
           values: series.map((r) => r.revenue / 1e6),
@@ -112,13 +133,13 @@ export function capacityInsights(c: Context) {
       processOrder(a) - processOrder(b) ||
       a.localeCompare(b),
   );
-  return `<div class="capacity-summary"><h3>Загрузка по месяцам · ресурс × период</h3><div class="table-wrap"><table class="coverage-heatmap">${th(["Ресурс", ...months])}<tbody>${res
+  return `<div class="capacity-summary capacity-matrix"><h3>Загрузка по месяцам · ресурс × период</h3><div class="table-wrap"><table class="coverage-heatmap" data-no-selection style="--period-count:${months.length}"><colgroup><col style="width:300px">${months.map(() => `<col style="width:92px">`).join("")}</colgroup>${th(["Ресурс", ...months])}<tbody>${res
     .map(
       (id) =>
         `<tr><th scope="row">${esc(loads.find((r) => r.res === id)?.plantName)} · ${esc(loads.find((r) => r.res === id)?.name)}</th>${months
           .map((m) => {
             const r = loads.find((r) => r.res === id && r.month === m);
-            return `<td><span class="heat-cell ${(r?.rate || 0) >= 95 ? "high" : "normal"}">${r?.rate === null || !r ? "—" : fmt(r.rate, 1) + "%"}</span></td>`;
+            return `<td><span class="heat-cell ${r?.rate === null || !r ? "" : r.rate >= 99.95 ? "load-critical" : r.rate >= 90 ? "load-optimal" : "load-low"}">${r?.rate === null || !r ? "—" : fmt(r.rate, 1) + "%"}</span></td>`;
           })
           .join("")}</tr>`,
     )

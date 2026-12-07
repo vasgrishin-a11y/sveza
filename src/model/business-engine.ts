@@ -1,3 +1,4 @@
+import { demandMargin, defaultMarginTarget } from "./demand-economics";
 import {
   applyShortageActions,
   marginalScores,
@@ -110,14 +111,31 @@ export function initialBusiness(d: Data): Workspace {
 
 /** Greedy feasible marginal-income search plus baseline safeguard. Not an exact MILP optimum. */
 export function optimizeShortage(d: Data, w: Workspace): Workspace {
-  const proposals = w
-    .plan!.demand.filter((r) => r.requested - r.covered > 0.05)
-    .flatMap((r) => shortageProposals(r));
-  const scores = marginalScores(w);
+  const selection = new Set(w.shortageSelection || []);
+  if (!selection.size)
+    throw new Error("Отметьте строки непокрытого спроса для автоподбора");
+  const target = w.shortageTarget ?? defaultMarginTarget(d);
+  if (!Number.isFinite(target) || target < 0 || target > 100)
+    throw new Error("Целевая маржинальность должна быть от 0 до 100%");
+  const key = (r: NonNullable<Workspace["plan"]>["demand"][number]) =>
+    r.month + "|" + r.id;
+  const selected = w.plan!.demand.filter(
+    (r) => selection.has(key(r)) && r.requested - r.covered > 0.05,
+  );
+  if (!selected.length)
+    throw new Error("В выбранных строках нет непокрытого спроса");
+  const proposals = selected.flatMap((r) =>
+    shortageProposals(r, w.shortageActions),
+  );
+  const retained = (w.shortageActions || []).filter(
+    (id) => !selected.some((r) => id.startsWith(key(r) + "|")),
+  );
+  const scores = Object.fromEntries(
+    Object.entries(marginalScores(w)).filter(([id]) => selection.has(id)),
+  );
+  const initialScore = selected.reduce((n, r) => n + demandMargin(r), 0);
   let best = w,
-    bestMargin = w.plan!.margin;
-  // Compare no investment, logistics, production/inputs, and their combination.
-  // Each alternative runs the same constrained engine; accepting all actions is not assumed optimal.
+    bestScore = initialScore;
   for (const kinds of [
     ["priority"],
     ["priority", "logistics"],
@@ -125,10 +143,16 @@ export function optimizeShortage(d: Data, w: Workspace): Workspace {
     ["priority", "logistics", "capacity", "production", "material"],
   ]) {
     const candidate = structuredClone(w);
-    candidate.shortageActions = proposals
-      .filter((a) => kinds.includes(a.kind))
-      .map((a) => a.id);
+    candidate.shortageActions = [
+      ...retained,
+      ...proposals.filter((a) => kinds.includes(a.kind)).map((a) => a.id),
+    ];
     candidate.config.marginScores = scores;
+    candidate.config.demandAcceptanceCaps = Object.fromEntries(
+      w
+        .plan!.demand.filter((r) => !selection.has(key(r)))
+        .map((r) => [key(r), r.covered]),
+    );
     const input = applyShortageActions(d, candidate),
       configured = configuredData(d, input.config);
     const plan = businessEconomics(
@@ -136,24 +160,57 @@ export function optimizeShortage(d: Data, w: Workspace): Workspace {
       calculateIBP(configured, input.config, input.orders),
       input.config,
     );
-    if (checkPlan(plan).length) continue;
+    if (checkPlan(plan).length || plan.margin < w.plan!.margin - 0.01) continue;
+    // New acceptance must not displace previously covered unrelated demand or lower its MD.
     if (
-      plan.margin > bestMargin + 0.01 ||
-      (Math.abs(plan.margin - bestMargin) <= 0.01 &&
-        (input.shortageActions?.length || 0) <
-          (best.shortageActions?.length || 0))
-    ) {
+      plan.demand.some(
+        (r) =>
+          !selection.has(key(r)) &&
+          w.plan!.demand.some(
+            (b) =>
+              key(b) === key(r) &&
+              (r.covered < b.covered - 0.05 ||
+                demandMargin(r) < demandMargin(b) - 0.01),
+          ),
+      )
+    )
+      continue;
+    const evaluated = plan.demand.filter((r) => selection.has(key(r)));
+    if (
+      evaluated.some((r) => {
+        const b = w.plan!.demand.find((b) => key(b) === key(r))!;
+        const extra = r.covered - b.covered,
+          revenue =
+            r.allocations.reduce((n, a) => n + a.cost + a.margin, 0) -
+            b.allocations.reduce((n, a) => n + a.cost + a.margin, 0);
+        return (
+          extra < -0.05 ||
+          (extra > 0.05 &&
+            (revenue <= 0 ||
+              (100 * (demandMargin(r) - demandMargin(b))) / revenue <
+                target - 1e-6))
+        );
+      })
+    )
+      continue;
+    const score = evaluated.reduce((n, r) => n + demandMargin(r), 0);
+    if (score > bestScore + 0.01) {
       input.plan = plan;
       best = input;
-      bestMargin = plan.margin;
+      bestScore = score;
     }
   }
   const next = best === w ? structuredClone(w) : calculateBusiness(d, best);
-  if (best === w) next.shortageActions = w.shortageActions || [];
+  delete next.config.demandAcceptanceCaps;
+  if (next.plan) delete next.plan.config.demandAcceptanceCaps;
   recordShortageDecision(next);
+  next.shortageDecision = next.shortageDecision!.filter((r) =>
+    selection.has(r.month + "|" + r.id),
+  );
   next.journal.at(-1)!.detail +=
-    best === w
-      ? " Автоподбор не улучшил МД: оставлено исходное распределение."
-      : " Выбран лучший МД среди 4 допустимых наборов предпосылок и исходного распределения.";
+    ` Автоподбор ${selection.size} строк; минимальная маржинальность дополнительного объёма ${target}%. ` +
+    (best === w
+      ? "Улучшения нет: сохранено исходное распределение."
+      : "Выбран лучший допустимый набор из 4; глобальный оптимум не гарантируется.");
   return next;
 }

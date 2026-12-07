@@ -121,6 +121,11 @@ export function plantData(d: Data, p: Plan, plants: string[]): Data {
     historical_actual: d.historical_actual?.filter(at),
     historical_budget: d.historical_budget?.filter(at),
     campaign_bp: d.campaign_bp.filter(at),
-    inventory_policy: table(d.inventory_policy, ["safety_qty", "target_qty"]),
+    inventory_policy: table(d.inventory_policy, [
+      "safety_qty",
+      "target_qty",
+      "norm_safety_qty",
+      "norm_target_qty",
+    ]),
   };
 }

@@ -165,7 +165,7 @@ export function service(d: Data, w: Workspace, s: Slice) {
   };
 }
 export const LOAD_WATCH = 85;
-export const LOAD_CRITICAL = 95;
+export const LOAD_CRITICAL = 99;
 export const SERVICE_TARGET = 95;
 export function resourceLoads(
   d: Data,

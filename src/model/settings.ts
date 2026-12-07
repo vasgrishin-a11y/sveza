@@ -157,6 +157,8 @@ export function applySettings(d: Data, c: Config): Data {
     })),
     inventory_policy: maps("inventory_policy", (r) => ({
       ...r,
+      norm_safety_qty: r.norm_safety_qty ?? r.safety_qty,
+      norm_target_qty: r.norm_target_qty ?? r.target_qty,
       safety_qty: String(num(r.safety_qty) * factor("safety", r)),
       target_qty: String(num(r.target_qty) * factor("target", r)),
     })),

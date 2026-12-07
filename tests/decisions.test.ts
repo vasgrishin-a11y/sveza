@@ -132,7 +132,16 @@ test("selected deficit actions produce deduplicated resource-scoped inputs, not 
 });
 test("margin auto-selection is feasible, preserves requests and cannot reduce total model MD", () => {
   const original = JSON.stringify(w),
-    next = optimizeShortage(d, w);
+    next = optimizeShortage(d, {
+      ...w,
+      shortageSelection: w
+        .plan!.demand.filter(
+          (r) => r.month === "2027-01" && r.requested - r.covered > 0.05,
+        )
+        .slice(0, 2)
+        .map((r) => r.month + "|" + r.id),
+      shortageTarget: 0,
+    });
   assert.equal(JSON.stringify(w), original);
   assert(next.plan!.margin >= w.plan!.margin - 0.01);
   assert.deepEqual(checkPlan(next.plan!), []);
@@ -262,4 +271,107 @@ test("plant contribution never inflates residual network demand", () => {
   assert(plant.covered < network.covered);
   assert.equal(plant.networkUncovered, network.networkUncovered);
   assert(plant.requested - plant.covered > plant.networkUncovered);
+});
+
+test("selected-demand optimizer requires an explicit row selection and validates nonnegative target", () => {
+  assert.throws(() => optimizeShortage(d, w), /Отметьте строки/);
+  const row = w.plan!.demand.find((r) => r.requested - r.covered > 0.05)!;
+  assert.throws(
+    () =>
+      optimizeShortage(d, {
+        ...w,
+        shortageSelection: [row.month + "|" + row.id],
+        shortageTarget: -1,
+      }),
+    /от 0 до 100/,
+  );
+});
+test("a 100% incremental margin target rejects expansion and leaves unrelated demand and orders unchanged", () => {
+  const row = w.plan!.demand.find(
+    (r) => r.month === "2027-01" && r.requested - r.covered > 0.05,
+  )!;
+  const key = row.month + "|" + row.id;
+  const next = optimizeShortage(d, {
+    ...w,
+    shortageSelection: [key],
+    shortageTarget: 100,
+  });
+  assert.deepEqual(next.plan, w.plan);
+  assert.deepEqual(next.orders, w.orders);
+  assert.equal(next.shortageDecision!.length, 1);
+  assert.equal(
+    next.shortageDecision![0].margin,
+    sum(row.allocations, (a) => a.margin),
+  );
+});
+
+test("potential MD is independent of display unit and is explicitly economic, not feasible cover", async () => {
+  const { demandPotential } = await import("../src/model/demand-economics");
+  const { presentation } = await import("../src/model/presentation");
+  const row = w.plan!.demand.find(
+    (r) =>
+      r.month === "2027-01" &&
+      r.requested - r.covered > 0.05 &&
+      demandPotential(d, w, r),
+  )!;
+  const native = demandPotential(d, w, row)!;
+  const view = presentation(d, w, "T"),
+    projected = view.w.plan!.demand.find(
+      (r) => r.month === row.month && r.id === row.id,
+    )!;
+  const other = demandPotential(view.d, view.w, projected)!;
+  assert(Math.abs(native.margin - other.margin) < 0.01);
+  assert(Math.abs(native.rate - other.rate) < 1e-8);
+  assert(native.incremental >= 0);
+});
+test("new economic parameters alter real MD and a scoped discount leaves the following month price unchanged", async () => {
+  const { emptyScope } = await import("../src/model/settings");
+  const economics = (values: Record<string, number>) =>
+    calculateBusiness(d, {
+      ...w,
+      config: {
+        ...w.config,
+        settings: {
+          ...w.config.settings!,
+          rules: [
+            {
+              ...emptyScope(),
+              id: "ECON-CHECK",
+              section: "sales",
+              from: "2027-01",
+              to: "2027-01",
+              values,
+            },
+          ],
+        },
+      },
+    });
+  const discounted = economics({ discount: 0.05 });
+  const january = (p: NonNullable<typeof w.plan>) =>
+    sum(
+      p.allocations.filter((a) => a.month === "2027-01"),
+      (a) => a.margin,
+    );
+  assert(january(discounted.plan!) < january(w.plan!));
+  const price = (p: NonNullable<typeof w.plan>, month: string) => {
+    const a = p.allocations.find((a) => a.month === month && a.qty > 1)!;
+    return (a.margin + a.cost) / a.qty;
+  };
+  assert(
+    Math.abs(price(discounted.plan!, "2027-02") - price(w.plan!, "2027-02")) <
+      0.01,
+  );
+  for (const values of [
+    { conversionCost: 1.2 },
+    { rawPrice: 1.2 },
+    { energyCost: 2 },
+    { holdingCost: 2 },
+  ] as Record<string, number>[]) {
+    const changed = economics(values);
+    assert(
+      january(changed.plan!) < january(w.plan!),
+      JSON.stringify(values) + " must affect MD",
+    );
+    assert.deepEqual(checkPlan(changed.plan!), []);
+  }
 });

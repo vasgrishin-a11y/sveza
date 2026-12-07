@@ -103,23 +103,64 @@ export function calculateIBP(
     routeCache.set(k, result);
     return result;
   }
+  const discount = (
+    month: string,
+    item: string,
+    customer: string,
+    segment: string,
+    plant: string,
+  ) =>
+    1 -
+    Math.min(
+      1,
+      Math.max(
+        0,
+        settingValue(
+          d,
+          config,
+          "discount",
+          { month, item, customer, segment, plant },
+          0,
+        ),
+      ),
+    );
   const costCache = new Map<string, number>(),
     standardCache = new Map<string, number>();
-  function unitCost(id: string, stack = new Set<string>()): number {
-    if (costCache.has(id)) return costCache.get(id)!;
+  function unitCost(
+    id: string,
+    month: string,
+    stack = new Set<string>(),
+  ): number {
+    const cacheKey = id + "|" + month;
+    if (costCache.has(cacheKey)) return costCache.get(cacheKey)!;
     if (stack.has(id)) return 1e12;
     const s = src.get(id)!;
-    let c = num(conv.get(id)?.conversion_rub_per_output_uom);
+    let c =
+      num(conv.get(id)?.conversion_rub_per_output_uom) *
+      settingValue(d, config, "conversionCost", {
+        month,
+        item: s.item,
+        plant: s.loc,
+        loc: s.loc,
+      });
     for (const r of comps.get(id) || []) {
       const ps = purchase.get(key(r.component_loc, r.component))?.[0];
       const ms = (byOutput.get(key(s.loc, r.component)) || []).filter((x) =>
         enabled.has(x.prodsource),
       );
       const u = ps
-        ? num(prices.get(ps.purchsource)?.cost_rub_uom)
+        ? num(prices.get(ps.purchsource)?.cost_rub_uom) *
+          settingValue(d, config, "rawPrice", {
+            month,
+            item: r.component,
+            loc: r.component_loc,
+            plant: s.loc,
+          })
         : ms.length
           ? Math.min(
-              ...ms.map((x) => unitCost(x.prodsource, new Set([...stack, id]))),
+              ...ms.map((x) =>
+                unitCost(x.prodsource, month, new Set([...stack, id])),
+              ),
             )
           : d.firmed_material_receipts.some(
                 (x) => x.item === r.component && x.loc === r.component_loc,
@@ -128,7 +169,7 @@ export function calculateIBP(
             : 1e9;
       c += (num(r.qty) / num(r.qty_basis)) * u;
     }
-    costCache.set(id, c);
+    costCache.set(cacheKey, c);
     return c;
   }
   const plants = d.loc
@@ -282,7 +323,7 @@ export function calculateIBP(
         .filter((r) => enabled.has(r.prodsource))
         .sort(
           (a, b) =>
-            unitCost(a.prodsource) - unitCost(b.prodsource) ||
+            unitCost(a.prodsource, month) - unitCost(b.prodsource, month) ||
             a.prodsource.localeCompare(b.prodsource),
         );
       for (const s of choices) {
@@ -503,12 +544,13 @@ export function calculateIBP(
                     .filter(
                       (x) => x.item === r.item && enabled.has(x.prodsource),
                     )
-                    .map((x) => unitCost(x.prodsource)),
+                    .map((x) => unitCost(x.prodsource, month)),
                 ),
               );
             const standard = standardCache.get(r.item)!;
             const c = s
-              ? unitCost(s.prodsource) * (affects(plant) ? costFactor : 1)
+              ? unitCost(s.prodsource, month) *
+                (affects(plant) ? costFactor : 1)
               : Number.isFinite(standard)
                 ? standard
                 : 0;
@@ -541,7 +583,14 @@ export function calculateIBP(
           Number(month.slice(5)),
           0,
         ).getDate();
-        let max = left;
+        const decisionKey = month + "|" + r.demand_id;
+        const ceiling = config.demandAcceptanceCaps?.[decisionKey];
+        let max = Math.min(
+          left,
+          ceiling === undefined
+            ? left
+            : Math.max(0, ceiling - (desired - left)),
+        );
         const intake = d.business_settings
           ? d.distribution_capacity?.find(
               (x) => x.month === month && x.item === r.item,
@@ -577,6 +626,7 @@ export function calculateIBP(
         }
         const price =
           (sales.get(key(r.loc, r.item)) || 0) *
+          discount(month, r.item, r.loc, r.dmdstream, c.plant) *
           settingValue(d, config, "price", {
             month,
             item: r.item,
@@ -733,6 +783,7 @@ export function calculateIBP(
           cost: c.cost * max,
           margin:
             ((sales.get(key(r.loc, r.item)) || 0) *
+              discount(month, r.item, r.loc, r.dmdstream, c.plant) *
               settingValue(d, config, "price", {
                 month,
                 item: r.item,

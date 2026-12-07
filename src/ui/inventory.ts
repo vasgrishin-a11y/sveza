@@ -1,3 +1,4 @@
+import { stockIndicator } from "./variance";
 import type { Context } from "./context";
 import {
   selectedMonths,
@@ -169,48 +170,85 @@ export function inventoryScreen(c: Context) {
     "inventory-aging",
     "Оборачиваемость запасов и неликвиды",
     "Возраст остатков по FIFO · " + u,
-    `<div class="aging-bars">${groups
-      .map((g) => {
-        const rr = end.filter((r) => name(r) === g),
-          total = sum(rr, (r) => r.closing),
-          aged = age.filter(
-            (a) =>
-              a.month === lastPeriod(ui) &&
-              rr.some((r) => r.loc === a.loc && r.item === a.item),
+    monthlyChart(
+      "inventory-obsolete",
+      "Неликвиды по месяцам",
+      u,
+      [
+        {
+          name: "91–180 дней",
+          color: "#b5791f",
+          values: Array.from({ length: 12 }, (_, i) =>
+            sum(
+              age.filter(
+                (a) =>
+                  a.month === `2027-${String(i + 1).padStart(2, "0")}` &&
+                  all.some((r) => r.loc === a.loc && r.item === a.item),
+              ),
+              (a) => a.slow,
+            ),
           ),
-          slow = sum(aged, (a) => a.slow),
-          obsolete = sum(aged, (a) => a.obsolete);
-        const balance = rows.filter((r) => name(r) === g),
-          average =
-            sum(balance, (r) => (r.opening + r.closing) / 2) / months.length;
-        // Network uses external shipments; a single echelon/object uses its own outflow.
-        const flow =
-          echelon === "all" && location === "ALL"
-            ? sum(
-                p.allocations.filter(
-                  (a) =>
-                    inPeriod(a.month, ui) &&
-                    (ui.plant === "ALL" || a.plant === ui.plant) &&
-                    balance.some((r) => r.item === a.item),
-                ),
-                (a) => a.qty,
-              )
-            : sum(balance, (r) => r.consumed);
-        return `<section><h4>${esc(g)}<small> · ${average ? fmt(((flow / average) * 365) / periodDays(ui), 1) : "—"} оборотов/год · ${flow ? fmt((average / flow) * periodDays(ui), 1) : "—"} дней запаса</small></h4>${[
-          ["До 90 дней", Math.max(0, total - slow - obsolete), "#16998b"],
-          ["91–180 дней", slow, "#c68823"],
-          ["Более 180 дней", obsolete, "#cc486a"],
-        ]
-          .map(
-            ([l, v, color]) =>
-              `<div><b>${l}</b><i style="width:${(100 * Number(v)) / (total || 1)}%;background:${color}"></i><strong>${fmt(Number(v), 1)} ${u}</strong></div>`,
-          )
-          .join("")}</section>`;
-      })
-      .join(
-        "",
-      )}</div><p class="panel-note">Начальные когорты учебного остатка: 65% свежие, 25% — 90 дней, 10% — 180 дней. Далее возраст и выбытие пересчитываются помесячно, а не задаются процентом на графике.</p>`,
-  )}</div><h3>Тепловая карта покрытия · ${level === "sku" ? "SKU" : level === "location" ? "склады" : "продуктовые направления"} × месяцы</h3><p class="panel-note">Покрытие = конечный остаток / среднесуточный расход месяца. Красный — ниже 3 дней, зелёный — 3–12, янтарный — выше 12. Отсутствие расхода выделено отдельно.</p><div class="table-wrap"><table class="coverage-heatmap" data-no-selection>${th(["Разрез", ...months.map(month)])}<tbody>${groups
+        },
+        {
+          name: "Более 180 дней",
+          color: "#bd3659",
+          values: Array.from({ length: 12 }, (_, i) =>
+            sum(
+              age.filter(
+                (a) =>
+                  a.month === `2027-${String(i + 1).padStart(2, "0")}` &&
+                  all.some((r) => r.loc === a.loc && r.item === a.item),
+              ),
+              (a) => a.obsolete,
+            ),
+          ),
+        },
+      ],
+      months,
+      true,
+    ) +
+      `<div class="aging-bars">${groups
+        .map((g) => {
+          const rr = end.filter((r) => name(r) === g),
+            total = sum(rr, (r) => r.closing),
+            aged = age.filter(
+              (a) =>
+                a.month === lastPeriod(ui) &&
+                rr.some((r) => r.loc === a.loc && r.item === a.item),
+            ),
+            slow = sum(aged, (a) => a.slow),
+            obsolete = sum(aged, (a) => a.obsolete);
+          const balance = rows.filter((r) => name(r) === g),
+            average =
+              sum(balance, (r) => (r.opening + r.closing) / 2) / months.length;
+          // Network uses external shipments; a single echelon/object uses its own outflow.
+          const flow =
+            echelon === "all" && location === "ALL"
+              ? sum(
+                  p.allocations.filter(
+                    (a) =>
+                      inPeriod(a.month, ui) &&
+                      (ui.plant === "ALL" || a.plant === ui.plant) &&
+                      balance.some((r) => r.item === a.item),
+                  ),
+                  (a) => a.qty,
+                )
+              : sum(balance, (r) => r.consumed);
+          return `<section><h4>${esc(g)}<small> · ${average ? fmt(((flow / average) * 365) / periodDays(ui), 1) : "—"} оборотов/год · ${flow ? fmt((average / flow) * periodDays(ui), 1) : "—"} дней запаса</small></h4>${[
+            ["До 90 дней", Math.max(0, total - slow - obsolete), "#16998b"],
+            ["91–180 дней", slow, "#c68823"],
+            ["Более 180 дней", obsolete, "#cc486a"],
+          ]
+            .map(
+              ([l, v, color]) =>
+                `<div><b>${l}</b><i style="width:${(100 * Number(v)) / (total || 1)}%;background:${color}"></i><strong>${fmt(Number(v), 1)} ${u}</strong></div>`,
+            )
+            .join("")}</section>`;
+        })
+        .join(
+          "",
+        )}</div><p class="panel-note">Начальные когорты учебного остатка: 65% свежие, 25% — 90 дней, 10% — 180 дней. Далее возраст и выбытие пересчитываются помесячно, а не задаются процентом на графике.</p>`,
+  )}</div>${turnoverComparison(c)}<h3>Тепловая карта покрытия · ${level === "sku" ? "SKU" : level === "location" ? "склады" : "продуктовые направления"} × месяцы</h3><p class="panel-note">Покрытие = конечный остаток / среднесуточный расход месяца. Красный — ниже 3 дней, зелёный — 3–12, янтарный — выше 12. Отсутствие расхода выделено отдельно.</p><div class="table-wrap"><table class="coverage-heatmap" data-no-selection>${th(["Разрез", ...months.map(month)])}<tbody>${groups
     .map(
       (g) =>
         `<tr><th scope="row">${esc(g)}</th>${months
@@ -238,7 +276,7 @@ export function inventoryScreen(c: Context) {
       const a = age.find(
         (x) => x.month === r.month && x.loc === r.loc && x.item === r.item,
       );
-      return `<tr><td>${month(r.month)}</td><td>${esc(d.loc.find((l) => l.loc === r.loc)?.locdescr || r.loc)}</td><td>${esc(subgroup(d, r.item))}<small>${esc(item(r.item)?.proddescr)}</small></td><td>${fmt(r.opening, 1)}</td><td>${fmt(r.receipts, 1)}</td><td>${fmt(r.produced, 1)}</td><td>${fmt(r.consumed, 1)}</td><td>${fmt(r.closing, 1)}</td><td>${policy ? fmt(Number(policy.safety_qty), 1) : "—"}</td><td>${fmt(a?.obsolete || 0, 1)}</td></tr>`;
+      return `<tr><td>${month(r.month)}</td><td>${esc(d.loc.find((l) => l.loc === r.loc)?.locdescr || r.loc)}</td><td>${esc(subgroup(d, r.item))}<small>${esc(item(r.item)?.proddescr)}</small></td><td>${fmt(r.opening, 1)}</td><td>${fmt(r.receipts, 1)}</td><td>${fmt(r.produced, 1)}</td><td>${fmt(r.consumed, 1)}</td><td>${stockIndicator(r.closing, policy ? Number(policy.target_qty) : null, u)}</td><td>${policy ? stockIndicator(Number(policy.safety_qty), Number(policy.norm_safety_qty ?? policy.safety_qty), u) : "—"}</td><td>${fmt(a?.obsolete || 0, 1)}</td></tr>`;
     })
     .join(
       "",
@@ -254,4 +292,76 @@ export function inventoryScreen(c: Context) {
         `<tr><td>${month(r.month)}</td><td>${esc(r.loc)}</td><td>${esc(item(r.item)?.proddescr || r.item)}</td><td>${esc(r.unit)}</td><td>${fmt(r.opening, 1)}</td><td>${fmt(r.receipts, 1)}</td><td>${fmt(r.produced, 1)}</td><td>${fmt(r.consumed, 1)}</td><td>${fmt(r.closing, 1)}</td></tr>`,
     )
     .join("")}</tbody></table></div></details>`;
+}
+
+function turnoverComparison(c: Context) {
+  const { d, w, ui } = c,
+    year = ui.turnoverYear || "2027";
+  const eligible = (r: { item: string; plant: string }) =>
+    (ui.plant === "ALL" || r.plant === ui.plant) &&
+    (!ui.plants?.length || ui.plants.includes(r.plant)) &&
+    (!ui.items?.length || ui.items.includes(r.item)) &&
+    (ui.group === "ALL" ||
+      d.item.find((i) => i.item === r.item)?.itemgroup === ui.group);
+  const historical = (table: string) =>
+    Array.from({ length: 12 }, (_, i) => {
+      const m = year + "-" + String(i + 1).padStart(2, "0"),
+        rows = d[table].filter((r) => r.month === m && eligible(r as any));
+      const avg = sum(rows, (r) => (Number(r.opening) + Number(r.closing)) / 2),
+        flow = sum(rows, (r) => Number(r.shipments));
+      return avg > 0
+        ? ((flow / avg) * 365) / new Date(Number(year), i + 1, 0).getDate()
+        : null;
+    });
+  const planned = Array.from({ length: 12 }, (_, i) => {
+    const rows = w.plan!.rows.filter(
+      (r) =>
+        r.month === `2027-${String(i + 1).padStart(2, "0")}` && eligible(r),
+    );
+    const avg = sum(rows, (r) => (r.opening + r.closing) / 2),
+      flow = sum(rows, (r) => r.shipments);
+    return avg > 0
+      ? ((flow / avg) * 365) / new Date(2027, i + 1, 0).getDate()
+      : null;
+  });
+  const bp =
+    year === "2026"
+      ? historical("historical_budget")
+      : Array.from({ length: 12 }, (_, i) => {
+          const rows = d.business_plan.filter(
+            (r) =>
+              r.month === `2027-${String(i + 1).padStart(2, "0")}` &&
+              eligible(r as any),
+          );
+          const avg = sum(
+              rows,
+              (r) => (Number(r.opening) + Number(r.closing)) / 2,
+            ),
+            flow = sum(rows, (r) => Number(r.shipments));
+          return avg > 0
+            ? ((flow / avg) * 365) / new Date(2027, i + 1, 0).getDate()
+            : null;
+        });
+  return `<section class="turnover-comparison"><div class="panel-head"><div><h3>Оборачиваемость по месяцам · ${year}</h3><p>Отгрузка / средний запас ГП на комбинатах × 365 / дни месяца; оборотов в год. Без повторного счёта транзита РЦ. Нулевой средний запас — нет значения. Факт 2026 и БП — синтетические учебные данные, не отчётность компании.</p></div><label>Сравнение<select id="turnover-year"><option value="2027" ${year === "2027" ? "selected" : ""}>2027 · план / БП</option><option value="2026" ${year === "2026" ? "selected" : ""}>2026 · учебный факт / БП</option></select></label></div>${monthlyChart(
+    "monthly-turnover",
+    "Оборачиваемость " + year,
+    "оборотов/год",
+    [
+      {
+        name: year === "2026" ? "Учебный факт 2026" : "План 2027",
+        values: year === "2026" ? historical("historical_actual") : planned,
+        color: "#4769ff",
+        line: true,
+      },
+      {
+        name: "БП " + year,
+        values: bp,
+        color: "#b5791f",
+        line: true,
+        dashed: true,
+      },
+    ],
+    selectedMonths(ui),
+    true,
+  )}</section>`;
 }

@@ -1,3 +1,5 @@
+import { campaignSequences } from "./campaign-sequences";
+import { campaignSequence } from "../model/campaign-sequence";
 import { orderOTIF } from "../model/order-service";
 import { processOrder } from "../model/processes";
 import type { Context } from "./context";
@@ -42,7 +44,7 @@ export function ganttScreen(c: Context) {
       "Диаграмма Ганта строится только для одного комбината и одного месяца.",
     );
   const campaigns = new Map((w.campaigns || []).map((a) => [a.id, a]));
-  const matches = (o: (typeof w.operations)[number]) =>
+  const directMatch = (o: (typeof w.operations)[number]) =>
     !!w.productionOrders?.some(
       (p) =>
         selected.includes(p.id) &&
@@ -53,6 +55,32 @@ export function ganttScreen(c: Context) {
     !!campaigns
       .get(o.batch)
       ?.assignments?.some((a) => selected.includes(a.orderId));
+  const highlighted = new Set(
+    w.operations.filter(directMatch).map((o) => o.id),
+  );
+  let expanded = true;
+  while (expanded) {
+    expanded = false;
+    for (const o of w.operations) {
+      const predecessors = [o.predecessor, ...(o.dependencies || [])].filter(
+        Boolean,
+      );
+      if (highlighted.has(o.id))
+        for (const id of predecessors)
+          if (!highlighted.has(id)) {
+            highlighted.add(id);
+            expanded = true;
+          }
+      if (
+        predecessors.some((id) => highlighted.has(id)) &&
+        !highlighted.has(o.id)
+      ) {
+        highlighted.add(o.id);
+        expanded = true;
+      }
+    }
+  }
+  const matches = (o: (typeof w.operations)[number]) => highlighted.has(o.id);
   const inScope = w.operations.filter(
     (o) =>
       o.plant === ui.plant &&
@@ -66,9 +94,35 @@ export function ganttScreen(c: Context) {
     (o) =>
       o.start < end &&
       o.end > startTime &&
-      (!filters.length || filters.includes(o.pool)),
+      (!filters.length ||
+        filters.includes(o.pool) ||
+        (selected.length > 0 && matches(o))),
   );
-  const resources = [...new Set(visible.map((o) => o.res))]
+  const campaignPools = new Set(
+    w
+      .plan!.loads.filter(
+        (l) =>
+          l.plant === ui.plant &&
+          l.month === ui.month &&
+          campaignSequence(d, w, ui.month, l.res, ui.group).blocks.length,
+      )
+      .map((l) => l.res),
+  );
+  const resources = [
+    ...new Set([
+      ...visible.map((o) => o.res),
+      ...(ui.ganttShowContinuous
+        ? d.res.filter((r) => r.loc === ui.plant).map((r) => r.res + "#1")
+        : []),
+    ]),
+  ]
+    .filter(
+      (res) =>
+        ui.ganttShowContinuous ||
+        campaignPools.has(res.split("#")[0]) ||
+        (selected.length > 0 &&
+          visible.some((o) => o.res === res && matches(o))),
+    )
     .sort(
       (a, b) =>
         processOrder(a) - processOrder(b) ||
@@ -105,7 +159,7 @@ export function ganttScreen(c: Context) {
         .map((l) => ({ o, l })),
     );
   const connections =
-    ui.ganttLinks && selected.length
+    (ui.ganttLinks || selected.length > 0) && selected.length
       ? visible
           .filter((o) => matches(o) && o.predecessor)
           .flatMap((o) =>
@@ -130,7 +184,7 @@ export function ganttScreen(c: Context) {
           })
           .join("")
       : "";
-  return `<div class="action-row">${btn("← Планирование кампаний", "navigate", "outline", 'data-id="planning"')}</div><div class="gantt-toolbar"><div class="date-window">${btn("←", "gantt-prev", "outline")}<label>Начало<input type="date" id="gantt-start" min="${first}" max="${last}" value="${start}"/></label><label>Час начала<select id="gantt-hour">${Array.from({ length: 24 }, (_, i) => `<option value="${i}" ${hour === i ? "selected" : ""}>${String(i).padStart(2, "0")}:00</option>`).join("")}</select></label><label>Конец периода<input type="date" id="gantt-end" min="${start}" max="${last}" value="${new Date(Date.parse(end + "Z") - 1).toISOString().slice(0, 10)}"/></label><label>Масштаб<select id="gantt-days">${ui.ganttDays && ![1 / 24, 1 / 3, 1, 3, 7, 14, 24, 31].includes(ui.ganttDays) ? `<option value="${ui.ganttDays}" selected>Диапазон · ${fmt(days * 24, 1)} ч</option>` : ""}${[1 / 24, 1 / 3, 1, 3, 7, 14, 24, 31].map((n) => `<option value="${n}" ${(ui.ganttDays || (ui.month === "2027-01" ? 24 : 31)) === n ? "selected" : ""}>${n < 1 ? (n === 1 / 24 ? "1 час" : "1 смена · 8 ч") : n + " дней"}</option>`).join("")}</select></label>${btn("→", "gantt-next", "outline")}</div><div class="action-row">${btn(ui.ganttLinks ? "✓ Связи" : "Связи", "gantt-links", "outline")}${btn(ui.ganttCascade ? "✓ Каскад" : "Без каскада", "gantt-cascade", "outline")}${btn("Сбросить сдвиги", "gantt-reset", "outline")}${btn("Сброс фильтров", "gantt-clear", "subtle")}</div></div><div class="callout"><div><strong>${esc(plantName(c, ui.plant))} · ${ui.month} · один комбинат, один месяц</strong><p>Показаны только выбранный комбинат и месяц; переход за границы периода заблокирован. Партии делят единые часы и материалы. Входящие остатки — по IBP выбранного месяца, не факт выполнения предыдущих месяцев. Хранится одно месячное расписание. Каскад — зависимые операции маршрута, не автоматическое вытеснение чужих партий. Ручной сдвиг перестраивает связанную цепочку. Конфликты мощности и материалов сохраняются как предупреждения; такой вариант нельзя утвердить без решения конфликтов. Исходные обещания не меняются.</p></div>${badge(errors.length ? errors.length + " ошибок" : "✓ Без пересечений", errors.length ? "red" : "green")}</div><details class="panel gantt-filters"><summary>Переделы и выбор заказов · ${filters.length} ресурсов / ${selected.length} заказов</summary><h3>Ресурсные пулы</h3><div class="chip-list">${pools.map((pool) => `<button data-action="gantt-pool" data-id="${pool}" aria-pressed="${filters.includes(pool)}">${esc(plantName(c, d.res.find((r) => r.res === pool)?.loc || ""))} · ${esc(d.res.find((r) => r.res === pool)?.resdescr)}</button>`).join("")}</div><h3>Подсветить заказы (можно несколько)</h3><div class="chip-list order-chips">${[
+  return `<div class="action-row">${btn("← Планирование кампаний", "navigate", "outline", 'data-id="planning"')}</div><div class="gantt-toolbar"><div class="action-row">${btn(ui.ganttLinks ? "✓ Связи" : "Связи", "gantt-links", "outline")}${btn(ui.ganttCascade ? "✓ Каскад" : "Без каскада", "gantt-cascade", "outline")}${btn("Сбросить сдвиги", "gantt-reset", "outline")}${btn("Сброс фильтров", "gantt-clear", "subtle")}</div></div><div class="callout"><div><strong>${esc(plantName(c, ui.plant))} · ${ui.month} · один комбинат, один месяц</strong><p>Показаны только выбранный комбинат и месяц; переход за границы периода заблокирован. Партии делят единые часы и материалы. Входящие остатки — по IBP выбранного месяца, не факт выполнения предыдущих месяцев. Хранится одно месячное расписание. Каскад — зависимые операции маршрута, не автоматическое вытеснение чужих партий. Ручной сдвиг перестраивает связанную цепочку. Конфликты мощности и материалов сохраняются как предупреждения; такой вариант нельзя утвердить без решения конфликтов. Исходные обещания не меняются.</p></div>${badge(errors.length ? errors.length + " ошибок" : "✓ Без пересечений", errors.length ? "red" : "green")}</div><details class="panel gantt-filters"><summary>Переделы и выбор заказов · ${filters.length} ресурсов / ${selected.length} заказов</summary><h3>Ресурсные пулы</h3><div class="chip-list">${pools.map((pool) => `<button data-action="gantt-pool" data-id="${pool}" aria-pressed="${filters.includes(pool)}">${esc(plantName(c, d.res.find((r) => r.res === pool)?.loc || ""))} · ${esc(d.res.find((r) => r.res === pool)?.resdescr)}</button>`).join("")}</div><h3>Подсветить заказы (можно несколько)</h3><div class="chip-list order-chips">${[
     ...new Set(
       inScope.flatMap(
         (o) =>
@@ -164,7 +218,7 @@ export function ganttScreen(c: Context) {
       )
       .join("") ||
     '<span class="secondary">ПЗ ещё не созданы. Нажмите операцию в графике.</span>'
-  }</div></section><section class="panel gantt-panel"><div class="panel-head"><div><h2>Ресурсный график кампаний</h2><p>${visible.length} операций · ${resources.length} конкретных линий · ${date(start)} ${String(hour).padStart(2, "0")}:00 — ${date(end.slice(0, 10))} ${end.slice(11, 16)} · шаг ${tickHours === 8 ? "смена · 8 ч" : tickHours + " ч"}</p></div><span class="gantt-legend"><i class="square"></i> Заказы <i class="square mint"></i> Под прогноз · бледные — вне выбора</span></div><div class="gantt-scroll"><div class="gantt-grid" style="min-width:${300 + ticks * 52}px"><div class="gantt-header"><div class="gantt-label">Комбинат / передел / линия</div><div class="gantt-timeline">${Array.from({ length: ticks }, (_, i) => `<button class="gantt-day" style="flex:0 0 ${(Math.min(tickHours, days * 24 - i * tickHours) / (days * 24)) * 100}%" data-action="workload-day" data-id="${tickTime(i).slice(0, 10)}"><strong>${tickHours === 24 ? tickTime(i).slice(8, 10) : tickTime(i).slice(11, 16)}</strong><small>${tickHours === 24 ? ["вс", "пн", "вт", "ср", "чт", "пт", "сб"][new Date(tickTime(i)).getUTCDay()] : tickTime(i).slice(5, 10) + (tickHours === 8 ? " · смена" : "")}</small></button>`).join("")}</div></div><div class="gantt-body">${resources
+  }</div></section><section class="panel"><div class="panel-head"><div><h2>Исходная программа кампаний · 1:1 с планированием</h2><p>Тот же порядок, состав, материал передела и эквивалентные часы. Конечное расписание ниже может содержать незаграфикованный остаток; он не исчезает из программы.</p></div>${btn(ui.ganttShowContinuous ? "Показаны все ресурсы" : "✓ Скрыты непрерывные / без кампаний", "gantt-continuous", "outline")}</div></section>${campaignSequences(c, ui.plant, [ui.month], !!ui.ganttShowContinuous)}<section class="panel gantt-panel"><div class="panel-head"><div><h2>Ресурсный график кампаний · конечные даты</h2><p>${visible.length} операций · ${resources.length} конкретных линий · ${date(start)} ${String(hour).padStart(2, "0")}:00 — ${date(end.slice(0, 10))} ${end.slice(11, 16)} · шаг ${tickHours === 8 ? "смена · 8 ч" : tickHours + " ч"}</p></div><span class="gantt-legend"><i class="square"></i> Заказы <i class="square mint"></i> Под прогноз · бледные — вне выбора</span></div><div class="date-window">${btn("←", "gantt-prev", "outline")}<label>Начало<input type="date" id="gantt-start" min="${first}" max="${last}" value="${start}"/></label><label>Час начала<select id="gantt-hour">${Array.from({ length: 24 }, (_, i) => `<option value="${i}" ${hour === i ? "selected" : ""}>${String(i).padStart(2, "0")}:00</option>`).join("")}</select></label><label>Конец периода<input type="date" id="gantt-end" min="${start}" max="${last}" value="${new Date(Date.parse(end + "Z") - 1).toISOString().slice(0, 10)}"/></label><label>Масштаб<select id="gantt-days">${ui.ganttDays && ![1 / 24, 1 / 3, 1, 3, 7, 14, 24, 31].includes(ui.ganttDays) ? `<option value="${ui.ganttDays}" selected>Диапазон · ${fmt(days * 24, 1)} ч</option>` : ""}${[1 / 24, 1 / 3, 1, 3, 7, 14, 24, 31].map((n) => `<option value="${n}" ${(ui.ganttDays || (ui.month === "2027-01" ? 24 : 31)) === n ? "selected" : ""}>${n < 1 ? (n === 1 / 24 ? "1 час" : "1 смена · 8 ч") : n + " дней"}</option>`).join("")}</select></label>${btn("→", "gantt-next", "outline")}</div><p class="panel-note">Перетаскивайте пустую область графика для навигации; перетаскивание блока сдвигает кампанию.</p><div class="gantt-scroll" data-gantt-pan><div class="gantt-grid" style="min-width:${300 + ticks * 52}px"><div class="gantt-header"><div class="gantt-label">Комбинат / передел / линия</div><div class="gantt-timeline">${Array.from({ length: ticks }, (_, i) => `<button class="gantt-day" style="flex:0 0 ${(Math.min(tickHours, days * 24 - i * tickHours) / (days * 24)) * 100}%" data-action="workload-day" data-id="${tickTime(i).slice(0, 10)}"><strong>${tickHours === 24 ? tickTime(i).slice(8, 10) : tickTime(i).slice(11, 16)}</strong><small>${tickHours === 24 ? ["вс", "пн", "вт", "ср", "чт", "пт", "сб"][new Date(tickTime(i)).getUTCDay()] : tickTime(i).slice(5, 10) + (tickHours === 8 ? " · смена" : "")}</small></button>`).join("")}</div></div><div class="gantt-body">${resources
     .map((res) => {
       const pool = res.split("#")[0],
         r = d.res.find((r) => r.res === pool);
@@ -185,7 +239,7 @@ export function ganttScreen(c: Context) {
           const camp = campaigns.get(o.batch),
             left = Math.max(0, pct(o.start)),
             right = Math.min(100, pct(o.end));
-          return `<button class="gantt-op ${camp?.kind === "forecast" ? "mint" : ""} ${selected.length && !matches(o) ? "dimmed" : ""} ${matches(o) ? "selected" : ""}" style="left:${left}%;width:${Math.max(0.2, right - left)}%" data-action="operation" data-id="${o.id}" data-drag-batch="${o.batch}" data-op-plant="${o.plant}" data-start="${o.start}" data-end="${o.end}" data-window-hours="${days * 24}" title="${esc(productName(c, camp?.item || o.item) + " · " + o.name + " · " + o.order + " · " + o.start + " — " + o.end)}" aria-label="${esc(o.name + " · " + o.order + " · " + o.start)}"><span>№${(w.campaignPrograms?.[ui.month]?.campaigns.find((c) => c.id === o.planningId)?.sequence ?? 0) + 1} · ${esc(camp?.kind === "forecast" ? "Прогноз" : o.order)} · ${fmt(o.qty, 1)}</span></button>`;
+          return `<button class="gantt-op ${camp?.kind === "forecast" ? "mint" : ""} ${selected.length && !matches(o) ? "dimmed" : ""} ${matches(o) ? "selected" : ""}" style="left:${left}%;width:${Math.max(0.2, right - left)}%" data-action="operation" data-id="${o.id}" data-drag-batch="${o.batch}" data-op-plant="${o.plant}" data-start="${o.start}" data-end="${o.end}" data-window-hours="${days * 24}" title="${esc(productName(c, o.item) + " · " + o.name + " · " + o.order + " · " + o.start + " — " + o.end)}" aria-label="${esc(o.name + " · " + o.order + " · " + o.start)}"><span>№${(w.campaignPrograms?.[ui.month]?.campaigns.find((c) => c.id === o.planningId)?.sequence ?? 0) + 1} · ${esc(productName(c, o.item))} · ${fmt(o.qty, 1)}</span></button>`;
         })
         .join("")}</div></div>`;
     })

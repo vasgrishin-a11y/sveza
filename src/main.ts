@@ -1,3 +1,5 @@
+import { settingValue } from "./model/settings";
+import { itemSlice, itemData } from "./model/item-selection";
 import {
   refreshPortfolio,
   rollbackApproval,
@@ -171,16 +173,34 @@ function context(): Context {
     : ui.plant === "ALL"
       ? []
       : [ui.plant];
-  const viewData = plantData(data, ws().plan!, selection);
+  const viewData = itemData(
+    plantData(
+      {
+        ...data,
+        inventory_policy: data.inventory_policy.map((r) => ({
+          ...r,
+          norm_safety_qty: r.safety_qty,
+          norm_target_qty: r.target_qty,
+          safety_qty: String(
+            Number(r.safety_qty) * settingValue(data, ws().config, "safety", r),
+          ),
+          target_qty: String(
+            Number(r.target_qty) * settingValue(data, ws().config, "target", r),
+          ),
+        })),
+      },
+      ws().plan!,
+      selection,
+    ),
+    ui.items || [],
+  );
+  const selectedWorkspace = (w: Workspace) =>
+    itemSlice(plantSlice(w, selection, data), ui.items || []);
   const projected = ["overview", "plan", "compare", "service"].includes(
     ui.screen,
   )
-    ? presentation(
-        viewData,
-        plantSlice(ws(), selection, data),
-        ui.analyticsUnit || "M3",
-      )
-    : { d: viewData, w: plantSlice(ws(), selection, data) };
+    ? presentation(viewData, selectedWorkspace(ws()), ui.analyticsUnit || "M3")
+    : { d: viewData, w: selectedWorkspace(ws()) };
   return {
     d: projected.d,
     w: projected.w,
@@ -192,12 +212,9 @@ function context(): Context {
     dataErrors: [],
     workspaces: Object.values(workspaces).map((w) =>
       ["overview", "plan", "compare", "service"].includes(ui.screen)
-        ? presentation(
-            viewData,
-            plantSlice(w, selection, data),
-            ui.analyticsUnit || "M3",
-          ).w
-        : plantSlice(w, selection, data),
+        ? presentation(viewData, selectedWorkspace(w), ui.analyticsUnit || "M3")
+            .w
+        : selectedWorkspace(w),
     ),
   };
 }
@@ -352,7 +369,15 @@ function render() {
     )
     .join(
       "",
-    )}</select></label><label>Единица объёмов<select id="analytics-unit"><option value="M3" ${ui.analyticsUnit === "M3" ? "selected" : ""}>м³</option><option value="T" ${ui.analyticsUnit === "T" ? "selected" : ""}>т</option></select></label></div><div class="versionbar"><span>Версия: <b>${esc(w.meta?.caseName)}</b> · ${isApproved(w) ? "Утверждена" : "Рассчитана · не утверждена"} ${busy ? '<span class="calculating">· Расчёт…</span>' : ""}</span><span>Все Δ к <b>Бизнес-плану 2027</b> · ${btn("Параметры", "show-parameters", "subtle")}</span></div>${content}<footer><span>In.Plan × Свеза · Синтетические БП, заказы и условия, не отчётность компании</span><button data-action="navigate" data-id="sources">Методика и источники</button></footer></main></div><div id="modal-root">${modal}</div>${busy ? '<div class="busy-curtain" role="status">Пересчитываем план и ресурсные кампании…</div>' : ""}`;
+    )}</select><details class="sku-multi"><summary>${ui.items?.length ? ui.items.length + " SKU" : "Все SKU"}</summary><div><button type="button" class="btn subtle" data-action="clear-items">Выбрать все / сбросить</button>${data.item
+    .filter((i) => i.itemtype === "FG")
+    .map(
+      (i) =>
+        `<label><input type="checkbox" data-sku="${esc(i.item)}" ${!ui.items?.length || ui.items.includes(i.item) ? "checked" : ""}/> ${esc(i.proddescr)}</label>`,
+    )
+    .join(
+      "",
+    )}</div></details></label><label>Единица объёмов<select id="analytics-unit"><option value="M3" ${ui.analyticsUnit === "M3" ? "selected" : ""}>м³</option><option value="T" ${ui.analyticsUnit === "T" ? "selected" : ""}>т</option></select></label></div><div class="versionbar"><span>Версия: <b>${esc(w.meta?.caseName)}</b> · ${isApproved(w) ? "Утверждена" : "Рассчитана · не утверждена"} ${busy ? '<span class="calculating">· Расчёт…</span>' : ""}</span><span>Все Δ к <b>Бизнес-плану 2027</b> · ${btn("Параметры", "show-parameters", "subtle")}</span></div>${content}<footer><span>In.Plan × Свеза · Синтетические БП, заказы и условия, не отчётность компании</span><button data-action="navigate" data-id="sources">Методика и источники</button></footer></main></div><div id="modal-root">${modal}</div>${busy ? '<div class="busy-curtain" role="status">Пересчитываем план и ресурсные кампании…</div>' : ""}`;
   enhanceTables(root, ui.screen + "|" + ui.detailTab + "|" + ui.caseId);
   mountChain(c, (id) =>
     modalOpen("Объект цепочки", mapNodeDetails(c, id), true),
@@ -786,7 +811,7 @@ async function action(a: string, id: string) {
         : [ui.plant];
     const exported = presentation(
       plantData(data, ws().plan!, selection),
-      plantSlice(ws(), selection, data),
+      itemSlice(plantSlice(ws(), selection, data), ui.items || []),
       ui.analyticsUnit || "M3",
     );
     exportWorkspace(
@@ -799,7 +824,7 @@ async function action(a: string, id: string) {
       true,
       ui.analyticsUnit || "M3",
       ui.months,
-      plantSlice(ws(), selection, data),
+      itemSlice(plantSlice(ws(), selection, data), ui.items || []),
     );
     return;
   }
@@ -837,7 +862,41 @@ async function action(a: string, id: string) {
     toast("Утверждение отозвано. Заказы сохранены.");
     return;
   }
+  if (a === "shortage-clear") {
+    ws().shortageSelection = [];
+    persist();
+    render();
+    return;
+  }
+  if (a === "clear-items") {
+    ui.items = undefined;
+    persist();
+    render();
+    return;
+  }
+  if (a === "gantt-continuous") {
+    ui.ganttShowContinuous = !ui.ganttShowContinuous;
+    persist();
+    render();
+    return;
+  }
   if (a === "shortage-auto" || a === "shortage-apply") {
+    if (a === "shortage-auto" && !ws().shortageSelection?.length) {
+      toast("Отметьте одну или несколько строк непокрытого спроса", "error");
+      return;
+    }
+    const target = Number(
+      (document.getElementById("shortage-target") as HTMLInputElement)?.value ??
+        ws().shortageTarget,
+    );
+    if (
+      a === "shortage-auto" &&
+      (!Number.isFinite(target) || target < 0 || target > 100)
+    ) {
+      toast("Маржинальность должна быть от 0 до 100%", "error");
+      return;
+    }
+    if (Number.isFinite(target)) ws().shortageTarget = target;
     busy = true;
     render();
     try {
@@ -1445,6 +1504,35 @@ document.addEventListener("keydown", (e) => {
 });
 document.addEventListener("change", async (e) => {
   const el = e.target as HTMLInputElement;
+  if (el.dataset.shortageRow) {
+    const selection = new Set(ws().shortageSelection || []);
+    el.checked
+      ? selection.add(el.dataset.shortageRow)
+      : selection.delete(el.dataset.shortageRow);
+    ws().shortageSelection = [...selection];
+    persist();
+    render();
+    return;
+  }
+  if (el.id === "shortage-target") {
+    ws().shortageTarget = Number(el.value);
+    persist();
+    return;
+  }
+  if (el.dataset.sku) {
+    const all = data.item.filter((i) => i.itemtype === "FG").map((i) => i.item);
+    const selected = new Set(ui.items?.length ? ui.items : all);
+    el.checked ? selected.add(el.dataset.sku) : selected.delete(el.dataset.sku);
+    if (!selected.size) {
+      el.checked = true;
+      toast("Выберите хотя бы один SKU", "error");
+      return;
+    }
+    ui.items = selected.size === all.length ? undefined : [...selected];
+    persist();
+    render();
+    return;
+  }
   if (el.dataset.shortageAction) {
     const chosen = new Set(ws().shortageActions || []);
     el.checked
@@ -1510,6 +1598,12 @@ document.addEventListener("change", async (e) => {
         ui.stockLocation = "ALL";
       } else if (el.id === "stock-location") ui.stockLocation = el.value;
       else ui.campaignPlant = el.value;
+      persist();
+      render();
+      return;
+    }
+    if (el.id === "turnover-year") {
+      ui.turnoverYear = el.value;
       persist();
       render();
       return;
@@ -1839,3 +1933,61 @@ async function boot() {
   }
 }
 void boot();
+
+// Navigation does not invoke the schedule move transaction on empty chart space.
+let chartPan:
+  | { el: HTMLElement; x: number; y: number; left: number; top: number }
+  | undefined;
+document.addEventListener("pointerdown", (e) => {
+  const target = e.target as Element,
+    el = target.closest<HTMLElement>("[data-gantt-pan]");
+  if (!el || target.closest("button,input,select,a") || e.button !== 0) return;
+  chartPan = {
+    el,
+    x: e.clientX,
+    y: e.clientY,
+    left: el.scrollLeft,
+    top: el.scrollTop,
+  };
+  el.setPointerCapture(e.pointerId);
+  el.classList.add("panning");
+  e.preventDefault();
+});
+document.addEventListener("pointermove", (e) => {
+  if (!chartPan) return;
+  chartPan.el.scrollLeft = chartPan.left - (e.clientX - chartPan.x);
+  chartPan.el.scrollTop = chartPan.top - (e.clientY - chartPan.y);
+});
+for (const event of ["pointerup", "pointercancel"])
+  document.addEventListener(event, () => {
+    chartPan?.el.classList.remove("panning");
+    chartPan = undefined;
+  });
+document.addEventListener("click", (e) => {
+  const b = (e.target as Element).closest<HTMLElement>(
+    "[data-sequence-legend],[data-sequence-reset]",
+  );
+  const panel = b?.closest(".sequence-panel");
+  if (!b || !panel) return;
+  const item =
+    b.hasAttribute("data-sequence-reset") ||
+    b.getAttribute("aria-pressed") === "true"
+      ? undefined
+      : b.dataset.sequenceLegend;
+  panel
+    .querySelectorAll<HTMLElement>("[data-sequence-legend]")
+    .forEach((el) =>
+      el.setAttribute(
+        "aria-pressed",
+        String(el.dataset.sequenceLegend === item),
+      ),
+    );
+  panel
+    .querySelectorAll<HTMLElement>("[data-sequence-item]")
+    .forEach((el) =>
+      el.classList.toggle(
+        "legend-dimmed",
+        !!item && el.dataset.sequenceItem !== item,
+      ),
+    );
+});

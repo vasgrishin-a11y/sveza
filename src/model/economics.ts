@@ -136,7 +136,14 @@ export function businessEconomics(d: Data, p: Plan, c: Config): Plan {
     costs.semi = ((base * z.semi) / total) * 0.82;
     costs.electricity = ((base * (z.finished + z.semi)) / total) * 0.18;
     const originalEnergy = costs.electricity;
-    costs.electricity *= applies ? (c.energyFactor ?? 1) : 1;
+    costs.electricity *=
+      (applies ? (c.energyFactor ?? 1) : 1) *
+      settingValue(d, c, "energyCost", {
+        month: a.month,
+        plant: a.plant,
+        item: a.item,
+        loc: a.plant,
+      });
     const row = p.rows.find(
       (r) => r.month === a.month && r.plant === a.plant && r.item === a.item,
     );
@@ -156,7 +163,13 @@ export function businessEconomics(d: Data, p: Plan, c: Config): Plan {
         days *
         a.qty) /
         (allocated.get([a.month, a.plant, a.item].join("|")) || 1)) *
-      (applies ? (c.holdingFactor ?? 1) : 1);
+      (applies ? (c.holdingFactor ?? 1) : 1) *
+      settingValue(d, c, "holdingCost", {
+        month: a.month,
+        plant: a.plant,
+        item: a.item,
+        loc: a.plant + "_FG",
+      });
     const revenue = (a.cost + a.margin) * (applies ? (c.priceFactor ?? 1) : 1);
     a.cost += costs.electricity - originalEnergy + costs.holding;
     a.margin = revenue - a.cost;

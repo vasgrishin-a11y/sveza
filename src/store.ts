@@ -134,6 +134,8 @@ function signature(w: Workspace) {
     w.campaignPrograms,
     w.planningIssues,
     w.productionOrders,
+    w.shortageSelection,
+    w.shortageTarget,
     w.shortageActions,
     w.shortageDecision,
   ];
