@@ -1,3 +1,5 @@
+import { hasCampaigns } from "./processes";
+import { processRecipe } from "./technology";
 import { num, sum, type Data, type Workspace } from "./types";
 import type { ProductionCampaign } from "./campaign-types";
 /** Route-linked rough-cut sequence. Weights follow actual BOM/routes; monthly hours
@@ -24,22 +26,6 @@ export function campaignSequence(
     seen = new Set<string>(),
   ): { item: string; qty: number; weight: number }[] {
     if (seen.has(item)) return [];
-    // Prepared veneer is the explicit start boundary of the formed campaign.
-    if (
-      g.startFrom === "veneer" &&
-      [
-        "LOG",
-        "PREP",
-        "WET",
-        "FACE",
-        "CORE",
-        "CORES",
-        "FACE_LONG",
-        "CORE_WIDE",
-        "FACE_REPAIR",
-      ].includes(item)
-    )
-      return [];
     const source = d.prodsource_sp.find(
       (s) =>
         s.loc === g.plant &&
@@ -90,9 +76,10 @@ export function campaignSequence(
     used,
     scopedUsed,
     available,
-    blocks: weighted.map((r) => ({
+    blocks: (hasCampaigns(pool) ? weighted : []).map((r) => ({
       ...r.g,
       finalItem: r.g.item,
+      recipe: processRecipe(d, pool, r.item, r.g.item),
       item: r.item,
       qty: r.qty,
       blockId: r.g.id + "|" + pool + "|" + r.item,

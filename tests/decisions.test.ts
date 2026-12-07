@@ -236,23 +236,33 @@ test("resolved constraints retain explicitly selected assumptions until deselect
 test("canonical key-operation pools sort in technological order, not as unknown prefixes", () => {
   const chain = [
     "PREP",
+    "DEBARK",
+    "BUCK",
     "PEEL",
-    "CHIP",
-    "BOARDDRY",
     "DRY",
-    "BOARDPRESS",
+    "SPLICE",
+    "EDGE",
+    "REPAIR",
+    "LAY",
     "PRESS",
-    "FINISH",
-    "BOARDLAM",
+    "TRIM",
+    "SAND",
+    "SORT",
     "LAM",
     "UV",
-    "BIO",
     "PACK",
+    "CHIP",
+    "BOARDDRY",
+    "BOARDPRESS",
+    "BOARDSAND",
+    "BOARDLAM",
+    "BIO",
   ];
   for (const [i, stage] of chain.entries()) {
     assert.equal(processGroup("KS_" + stage)[0], stage);
     assert.equal(processOrder("KS_" + stage), i);
   }
+  assert.equal(processGroup("KS_FINISH")[0], "TRIM"); // legacy alias, not a merged finish stage
   assert(processOrder("KS_UNKNOWN") > processOrder("KS_PACK"));
 });
 

@@ -76,12 +76,15 @@ test("Service → immutable order promise → single-plant campaign Gantt and mu
   const original = await page.locator(".order-card").innerText();
   expect(original).toContain("Исходное обещание");
   await page.locator('[data-action="order-gantt"]').click();
+  await expect(page.locator(".busy-curtain")).toHaveCount(0, {
+    timeout: 90000,
+  });
   await expect(page.locator(".gantt-op.selected").first()).toBeVisible();
   await expect(page.locator(".gantt-label").nth(1)).toContainText("Кострома");
   await page.locator("#gantt-days").selectOption("31");
   await page.locator(".gantt-op.selected").first().click();
   await expect(page.getByRole("dialog")).toContainText(
-    "Производственная кампания",
+    /Производственная (кампания|операция)/,
   );
   await page.keyboard.press("Escape");
   await page.locator('[data-action="gantt-clear"]').click();

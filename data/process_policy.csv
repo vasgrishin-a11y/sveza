@@ -1,0 +1,23 @@
+process;name;campaigns;campaign_keys;start_hours;change_hours;service_rub_hour;origin
+PREP;Подготовка сырья к лущению;0;;0;0;0;SYNTHETIC_TECHNOLOGY_V12
+DEBARK;Окорка сырья;0;;0;0;0;SYNTHETIC_TECHNOLOGY_V12
+BUCK;Раскряжовка сырья;0;;0;0;0;SYNTHETIC_TECHNOLOGY_V12
+PEEL;Лущение шпона;1;толщина шпона, порода;0.1;0.25;900;SYNTHETIC_TECHNOLOGY_V12
+DRY;Сушка и сортировка шпона;1;толщина шпона, порода, влажность начальная и целевая;0.1;0.25;900;SYNTHETIC_TECHNOLOGY_V12
+SPLICE;Сращивание шпона по длине;1;толщина, длина, тип соединения;0.1;0.25;900;SYNTHETIC_TECHNOLOGY_V12
+EDGE;Ребросклеивание шпона;1;толщина, ширина, тип клея;0.1;0.25;900;SYNTHETIC_TECHNOLOGY_V12
+REPAIR;Починка шпона;0;;0;0;0;SYNTHETIC_TECHNOLOGY_V12
+LAY;Сборка пакетов фанеры;1;толщина фанеры, количество слоёв;0.1;0.25;900;SYNTHETIC_TECHNOLOGY_V12
+PRESS;Склеивание фанеры (прессование);1;толщина фанеры, марка ФК/ФСФ, режим прессования;0.1;0.25;900;SYNTHETIC_TECHNOLOGY_V12
+TRIM;Обрезка фанеры;1;длина, ширина;0.1;0.25;900;SYNTHETIC_TECHNOLOGY_V12
+SAND;Шлифование фанеры;1;толщина, тип шлифования;0.1;0.25;900;SYNTHETIC_TECHNOLOGY_V12
+SORT;Сортировка фанеры;0;;0;0;0;SYNTHETIC_TECHNOLOGY_V12
+LAM;Ламинирование фанеры;1;тип плёнки, цвет, плотность, текстура, формат;0.1;0.25;900;SYNTHETIC_TECHNOLOGY_V12
+UV;Нанесение покрытия;1;толщина, покрытие;0.1;0.25;900;SYNTHETIC_TECHNOLOGY_V12
+PACK;Упаковка и маркировка фанеры;0;;0;0;0;SYNTHETIC_TECHNOLOGY_V12
+CHIP;Подготовка стружки;0;;0;0;0;SYNTHETIC_TECHNOLOGY_V12
+BOARDDRY;Сушка стружки;1;начальная и целевая влажность;0.1;0.25;900;SYNTHETIC_TECHNOLOGY_V12
+BOARDPRESS;Формирование и прессование плит;1;толщина, связующее;0.1;0.25;900;SYNTHETIC_TECHNOLOGY_V12
+BOARDSAND;Шлифование плит;1;толщина, тип шлифования;0.1;0.25;900;SYNTHETIC_TECHNOLOGY_V12
+BOARDLAM;Облицовка плит;1;декор, формат;0.1;0.25;900;SYNTHETIC_TECHNOLOGY_V12
+BIO;Переработка древесины и биотопливо;0;;0;0;0;SYNTHETIC_TECHNOLOGY_V12

@@ -74,6 +74,8 @@ export function forecastSignature(d: Data, w: Workspace, month: string) {
     d.firmed_material_receipts.filter((r) => r.date.startsWith(month)),
     d.shipqty_constraints,
     d.warehouse_limits,
+    d.technology_parameters,
+    d.process_policy,
     d.campaign_policy,
     d.campaign_families,
     w.downs,

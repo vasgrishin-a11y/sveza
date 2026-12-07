@@ -25,18 +25,19 @@ test("overview preserves annual context; review routes to IBP and monthly balanc
   await page.locator("#granularity").selectOption("sku");
   expect(await balance.locator("tbody tr").count()).toBeGreaterThan(groups);
 });
-test("inventory detail changes aging groups; heatmap filter escapes clipping; columns stay pinned", async ({
+test("inventory tree changes the selected product slice; heatmap filter escapes clipping; columns stay pinned", async ({
   page,
 }) => {
   await boot(page);
   await nav(page, "plan");
   await page.locator('[data-action="plan-tab"][data-id="stocks"]').click();
-  await page.locator("#stock-level").selectOption("group");
-  const groups = await page.locator(".aging-bars section").count();
-  await page.locator("#stock-level").selectOption("sku");
-  expect(await page.locator(".aging-bars section").count()).toBeGreaterThan(
+  const groups = await page.locator("#inventory-aging tbody tr").count();
+  await page.locator(".product-tree>summary").click();
+  await page.locator(".product-tree [data-sku-set]").nth(1).uncheck();
+  expect(await page.locator("#inventory-aging tbody tr").count()).toBeLessThan(
     groups,
   );
+  await page.locator(".product-tree [data-sku-set]").first().check();
   const filter = page.locator(".coverage-heatmap thead .column-filter").first();
   await filter.locator("summary").click();
   const menu = filter.locator(".table-filter-menu");

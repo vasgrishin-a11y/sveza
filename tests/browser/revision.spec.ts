@@ -44,7 +44,7 @@ test("Inventory month matrix, version comparison, multi-plant campaign summary a
   await expect(page.locator("main")).toContainText(
     "Оборачиваемость запасов и неликвиды",
   );
-  await page.locator("#stock-level").selectOption("sku");
+  await expect(page.locator(".product-tree")).toBeAttached();
   await expect(page.locator(".coverage-heatmap")).toContainText("Январь 2027");
   await page.screenshot({ path: ".cache/inventory8.png" });
   await nav(page, "planning");

@@ -1,3 +1,4 @@
+import { hasCampaigns } from "./processes";
 import { settingValue } from "./settings";
 import {
   num,
@@ -498,6 +499,7 @@ export function deriveStages(w: Workspace, d?: Data) {
   const stages: NonNullable<Workspace["stageCampaigns"]> = [];
   const by = new Map<string, Operation[]>();
   for (const o of w.operations) {
+    if (!hasCampaigns(o.pool)) continue;
     const list = by.get(o.res) || [];
     list.push(o);
     by.set(o.res, list);
@@ -507,7 +509,7 @@ export function deriveStages(w: Workspace, d?: Data) {
     let current: (typeof stages)[number] | undefined;
     for (const o of rows) {
       const stage = operationStage(o);
-      const family = [o.item, o.pool, o.family || ""].join("|");
+      const family = o.family || [o.item, o.pool].join("|");
       if (!current || current.family !== family) {
         current = {
           id: "ЭК-" + (stages.length + 1),

@@ -11,6 +11,7 @@ export type Data = Record<string, Row[]>;
 export type Scenario = "BASE" | "TM_RESTART" | "LAM_OUTAGE";
 export type Mode = "network" | "control";
 export interface Config {
+  technologyRevision?: number;
   demandAcceptanceCaps?: Record<string, number>;
   demandPriority?: string[];
   marginScores?: Record<string, number>;
@@ -205,6 +206,8 @@ export interface Campaign {
   reason: string;
 }
 export interface Operation {
+  campaignLabel?: string;
+  baseSetupHours?: number;
   planningId?: string;
   family?: string;
   transitionHours?: number;
