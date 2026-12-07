@@ -1,23 +1,49 @@
 import { num, sum, type Data, type Row } from "./types";
-const groups: [string, string, RegExp][] = [
+/** Canonical process catalogue. Campaign capability belongs to the resource,
+ * not to the fact that an operation happens to be attached to a FG order. */
+export const PROCESS_CATALOG = [
   [
     "PREP",
-    "Подготовка древесины",
-    /RECV|STORE|HYD|THERM|MEAS|DEBARK|GRADELOG|BUCK/,
+    "Подготовка сырья к лущению",
+    false,
+    /^(RECV|STORE|HYD|THERM|MEAS|GRADELOG|PREP)$/,
   ],
-  ["PEEL", "Лущение и подготовка шпона", /PEEL|SPLICE|EDGE|REPAIR/],
-  ["CHIP", "Подготовка стружки", /^CHIP$/],
-  ["BOARDDRY", "Сушка стружки", /CDRY|BOARDDRY/],
-  ["DRY", "Сушка шпона", /DRY|SORTV/],
-  ["BOARDPRESS", "Прессование плит", /CPRESS|BOARDPRESS/],
-  ["PRESS", "Прессование", /LAY|PRESS|MIX/],
-  ["FINISH", "Обрезка и шлифование", /TRIM|SAND|SORT/],
-  ["BOARDLAM", "Облицовка плит", /CLAM|BOARDLAM/],
-  ["LAM", "Ламинирование", /LAM/],
-  ["UV", "Нанесение покрытия", /UV/],
-  ["BIO", "Переработка древесины и биотопливо", /BRI|PYRO|SAW/],
-  ["PACK", "Упаковка готовой продукции", /PACK/],
-];
+  ["DEBARK", "Окорка сырья", false, /^DEBARK$/],
+  ["BUCK", "Раскряжовка сырья", false, /^BUCK$/],
+  ["PEEL", "Лущение шпона", true, /^PEEL$/],
+  ["DRY", "Сушка и сортировка шпона", true, /^(DRY|SORTV)$/],
+  ["SPLICE", "Сращивание шпона по длине", true, /^SPLICE$/],
+  ["EDGE", "Ребросклеивание шпона", true, /^EDGE$/],
+  ["REPAIR", "Починка шпона", false, /^REPAIR$/],
+  ["LAY", "Сборка пакетов фанеры", true, /^LAY$/],
+  ["PRESS", "Склеивание фанеры (прессование)", true, /^(PRESS|ALT_PRESS)$/],
+  ["TRIM", "Обрезка фанеры", true, /^(TRIM|FINISH)$/],
+  ["SAND", "Шлифование фанеры", true, /^SAND$/],
+  ["SORT", "Сортировка фанеры", false, /^SORT$/],
+  ["LAM", "Ламинирование фанеры", true, /^LAM$/],
+  ["UV", "Нанесение покрытия", true, /^UV$/],
+  ["PACK", "Упаковка и маркировка фанеры", false, /^PACK$/],
+  ["CHIP", "Подготовка стружки", false, /^CHIP$/],
+  ["BOARDDRY", "Сушка стружки", true, /^(CDRY|BOARDDRY)$/],
+  [
+    "BOARDPRESS",
+    "Формирование и прессование плит",
+    true,
+    /^(MIX|CPRESS|BOARDPRESS)$/,
+  ],
+  ["BOARDSAND", "Шлифование плит", true, /^(CSAND|BOARDSAND)$/],
+  ["BOARDLAM", "Облицовка плит", true, /^(CLAM|BOARDLAM)$/],
+  ["BIO", "Переработка древесины и биотопливо", false, /^(BRI|PYRO|SAW|BIO)$/],
+] as const;
+const groups: [string, string, RegExp][] = PROCESS_CATALOG.map(
+  ([key, name, , rx]) => [key, name, rx],
+);
+export function hasCampaigns(pool: string) {
+  return (
+    PROCESS_CATALOG.find(([key]) => key === processGroup(pool)[0])?.[2] ?? false
+  );
+}
+export const TECHNOLOGY_REVISION = 12;
 export function processGroup(pool: string) {
   const code = pool.split("_").slice(1).join("_").replace(/#.*$/, "");
   return (
@@ -32,20 +58,9 @@ export function processOrder(pool: string) {
 export function processPool(pool: string) {
   return pool.split("_")[0] + "_" + processGroup(pool)[0];
 }
-/** Replace serial micro-operations by additive norms on key production pools.
- * BOM, material source/output and route sequencing remain explicit. */
+/** Preserve independent production pools; only truly shared micro-operations
+ * (preparation, drying+sorting, alternate presses) share additive norms. */
 export function simplifyProduction(d: Data): Data {
-  const auxiliary = (res: string) =>
-    /_(RECV|STORE|MEAS|GRADELOG|SORTV|SORT|MIX|THERM)$/.test(res);
-  d = {
-    ...d,
-    res: d.res.filter((r) => !auxiliary(r.res)),
-    routing_operation: d.routing_operation.filter((r) => !auxiliary(r.res)),
-    prod_cap_req_sp: d.prod_cap_req_sp.filter((r) => !auxiliary(r.res)),
-    rescapacity: d.rescapacity.filter((r) => !auxiliary(r.res)),
-    daily_calendar: d.daily_calendar.filter((r) => !auxiliary(r.res)),
-    business_load: d.business_load.filter((r) => !auxiliary(r.res)),
-  };
   const grouped = (rows: Row[], key: (r: Row) => string) => {
     const out = new Map<string, Row[]>();
     for (const r of rows) {
@@ -59,22 +74,62 @@ export function simplifyProduction(d: Data): Data {
     res: processPool(rr[0].res),
     resdescr: processGroup(rr[0].res)[1],
   }));
-  const routing = grouped(d.routing_operation, (r) =>
-    [r.loc, r.routing, processPool(r.res)].join("|"),
-  ).map((rr) => ({
-    ...rr[0],
-    res: processPool(rr[0].res),
-    operdescrc: processGroup(rr[0].res)[1],
-    duration: String(sum(rr, (r) => num(r.duration))),
-    setupduration: String(sum(rr, (r) => num(r.setupduration))),
-    source_rows: rr.map((r) => r.source_rows).join(","),
-  }));
-  for (const rr of grouped(routing, (r) => r.loc + "|" + r.routing)) {
-    rr.sort((a, b) => num(a.opernum) - num(b.opernum));
-    rr.forEach((r, i) => {
-      r.opernum = String(i + 1);
-      r.predecessor = i ? String(i) : "";
-    });
+  const routing: Row[] = [];
+  for (const rows of grouped(
+    d.routing_operation,
+    (r) => r.loc + "|" + r.routing,
+  )) {
+    const rr: Row[] = [];
+    for (const raw of rows.sort((a, b) => num(a.opernum) - num(b.opernum))) {
+      const pool = processPool(raw.res),
+        prev = rr.at(-1);
+      if (prev?.res === pool) {
+        prev.duration = String(num(prev.duration) + num(raw.duration));
+        prev.setupduration = String(
+          num(prev.setupduration) + num(raw.setupduration),
+        );
+        prev.source_rows += "," + raw.source_rows;
+      } else
+        rr.push({
+          ...raw,
+          res: pool,
+          operdescrc: processGroup(pool)[1],
+          setupduration: hasCampaigns(pool) ? raw.setupduration : "0",
+        });
+    }
+    // Inspection/preparation micro-steps use one upstream pool, not an
+    // invented second preparation visit after debarking.
+    const preparations = rr.filter((r) => processGroup(r.res)[0] === "PREP");
+    if (preparations.length > 1) {
+      const first = preparations[0];
+      for (const extra of preparations.slice(1)) {
+        first.duration = String(num(first.duration) + num(extra.duration));
+        first.source_rows += "," + extra.source_rows;
+        rr.splice(rr.indexOf(extra), 1);
+      }
+    }
+    // One shared sorting pool is visited twice; split its original work, never duplicate capacity.
+    const sorting = rr.find((r) => processGroup(r.res)[0] === "SORT");
+    const press = rr.findIndex((r) => processGroup(r.res)[0] === "PRESS");
+    if (sorting && press >= 0) {
+      sorting.duration = String(num(sorting.duration) / 2);
+      sorting.operdescrc = "Сортировка фанеры · окончательная";
+      const intermediate = {
+        ...sorting,
+        operdescrc: "Сортировка фанеры · промежуточная",
+      };
+      rr.splice(rr.indexOf(sorting), 1); // final quality check follows coating, before packing
+      const pack = rr.findIndex((r) => processGroup(r.res)[0] === "PACK");
+      rr.splice(pack < 0 ? rr.length : pack, 0, sorting);
+      rr.splice(press + 1, 0, intermediate);
+    }
+    rr.forEach((r, i) =>
+      routing.push({
+        ...r,
+        opernum: String(i + 1),
+        predecessor: i ? String(i) : "",
+      }),
+    );
   }
   const req = grouped(
     d.prod_cap_req_sp,
@@ -84,7 +139,9 @@ export function simplifyProduction(d: Data): Data {
     res: processPool(rr[0].res),
     qty_hours: String(sum(rr, (r) => num(r.qty_hours) / num(r.output_basis))),
     output_basis: "1",
-    setup_hours: String(sum(rr, (r) => num(r.setup_hours))),
+    setup_hours: hasCampaigns(rr[0].res)
+      ? String(sum(rr, (r) => num(r.setup_hours)))
+      : "0",
   }));
   const cap: Row[] = grouped(d.rescapacity, (r) =>
     [r.scenario, r.date, processPool(r.res)].join("|"),
@@ -127,7 +184,7 @@ export function simplifyProduction(d: Data): Data {
     return {
       res: r.res,
       equivalent_parallel_units: String(
-        Math.max(1, Math.ceil(peak / (24 * 22))),
+        Math.max(1, Math.ceil(peak / (24 * 28))),
       ),
     };
   });
@@ -143,14 +200,10 @@ export function simplifyProduction(d: Data): Data {
         c.res === pool &&
         c.date.startsWith(r.date.slice(0, 7)),
     );
-    const day = Number(r.date.slice(8));
-    const active = day <= 24 && day !== 11 && day !== 19;
     return {
       ...r,
       res: pool,
-      available_hours: String(
-        active ? num(monthly?.netavailbucketcapacity) / Math.min(days, 22) : 0,
-      ),
+      available_hours: String(num(monthly?.netavailbucketcapacity) / days),
     };
   });
   return {
@@ -223,7 +276,7 @@ export function calibrateCalendars(
               .map((c) => num(c.netavailbucketcapacity))
           : []),
       );
-      return [r.res, Math.max(1, Math.ceil(peak / (22 * 20)))] as const;
+      return [r.res, Math.max(1, Math.ceil(peak / (28 * 24)))] as const;
     }),
   );
   return {
@@ -235,13 +288,15 @@ export function calibrateCalendars(
       ),
     })),
     daily_calendar: d.daily_calendar.map((r) => {
-      const day = Number(r.date.slice(8));
       return {
         ...r,
         available_hours: String(
-          day <= 24 && day !== 11 && day !== 19
-            ? capacity(r.date.slice(0, 7), r.res, r.scenario) / 22
-            : 0,
+          capacity(r.date.slice(0, 7), r.res, r.scenario) /
+            new Date(
+              Number(r.date.slice(0, 4)),
+              Number(r.date.slice(5, 7)),
+              0,
+            ).getDate(),
         ),
       };
     }),

@@ -1,6 +1,8 @@
+import { concreteLineCount, concreteLineWindow } from "./line-calendar";
+import { hasCampaigns } from "./processes";
+import { processRecipe, processSetupPolicy } from "./technology";
 import { settingValue } from "./settings";
 import type { SupplyFlow, ProductionOutput } from "./campaign-types";
-import { operationStage, familyKey } from "./campaign-planning";
 import {
   type Data,
   type Row,
@@ -326,11 +328,9 @@ export function scheduleBatch(input: SchedulingInput): {
     inputLabel: string,
     item: string,
   ): Operation {
-    const operationFamily = input.planning
-      ? d.item.find((i) => i.item === item)?.itemtype === "FG"
-        ? input.planning.family
-        : familyKey(d, plant, item)
-      : undefined;
+    const recipe = processRecipe(d, r.res, item, order.item);
+    const operationFamily =
+      input.planning && hasCampaigns(r.res) ? recipe.key : undefined;
     const control = mode === "control" && order.id === "D-104";
     const stage = r.res.replace(plant + "_", "");
     const rate = control
@@ -338,36 +338,24 @@ export function scheduleBatch(input: SchedulingInput): {
         ? 20
         : 40
       : 1 / num(r.duration);
-    const setup = control ? (stage === "LAM" ? 1 : 0) : num(r.setupduration);
+    const baseSetup = control
+      ? stage === "LAM"
+        ? 1
+        : 0
+      : hasCampaigns(r.res)
+        ? num(r.setupduration)
+        : 0;
+    const setup = input.planning ? 0 : baseSetup;
     if (!Number.isFinite(rate) || rate <= 0)
       throw new Error(`Не задана норма ${r.res}`);
     const duration = Math.ceil((volume / rate + setup) * 60 - 1e-8) * 60000;
     const cf = input.config;
-    const applies = cf && (cf.plant === "ALL" || cf.plant === plant);
-    const baseUnits = Math.max(
-      1,
-      num(c.notes.get(r.res)?.equivalent_parallel_units),
-    );
-    const n = control
-      ? 1
-      : Math.ceil(baseUnits * Math.max(1, applies ? cf!.capacityFactor : 1));
+    const n = control ? 1 : concreteLineCount(d, r.res, cf);
     const windows = control
       ? controlWindows(plant, stage)
       : (c.calendar.get(scenario + "|" + r.res) || []).flatMap((row) => {
-          const factor =
-            applies &&
-            (cf!.horizon === "year" || row.date.startsWith(cf!.month))
-              ? cf!.capacityFactor
-              : 1;
-          const hours = (num(row.available_hours) * factor) / n;
-          return hours > 0
-            ? [
-                [
-                  stamp(row.date),
-                  stamp(row.date) + Math.min(24, hours) * H,
-                ] as [number, number],
-              ]
-            : [];
+          const window = concreteLineWindow(d, r.res, row.date, scenario, cf);
+          return window[1] > window[0] ? [window] : [];
         });
     let best:
       | {
@@ -380,35 +368,19 @@ export function scheduleBatch(input: SchedulingInput): {
       | undefined;
     for (let line = 1; line <= n; line++) {
       const res = n === 1 ? r.res : r.res + "#" + line;
-      const previous = [
+      const lineOps = [
         ...(occupiedByResource.get(res) || []),
         ...ops.filter((o) => o.res === res),
-      ]
-        .sort((a, b) => a.end.localeCompare(b.end))
-        .at(-1);
-      const policy = d.campaign_policy?.find(
-        (p) => p.stage === operationStage({ pool: r.res }),
-      );
-      const same =
-        previous?.family === operationFamily && previous?.item === item;
-      const transition = input.planning
-        ? same && !input.config?.demoRevision
-          ? 0
-          : num(previous ? policy?.change_hours : policy?.start_hours) *
-            (input.config
-              ? settingValue(d, input.config, "setup", {
-                  month: new Date(earliest).toISOString().slice(0, 7),
-                  plant,
-                  res: r.res,
-                  item,
-                })
-              : 1)
-        : 0;
-      const actualDuration = duration + Math.ceil(transition * 60) * 60000;
-      const appendFrom =
-        input.planning && previous && !input.config?.demoRevision
-          ? Date.parse(previous.end + "Z")
-          : 0;
+      ].sort((a, b) => a.start.localeCompare(b.start));
+      const policy = processSetupPolicy(d, r.res);
+      const factor = input.config
+        ? settingValue(d, input.config, "setup", {
+            month: new Date(earliest).toISOString().slice(0, 7),
+            plant,
+            res: r.res,
+            item,
+          })
+        : 1;
       const occupied = [
         ...(occupiedByResource.get(res) || []),
         ...(line === 1 && res !== r.res
@@ -423,24 +395,55 @@ export function scheduleBatch(input: SchedulingInput): {
         ]);
       occupied.sort((a, b) => a[0] - b[0]);
       for (const [ws, we] of windows) {
-        let start =
-          Math.ceil(Math.max(ws, earliest, appendFrom) / 60000) * 60000;
-        if (best && start >= best.start) break;
-        for (const [bs, be] of occupied) {
-          if (be <= start) continue;
-          if (bs >= start + actualDuration) break;
-          start = Math.max(start, be);
-        }
-        if (start + actualDuration <= we + 1) {
-          if (!best || start < best.start)
-            best = {
-              start,
-              end: start + actualDuration,
-              res,
-              transition,
-              cost: transition * num(policy?.service_rub_hour),
-            };
-          break;
+        if (we <= earliest) continue;
+        if (best && ws >= best.end) break;
+        let cursor = Math.ceil(Math.max(ws, earliest) / 60000) * 60000;
+        for (const [bs, be] of [...occupied, [we, we]]) {
+          if (be <= cursor) continue;
+          const gapEnd = Math.min(we, bs);
+          if (cursor < gapEnd) {
+            const previous = lineOps
+              .filter((o) => Date.parse(o.end + "Z") <= cursor + 1)
+              .at(-1);
+            const next = lineOps.find(
+              (o) => Date.parse(o.start + "Z") >= cursor,
+            );
+            const same = previous?.family === operationFamily;
+            const transition =
+              input.planning && hasCampaigns(r.res)
+                ? same
+                  ? 0
+                  : baseSetup +
+                    (previous ? policy.change : policy.start) * factor
+                : 0;
+            const actualDuration =
+              duration + Math.ceil(transition * 60) * 60000;
+            // Insertion must not invalidate a downstream setup already reserved.
+            const nextRequired =
+              next && operationFamily !== next.family && hasCampaigns(r.res)
+                ? (next.baseSetupHours ?? baseSetup) + policy.change * factor
+                : 0;
+            const protectsNext =
+              !next || (next.transitionHours || 0) + 1e-6 >= nextRequired;
+            if (cursor + actualDuration <= gapEnd + 1 && protectsNext) {
+              if (
+                !best ||
+                cursor + actualDuration < best.end ||
+                (cursor + actualDuration === best.end &&
+                  transition < best.transition)
+              )
+                best = {
+                  start: cursor,
+                  end: cursor + actualDuration,
+                  res,
+                  transition,
+                  cost: transition * policy.cost,
+                };
+              break;
+            }
+          }
+          cursor = Math.ceil(Math.max(cursor, be) / 60000) * 60000;
+          if (cursor >= we || (best && cursor >= best.end)) break;
         }
       }
     }
@@ -463,11 +466,13 @@ export function scheduleBatch(input: SchedulingInput): {
       predecessor,
       input: inputLabel,
       sourceRows: r.source_rows,
+      baseSetupHours: baseSetup,
       setup: setup + best.transition,
       transitionHours: best.transition,
       transitionCost: best.cost,
       planningId: input.planning?.id,
       family: operationFamily,
+      campaignLabel: hasCampaigns(r.res) ? recipe.label : undefined,
       rate,
       fixed: false,
       materialDate: local(earliest),

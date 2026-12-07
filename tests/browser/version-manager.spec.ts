@@ -132,7 +132,7 @@ test("Gantt opens from a formed version and a stage production order persists wi
   await expect(page.locator(".gantt-op").first()).toBeVisible({
     timeout: 60000,
   });
-  await expect(page.locator(".gantt-day")).toHaveCount(24);
+  await expect(page.locator(".gantt-day")).toHaveCount(31);
   await page.locator(".gantt-op").first().click();
   await expect(page.locator("#production-order-form")).toBeVisible();
   await page.locator('#production-order-form [name="qty"]').fill("1");
@@ -148,9 +148,10 @@ test("Gantt opens from a formed version and a stage production order persists wi
     .textContent();
   await page.locator('[data-action="production-order-gantt"]').click();
   await expect(page.locator(".gantt-op.selected").first()).toBeVisible();
+  // V12 intentionally removes the production-order list from Gantt.
   await expect(
     page.locator('[data-action="production-order-card"]'),
-  ).toHaveCount(1);
+  ).toHaveCount(0);
   await page.waitForFunction(async () => {
     const db = await new Promise<IDBDatabase>((resolve) => {
       const r = indexedDB.open("sveza-planning-v9");
@@ -164,13 +165,31 @@ test("Gantt opens from a formed version and a stage production order persists wi
       r.onsuccess = () => resolve(r.result?.productionOrders?.length === 1);
     });
   });
+  const readProductionOrder = () =>
+    page.evaluate(async () => {
+      const db = await new Promise<IDBDatabase>((resolve) => {
+        const r = indexedDB.open("sveza-planning-v9");
+        r.onsuccess = () => resolve(r.result);
+      });
+      return new Promise<any>((resolve) => {
+        const r = db
+          .transaction("versions")
+          .objectStore("versions")
+          .get("CASE-BASE");
+        r.onsuccess = () => resolve(r.result?.productionOrders?.[0]);
+      });
+    });
+  const saved = await readProductionOrder();
+  expect(productionHeading).toContain(saved.id);
+  const opCount = await page.locator(".gantt-op").count();
   await page.reload();
+  await expect(page.locator(".gantt-op").first()).toBeVisible({
+    timeout: 60000,
+  });
   await expect(
     page.locator('[data-action="production-order-card"]'),
-  ).toHaveCount(1, { timeout: 60000 });
-  await page.locator('[data-action="production-order-card"]').click();
-  await expect(page.getByRole("dialog").locator("h3").first()).toHaveText(
-    productionHeading!,
-  );
+  ).toHaveCount(0);
+  expect(await readProductionOrder()).toEqual(saved);
+  expect(await page.locator(".gantt-op").count()).toBe(opCount);
   expect(errors).toEqual([]);
 });

@@ -6006,3 +6006,71 @@ tr:hover td.frozen-column {
 #sveza-chain .gv-card .gv-variance.warning {
   color: #79511c;
 }
+
+/* V12: one shared product selection, native-unit stock norms and daily deviations. */
+.product-tree summary,
+.inventory-aging > summary {
+  cursor: pointer;
+  font-weight: 650;
+  padding: 10px 0;
+}
+.product-tree-body {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+  padding: 10px 0;
+}
+.product-tree-body > label {
+  grid-column: 1/-1;
+}
+.product-tree-body details {
+  padding-left: 14px;
+  border-left: 2px solid #e5eaf2;
+}
+.product-tree-body label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 0;
+}
+.product-tree-body input {
+  width: 16px;
+  height: 16px;
+  accent-color: #4769ff;
+}
+.product-tree-body small {
+  color: #64748b;
+}
+.material-norm {
+  display: block;
+  padding: 6px 8px;
+  border-radius: 6px;
+  white-space: nowrap;
+}
+.material-norm small,
+.daily-load .heat-cell small {
+  display: block;
+  font-size: 11px;
+  margin-top: 3px;
+}
+.norm-below {
+  background: #ffebed;
+  color: #9b2638;
+}
+.norm-above {
+  background: #fff1cf;
+  color: #805100;
+}
+.norm-ok {
+  background: #e1f3eb;
+  color: #126744;
+}
+.no-norm {
+  background: #edf0f5;
+  color: #475569;
+}
+.daily-load .heat-cell {
+  min-width: 106px;
+  padding: 7px 5px;
+  white-space: nowrap;
+}

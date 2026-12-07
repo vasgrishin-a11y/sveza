@@ -150,7 +150,12 @@ export function applySettings(d: Data, c: Config): Data {
               0,
               num(r.available_hours) * factor("hours", r) -
                 (num(r.available_hours) > 0
-                  ? settingValue(d, c, "downtime", r, 0) / 22
+                  ? settingValue(d, c, "downtime", r, 0) /
+                    new Date(
+                      Number(r.date.slice(0, 4)),
+                      Number(r.date.slice(5, 7)),
+                      0,
+                    ).getDate()
                   : 0),
             ),
       ),

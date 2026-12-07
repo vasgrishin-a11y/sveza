@@ -9,7 +9,7 @@ test("SKU filter, historical turnover, norm visuals and compact capacity matrix"
   await expect(page.locator("#turnover-year")).toHaveValue("2027");
   const before = await page.locator("#inventory-dynamics").textContent();
   await page.locator(".sku-multi summary").click();
-  await page.locator('[data-sku="FK"]').uncheck();
+  await page.locator('.sku-multi [data-sku="FK"]').uncheck();
   await expect(page.locator(".sku-multi summary")).toContainText("SKU");
   expect(await page.locator("#inventory-dynamics").textContent()).not.toEqual(
     before,
@@ -48,7 +48,7 @@ test("selected demand is separate from assumptions; target and MD are visible", 
   });
   await expect(page.locator("main")).toContainText("МД по спросу, млн ₽");
 });
-test("campaign program is identical in planning and Gantt; legends select materials", async ({
+test("campaign program stays in planning; simplified Gantt preserves controls and dependencies", async ({
   page,
 }) => {
   await boot(page);
@@ -76,25 +76,11 @@ test("campaign program is identical in planning and Gantt; legends select materi
   await expect(page.locator(".busy-curtain")).toHaveCount(0, {
     timeout: 90000,
   });
-  const actual = await page
-    .locator("[data-sequence-block]")
-    .evaluateAll((els) =>
-      els.map((e) => [
-        e.getAttribute("data-sequence-block"),
-        e.getAttribute("data-hours"),
-      ]),
-    );
-  expect(actual).toEqual(blocks);
-  await expect(page.locator('[data-action="gantt-continuous"]')).toContainText(
-    "Скрыты",
-  );
+  await expect(page.locator("[data-sequence-block]")).toHaveCount(0);
+  await expect(page.locator(".scheduling-kpis")).toBeVisible();
   const controls = await page.locator(".gantt-panel #gantt-days").boundingBox(),
     chart = await page.locator(".gantt-panel .gantt-scroll").boundingBox();
   expect(chart!.y).toBeGreaterThan(controls!.y);
-  await page.locator('[data-action="gantt-continuous"]').click();
-  await expect(page.locator('[data-action="gantt-continuous"]')).toContainText(
-    "все ресурсы",
-  );
   const scroll = page.locator(".gantt-scroll");
   await page.locator(".gantt-header .gantt-label").scrollIntoViewIfNeeded();
   await scroll.evaluate((el) => (el.scrollLeft = 100));

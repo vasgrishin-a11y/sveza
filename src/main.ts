@@ -1,3 +1,6 @@
+import { hasCampaigns } from "./model/processes";
+import { processRecipe } from "./model/technology";
+import { TECHNOLOGY_REVISION } from "./model/processes";
 import { settingValue } from "./model/settings";
 import { itemSlice, itemData } from "./model/item-selection";
 import {
@@ -109,7 +112,7 @@ const ui: UIState = {
   caseId: "CASE-BASE",
   analyticsUnit: "M3",
   granularity: "group",
-  ganttDays: 24,
+  ganttDays: 31,
   ganttLinks: true,
   ganttCascade: true,
   ganttSelected: [],
@@ -195,7 +198,7 @@ function context(): Context {
     ui.items || [],
   );
   const selectedWorkspace = (w: Workspace) =>
-    itemSlice(plantSlice(w, selection, data), ui.items || []);
+    itemSlice(plantSlice(w, selection, data), ui.items || [], data);
   const projected = ["overview", "plan", "compare", "service"].includes(
     ui.screen,
   )
@@ -345,6 +348,14 @@ function render() {
                     ? routesScreen(c)
                     : sourcesScreen(c);
   const editions = Object.values(workspaces).map((w) => w.meta!);
+  const hadProductTree = !!root.querySelector(".product-tree"),
+    openProductBranches = new Set(
+      [
+        ...root.querySelectorAll<HTMLDetailsElement>(
+          "[data-product-branch][open]",
+        ),
+      ].map((el) => el.dataset.productBranch),
+    );
   root.innerHTML = `<a class="skip-link" href="#main-content">Перейти к содержимому</a><aside class="sidebar" aria-label="Основная навигация"><a class="brand" href="#overview" data-action="navigate" data-id="overview"><img class="inplan-logo" src="${import.meta.env.BASE_URL}brand/inplan-logo.png" alt="In.Plan" width="158" height="42"/></a><div class="workspace-brand"><div class="sveza-logo">свеза<span>↗</span></div><div>Плитный дивизион<span>Интегрированное планирование</span></div></div><nav>${nav.map(([id, ic, label]) => `<button class="nav-item ${ui.screen === id ? "active" : ""}" data-action="navigate" data-id="${id}" title="${label}">${icon(ic, 19)}<span>${label}</span></button>`).join("")}</nav><div class="sidebar-bottom"><button class="nav-item" data-action="navigate" data-id="sources">${icon("help", 18)}<span>Данные и методика</span></button><button class="nav-item" data-action="reset">${icon("refresh", 18)}<span>Сбросить демо</span></button><div class="offline">Учебные данные · автономно</div></div></aside><div class="main-shell"><header class="topbar"><div class="navigation-tools"><button class="icon-btn" data-action="nav-collapse" aria-label="${ui.navCollapsed ? "Развернуть" : "Свернуть"} меню" aria-expanded="${!ui.navCollapsed}">☰</button><button class="icon-btn" data-action="nav-position" aria-label="${ui.navTop ? "Перенести меню влево" : "Перенести меню наверх"}">▤</button><span>Свеза / Планирование 2027</span></div><button id="storage-warning" class="storage-warning" data-action="storage-details" aria-label="${esc(storageWarning || "Предупреждение о сохранении")}" title="${esc(storageWarning)}" ${storageWarning ? "" : "hidden"}>⚠</button><span class="environment">УЧЕБНАЯ МОДЕЛЬ · на 01.01.2027</span></header><main id="main-content" tabindex="-1"><div class="page-heading"><div><div class="eyebrow">IN.PLAN / ПЛИТНЫЙ ДИВИЗИОН</div><h1>${title}</h1><p>${sub}</p></div><div class="heading-actions">${btn("↓ Экспорт Excel", "export", "outline")}${btn("Создать версию", "config", "primary")}</div></div><div class="filterbar"><label>Версия<select id="edition" aria-label="Версия">${editions.map((e) => `<option value="${esc(e.caseId)}" ${e.caseId === w.meta?.caseId ? "selected" : ""}>${esc(e.caseName)}</option>`).join("")}</select></label>${periodFilter(ui, periodOpen)}<label>Комбинат<select id="plant">${ui.screen === "gantt" ? "" : '<option value="ALL">Все комбинаты</option>'}${data.loc
     .filter((l) => l.loc_type === "PLANT")
     .map(
@@ -378,6 +389,15 @@ function render() {
     .join(
       "",
     )}</div></details></label><label>Единица объёмов<select id="analytics-unit"><option value="M3" ${ui.analyticsUnit === "M3" ? "selected" : ""}>м³</option><option value="T" ${ui.analyticsUnit === "T" ? "selected" : ""}>т</option></select></label></div><div class="versionbar"><span>Версия: <b>${esc(w.meta?.caseName)}</b> · ${isApproved(w) ? "Утверждена" : "Рассчитана · не утверждена"} ${busy ? '<span class="calculating">· Расчёт…</span>' : ""}</span><span>Все Δ к <b>Бизнес-плану 2027</b> · ${btn("Параметры", "show-parameters", "subtle")}</span></div>${content}<footer><span>In.Plan × Свеза · Синтетические БП, заказы и условия, не отчётность компании</span><button data-action="navigate" data-id="sources">Методика и источники</button></footer></main></div><div id="modal-root">${modal}</div>${busy ? '<div class="busy-curtain" role="status">Пересчитываем план и ресурсные кампании…</div>' : ""}`;
+  if (hadProductTree)
+    root
+      .querySelectorAll<HTMLDetailsElement>("[data-product-branch]")
+      .forEach(
+        (el) => (el.open = openProductBranches.has(el.dataset.productBranch)),
+      );
+  root
+    .querySelectorAll<HTMLInputElement>("input[data-indeterminate]")
+    .forEach((el) => (el.indeterminate = true));
   enhanceTables(root, ui.screen + "|" + ui.detailTab + "|" + ui.caseId);
   mountChain(c, (id) =>
     modalOpen("Объект цепочки", mapNodeDetails(c, id), true),
@@ -811,7 +831,7 @@ async function action(a: string, id: string) {
         : [ui.plant];
     const exported = presentation(
       plantData(data, ws().plan!, selection),
-      itemSlice(plantSlice(ws(), selection, data), ui.items || []),
+      itemSlice(plantSlice(ws(), selection, data), ui.items || [], data),
       ui.analyticsUnit || "M3",
     );
     exportWorkspace(
@@ -824,7 +844,7 @@ async function action(a: string, id: string) {
       true,
       ui.analyticsUnit || "M3",
       ui.months,
-      itemSlice(plantSlice(ws(), selection, data), ui.items || []),
+      itemSlice(plantSlice(ws(), selection, data), ui.items || [], data),
     );
     return;
   }
@@ -1246,7 +1266,9 @@ async function action(a: string, id: string) {
       render();
     }
     modalOpen(
-      "Производственная кампания",
+      op && !hasCampaigns(op.pool)
+        ? "Производственная операция"
+        : "Производственная кампания",
       `<h3>${esc(data.item.find((i) => i.item === (op?.item || campaign?.item))?.proddescr)}</h3><p>${esc(op?.name || campaign?.reason)} · ${esc(op?.start)} — ${esc(op?.end)}</p><p>Заказ: ${esc(
         campaign?.assignments
           ?.filter((a) => a.orderId)
@@ -1255,7 +1277,7 @@ async function action(a: string, id: string) {
           .join(", ") ||
           campaign?.orderId ||
           "Под прогнозный спрос",
-      )} · объём ${fmt(campaign?.qty || op?.qty || 0, 1)}</p><p class="panel-note">${esc(op?.input)} · первоисточник операции: ${esc(op?.sourceRows)}</p>${campaign?.planningId ? btn("Плановая кампания", "planning-card", "outline", `data-id="${esc(campaign.planningId)}"`) : ""}${op ? `<form id="production-order-form"><input type="hidden" name="operationId" value="${esc(op.id)}"><label>ПЗ с этого передела · объём, ${esc(data.item.find((i) => i.item === op.item)?.baseuom)}<input name="qty" type="number" min="0.001" step="0.001" max="${op.qty}" value="${op.qty}" required></label><button class="btn primary" type="submit">Создать производственный заказ</button><p class="panel-note">Включает связанную предшествующую цепочку и сырьё существующей программы, без повторного выпуска.</p></form><div class="action-row">${btn("← На час", "shift-campaign", "outline", `data-id="${op.batch}|-1"`)}${btn("На час →", "shift-campaign", "outline", `data-id="${op.batch}|1"`)}</div>` : ""}`,
+      )} · объём ${fmt(op?.qty || campaign?.qty || 0, 1)}</p><p class="panel-note">${esc(op?.input)} · первоисточник операции: ${esc(op?.sourceRows)}</p><p>${esc(op?.campaignLabel || "Без кампаний · операция сохраняет свою нагрузку")} · переналадка ${fmt(op?.setup || 0, 2)} ч</p>${campaign?.planningId ? btn("Плановая кампания", "planning-card", "outline", `data-id="${esc(campaign.planningId)}"`) : ""}${op ? `<form id="production-order-form"><input type="hidden" name="operationId" value="${esc(op.id)}"><label>ПЗ с этого передела · объём, ${esc(data.item.find((i) => i.item === op.item)?.baseuom)}<input name="qty" type="number" min="0.001" step="0.001" max="${op.qty}" value="${op.qty}" required></label><button class="btn primary" type="submit">Создать производственный заказ</button><p class="panel-note">Включает связанную предшествующую цепочку и сырьё существующей программы, без повторного выпуска.</p></form><div class="action-row">${btn("← На час", "shift-campaign", "outline", `data-id="${op.batch}|-1"`)}${btn("На час →", "shift-campaign", "outline", `data-id="${op.batch}|1"`)}</div>` : ""}`,
     );
     return;
   }
@@ -1457,7 +1479,7 @@ async function action(a: string, id: string) {
       );
     modalOpen(
       r?.operdescrc || "Операция",
-      `<p>${esc(data.res.find((x) => x.res === r?.res)?.resdescr)}</p><p>Норма ${esc(r?.duration)} ч/ед., переналадка ${esc(r?.setupduration)} ч.</p><p>Excel: Лист1!A${esc(r?.source_rows)}</p>`,
+      `<p>${esc(data.res.find((x) => x.res === r?.res)?.resdescr)}</p><p>Норма ${esc(r?.duration)} ч/ед., переналадка ${esc(r?.setupduration)} ч.</p><p>${r ? esc(processRecipe(data, r.res, data.production_version.find((v) => v.routing === r.routing)?.item || "", ui.routeItem || "FILM").label) : ""}</p><p>Excel: Лист1!A${esc(r?.source_rows)}</p>`,
     );
     return;
   }
@@ -1519,6 +1541,22 @@ document.addEventListener("change", async (e) => {
     persist();
     return;
   }
+  if (el.dataset.skuSet) {
+    const all = data.item.filter((i) => i.itemtype === "FG").map((i) => i.item),
+      selected = new Set(ui.items?.length ? ui.items : all);
+    for (const id of el.dataset.skuSet.split("|"))
+      el.checked ? selected.add(id) : selected.delete(id);
+    if (!selected.size) {
+      el.checked = true;
+      toast("Выберите хотя бы один SKU", "error");
+      return;
+    }
+    ui.items = selected.size === all.length ? undefined : [...selected];
+    ui.group = "ALL";
+    persist();
+    render();
+    return;
+  }
   if (el.dataset.sku) {
     const all = data.item.filter((i) => i.itemtype === "FG").map((i) => i.item);
     const selected = new Set(ui.items?.length ? ui.items : all);
@@ -1528,6 +1566,7 @@ document.addEventListener("change", async (e) => {
       toast("Выберите хотя бы один SKU", "error");
       return;
     }
+    ui.group = "ALL";
     ui.items = selected.size === all.length ? undefined : [...selected];
     persist();
     render();
@@ -1911,7 +1950,10 @@ async function boot() {
       }
     }
     for (const [id, w] of Object.entries(workspaces))
-      if (w.needsRecalculation) {
+      if (
+        w.needsRecalculation ||
+        w.config.technologyRevision !== TECHNOLOGY_REVISION
+      ) {
         busy = true;
         render();
         try {
@@ -1969,25 +2011,28 @@ document.addEventListener("click", (e) => {
   );
   const panel = b?.closest(".sequence-panel");
   if (!b || !panel) return;
-  const item =
-    b.hasAttribute("data-sequence-reset") ||
-    b.getAttribute("aria-pressed") === "true"
-      ? undefined
-      : b.dataset.sequenceLegend;
-  panel
-    .querySelectorAll<HTMLElement>("[data-sequence-legend]")
-    .forEach((el) =>
-      el.setAttribute(
-        "aria-pressed",
-        String(el.dataset.sequenceLegend === item),
-      ),
+  if (b.hasAttribute("data-sequence-reset"))
+    panel
+      .querySelectorAll("[data-sequence-legend]")
+      .forEach((el) => el.setAttribute("aria-pressed", "false"));
+  else
+    b.setAttribute(
+      "aria-pressed",
+      String(b.getAttribute("aria-pressed") !== "true"),
     );
+  const selected = new Set(
+    [
+      ...panel.querySelectorAll<HTMLElement>(
+        '[data-sequence-legend][aria-pressed="true"]',
+      ),
+    ].map((el) => el.dataset.sequenceLegend),
+  );
   panel
     .querySelectorAll<HTMLElement>("[data-sequence-item]")
     .forEach((el) =>
       el.classList.toggle(
         "legend-dimmed",
-        !!item && el.dataset.sequenceItem !== item,
+        !!selected.size && !selected.has(el.dataset.sequenceItem),
       ),
     );
 });

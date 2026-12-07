@@ -1,3 +1,4 @@
+import { veneerRoutes } from "./veneer-routes";
 import { calculateIBP } from "./ibp";
 import { defaults } from "./types";
 import { defaultSettings } from "./settings";
@@ -172,7 +173,7 @@ export function businessData(source: Data): Data {
       })),
     );
   }
-  const simplified = simplifyProduction(d),
+  const simplified = simplifyProduction(veneerRoutes(d)),
     config = {
       ...defaults("TM_RESTART"),
       month: "2027-01",
@@ -233,7 +234,18 @@ export function monthlySchedulingData(
       return {
         ...r,
         equivalent_parallel_units: String(
-          Math.max(1, Math.ceil(cap / (22 * 24))),
+          Math.max(
+            1,
+            Math.ceil(
+              cap /
+                (new Date(
+                  Number(month.slice(0, 4)),
+                  Number(month.slice(5)),
+                  0,
+                ).getDate() *
+                  24),
+            ),
+          ),
         ),
       };
     }),

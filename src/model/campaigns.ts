@@ -1,3 +1,5 @@
+import { checkSetupTransitions } from "./technology";
+import { concreteLineWindow } from "./line-calendar";
 import { productionSignature } from "./production-orders";
 import { orderOTIF, transitDays } from "./order-service";
 import { campaignEconomics } from "./economics";
@@ -277,9 +279,10 @@ function buildMonth(d: Data, input: Workspace, month: string): Workspace {
       : a.sequence - b.sequence,
   )) {
     let remaining = group.qty,
-      offset = 0;
+      offset = 0,
+      transferSize = group.lotSize;
     while (remaining > 0.009) {
-      const qty = round(Math.min(remaining, group.lotSize));
+      const qty = round(Math.min(remaining, transferSize));
       const id = `КМ-${month}-${group.plant}-${++sequence}`;
       const assignments = takeAssignments(group.assignments, offset, qty);
       const order: Order = {
@@ -354,6 +357,12 @@ function buildMonth(d: Data, input: Workspace, month: string): Workspace {
         lot.scheduled = qty;
         lot.ready = result.ready;
       } catch (e) {
+        // A failed atomic trial consumes no ledger. Smaller transfer lots can
+        // fit fragmented shifts without changing the demand or the campaign.
+        if (qty > 10.001) {
+          transferSize = qty > 25 ? 25 : 10;
+          continue;
+        }
         lot.qty = remaining;
         lot.assignments = takeAssignments(group.assignments, offset, remaining);
         lot.reason = readableReason(d, (e as Error).message);
@@ -478,7 +487,10 @@ function buildMonth(d: Data, input: Workspace, month: string): Workspace {
   program.resourceSummaries = [...resourceRows.values()];
   deriveStages(w, d);
   rebuildDispatch(d, w, month);
-  const errors = checkSchedule(w.operations, w.downs);
+  const errors = [
+    ...checkSchedule(w.operations, w.downs),
+    ...checkSetupTransitions(d, w.operations, w.config),
+  ];
   if (errors.length) throw new Error(errors.slice(0, 4).join("; "));
   for (const old of input.operations.filter(
     (o) => o.fixed && o.start.startsWith(month),
@@ -588,26 +600,18 @@ export function moveCampaign(
   }
   const issues = [
     ...checkSchedule(next.operations, next.downs),
+    ...checkSetupTransitions(d, next.operations, next.config),
     ...materialIssues,
   ];
   for (const o of moved) {
-    const row = d.daily_calendar.find(
-      (r) =>
-        r.scenario === next.scenario &&
-        r.res === o.pool &&
-        r.date === o.start.slice(0, 10),
+    const [start, end] = concreteLineWindow(
+      d,
+      o.pool,
+      o.start.slice(0, 10),
+      next.scenario,
+      next.config,
     );
-    const units = Math.max(
-      1,
-      num(
-        d.capacity_model_notes.find((r) => r.res === o.pool)
-          ?.equivalent_parallel_units,
-      ),
-    );
-    const end =
-      Date.parse(o.start.slice(0, 10) + "T00:00Z") +
-      Math.min(24, num(row?.available_hours) / units) * H;
-    if (!row || num(row.available_hours) <= 0 || Date.parse(o.end + "Z") > end)
+    if (Date.parse(o.start + "Z") < start || Date.parse(o.end + "Z") > end)
       issues.push(
         "Ресурс " + o.pool + ": выход за рабочее окно " + o.start.slice(0, 10),
       );

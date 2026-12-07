@@ -1,3 +1,4 @@
+import { TECHNOLOGY_REVISION } from "./processes";
 import { demandMargin, defaultMarginTarget } from "./demand-economics";
 import {
   applyShortageActions,
@@ -19,15 +20,16 @@ import { businessEconomics } from "./economics";
 import { createWorkspace, publishPlan } from "./orders";
 import { seedPortfolio, buildCampaigns } from "./campaigns";
 export function calculateBusiness(d: Data, w: Workspace): Workspace {
-  const next = structuredClone(w),
-    configured = configuredData(d, w.config);
+  const next = structuredClone(w);
+  next.config.technologyRevision = TECHNOLOGY_REVISION;
+  const configured = configuredData(d, next.config);
   delete next.approvedCalculation;
   delete next.needsRecalculation;
   if (next.meta) next.meta.parameters = structuredClone(next.config);
   next.plan = businessEconomics(
     configured,
-    calculateIBP(configured, w.config, w.orders),
-    w.config,
+    calculateIBP(configured, structuredClone(next.config), next.orders),
+    next.config,
   );
   const errors = checkPlan(next.plan);
   if (errors.length) throw new Error(errors.slice(0, 5).join("; "));

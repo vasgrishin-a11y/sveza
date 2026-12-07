@@ -30,7 +30,7 @@ test("Formation registry is single-plant without legacy controls; campaign → f
   });
   await page.locator(".gantt-op.selected").first().click();
   await expect(page.getByRole("dialog")).toContainText(
-    "Производственная кампания",
+    /Производственная (кампания|операция)/,
   );
   await page
     .getByRole("dialog")
