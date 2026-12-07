@@ -1,4 +1,8 @@
-import { ordersAnalytics, orderEconomics } from "./order-analytics";
+import {
+  ordersAnalytics,
+  orderEconomics,
+  orderMarginLabel,
+} from "./order-analytics";
 import { orderOTIF } from "../model/order-service";
 import {
   inPeriod,
@@ -141,7 +145,7 @@ export function ordersScreen(c: Context) {
    )
    .map(
      (o) =>
-       `<button class="order-row ${order.id === o.id ? "active" : ""}" data-action="open-order" data-id="${esc(o.id)}"><div><strong>${esc(o.id)}</strong>${badge(o.status === "CONFIRMED" ? "Подтверждён" : o.status === "CANCELLED" ? "Отменён" : o.status === "SHIPPED" ? "Отгружен" : "Заявка", o.status === "CONFIRMED" ? "green" : "")}</div><p>${esc(d.item.find((i) => i.item === o.item)?.proddescr || o.item)} <small>${esc(o.item)}</small> <span>${fmt(o.qty, 1)} ${d.item.find((i) => i.item === o.item)?.baseuom === "T" ? "т" : "м³"}</span></p><small>${esc(d.loc.find((l) => l.loc === o.customer)?.locdescr)} · ${date(o.requested)}</small></button>`,
+       `<button class="order-row ${order.id === o.id ? "active" : ""}" data-action="open-order" data-id="${esc(o.id)}"><div><strong>${esc(o.id)}</strong>${badge(o.status === "CONFIRMED" ? "Подтверждён" : o.status === "CANCELLED" ? "Отменён" : o.status === "SHIPPED" ? "Отгружен" : "Заявка", o.status === "CONFIRMED" ? "green" : "")}</div><p>${esc(d.item.find((i) => i.item === o.item)?.proddescr || o.item)} <small>${esc(o.item)}</small> <span>${fmt(o.qty, 1)} ${d.item.find((i) => i.item === o.item)?.baseuom === "T" ? "т" : "м³"}</span></p><small>${esc(d.loc.find((l) => l.loc === o.customer)?.locdescr)} · ${date(o.requested)}</small><div class="order-margin">${orderMarginLabel(c, o)}</div></button>`,
    )
    .join("")}</section>
  <section class="panel order-card"><div class="panel-head"><div><div class="eyebrow">КАРТОЧКА КЛИЕНТСКОГО ЗАКАЗА</div><h2>${esc(order.id)} <span class="secondary">/</span> ${esc(d.item.find((i) => i.item === order.item)?.proddescr)}</h2></div>${badge(active ? (ontime(order) ? "✓ OTIF · в окне ±7 дней" : "! OTIF · вне окна / нет обеспечения") : "Черновик", active ? (ontime(order) ? "green" : "red") : "amber")}</div><div class="order-steps"><span class="done">1. Запрос</span>${icon("chevron", 12)}<span class="${offer || active ? "done" : ""}">2. Квота и наличие</span>${icon("chevron", 12)}<span class="${active ? "done" : ""}">3. Подтверждение</span>${icon("chevron", 12)}<span>4. Исполнение</span></div>
@@ -219,7 +223,7 @@ export function ordersScreen(c: Context) {
          .join("")}`
      : ""
  }
- ${active ? orderEconomics(c, order) : ""}<section class="linked-campaigns"><h3>Квота IBP и связанные кампании</h3><p>${
+ <section class="order-economics"><h3>МД заказа · ${active ? "плановый" : "потенциальный до подтверждения"}</h3>${orderMarginLabel(c, order)}<p class="panel-note">Оценка на весь объём заказа по месячной экономике; не фактические затраты исполнения и не подтверждение покрытия.</p></section>${active ? orderEconomics(c, order) : ""}<section class="linked-campaigns"><h3>Квота IBP и связанные кампании</h3><div class="quota-details">${
    lines
      .map((l) => {
        const q = getQuota(
@@ -230,10 +234,10 @@ export function ordersScreen(c: Context) {
          order.item,
          order.segment,
        );
-       return `${esc(l.plant)}: ${q && quotaRemaining(w, q) >= (active ? 0 : l.qty) ? "✓ Квоты достаточно" : "! Недостаточно квоты"}`;
+       return `<div><strong>${esc(d.loc.find((x) => x.loc === l.plant)?.locdescr || l.plant)}</strong><small>${month(l.promised.slice(0, 7))} · ${esc(order.segment)}</small><p>${q && quotaRemaining(w, q) >= (active ? 0 : l.qty) ? "✓ Квоты достаточно" : "! Недостаточно квоты"}</p><small>Лимит ${fmt(q?.limit || 0, 1)} · свободно ${fmt(q ? quotaRemaining(w, q) : 0, 1)} · строка ${fmt(l.qty, 1)}</small></div>`;
      })
-     .join(" · ") || "Выполните проверку aATP"
- }</p><ul>${
+     .join("") || "Выполните проверку aATP"
+ }</div><h4>Связанные производственные кампании</h4><ul>${
    Object.values(w.campaignPrograms || {})
      .flatMap((p) => p.campaigns)
      .filter(
@@ -268,6 +272,6 @@ export function ordersScreen(c: Context) {
      return `<div><strong>${esc(l.locdescr.replace("Свеза ", ""))}</strong>${badge(enabled.length ? "Допущен" : vs.length ? "Отключён параметрами версии" : "Нет допуска", enabled.length ? "green" : "")}<small>${enabled.map((v) => esc(v.prodver)).join(" · ") || "Выпуск недоступен"}</small></div>`;
    })
    .join("")}</div></details>
- ${lines.some((l) => l.path.length) ? `<div class="delivery-path"><span class="eyebrow">ДЕМОНСТРАЦИОННЫЙ МАРШРУТ ДОСТАВКИ</span>${lines.map((l) => `<p>${l.path.map((p) => esc(d.loc.find((x) => x.loc === p)?.locdescr || p)).join(" → ")}</p>`).join("")}<small>Обещание задано по дате отгрузки с комбината, не по дате доставки покупателю.</small></div>` : ""}
+
  </section></div></div>`;
 }

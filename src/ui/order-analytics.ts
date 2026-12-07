@@ -1,3 +1,4 @@
+import { demandPotential } from "../model/demand-economics";
 import type { Context } from "./context";
 import type { Order } from "../model/types";
 import { sum } from "../model/types";
@@ -9,14 +10,14 @@ import { esc, fmt, date, th, badge, month, groupNames } from "./helpers";
 export function obligationsTable(c: Context, orders: Order[]) {
   const { d } = c;
   const loc = (id: string) => d.loc.find((l) => l.loc === id)?.locdescr || id;
-  return `<div class="table-wrap obligations-table"><table data-no-selection>${th(["Заказ / клиент", "Продукт", "Кол-во, т", "Требуемая поставка", "Обеспечение", "Производство → отгрузка → поставка", "OTIF / отклонение", "Статус"])}<tbody>${
+  return `<div class="table-wrap obligations-table"><table data-no-selection>${th(["Заказ / клиент", "Продукт", "Кол-во, т", "МД заказа, млн ₽", "Требуемая поставка", "Обеспечение", "Производство → отгрузка → поставка", "OTIF / отклонение", "Статус"])}<tbody>${
     orders
       .map((o) => {
         const s = orderOTIF(d, o),
           stock = o.lines.filter((l) => l.source === "STOCK");
-        return `<tr><td><button class="text-btn" data-action="open-order" data-id="${esc(o.id)}">${esc(o.id)}</button><small>${esc(loc(o.customer))}</small></td><td>${esc(d.item.find((i) => i.item === o.item)?.proddescr || o.item)}</td><td>${fmt(o.qty * quantityFactor(d, o.item, "T"), 1)}</td><td>${date(o.requested)}</td><td>${[...new Set(o.lines.map((l) => (l.source === "STOCK" ? "Со склада" : "Под производство")))].join(" / ") || "Не проверено"}<details><summary>Партии и место отгрузки</summary>${o.lines.map((l) => `<p>${fmt(l.qty * quantityFactor(d, o.item, "T"), 1)} т · ${esc(loc(l.sourceLoc || l.path.at(-2) || l.plant + "_FG"))}<br>Производство: ${esc(loc(l.plant))} · ${date(l.ready)}</p>`).join("")}<p>Запас доступен: ${stock.map((l) => `${fmt(l.qty * quantityFactor(d, o.item, "T"), 1)} т · ${date(l.ready)}`).join("; ") || "—"}</p><p>Происхождение запаса: ${stock.map((l) => `входящий остаток IBP на ${date(l.promised.slice(0, 7) + "-01")} · ${esc(loc(l.sourceLoc || l.plant + "_FG"))}`).join("; ") || "—"}</p></details></td><td>${o.lines.length ? o.lines.map((l) => `<div>${l.source === "STOCK" ? "Запас" : date(l.ready)} → ${date(l.forecast)} → ${date(l.delivery || "")}</div>`).join("") : "—"}</td><td>${o.status === "CONFIRMED" ? badge(s.good ? "✓ OTIF" : "! Вне OTIF", s.good ? "green" : "red") : "—"}<small>${s.delta === null ? "" : (s.delta > 0 ? "+" : "") + s.delta + " дн."}</small></td><td>${o.status === "REQUEST" ? "Заявка" : o.status === "CONFIRMED" ? "Подтверждён" : esc(o.status)}<small>${esc(o.lines.find((l) => l.cause)?.cause || "")}</small></td></tr>`;
+        return `<tr><td><button class="text-btn" data-action="open-order" data-id="${esc(o.id)}">${esc(o.id)}</button><small>${esc(loc(o.customer))}</small></td><td>${esc(d.item.find((i) => i.item === o.item)?.proddescr || o.item)}</td><td>${fmt(o.qty * quantityFactor(d, o.item, "T"), 1)}</td><td>${orderMarginLabel(c, o)}</td><td>${date(o.requested)}</td><td>${[...new Set(o.lines.map((l) => (l.source === "STOCK" ? "Со склада" : "Под производство")))].join(" / ") || "Не проверено"}<details><summary>Партии и место отгрузки</summary>${o.lines.map((l) => `<p>${fmt(l.qty * quantityFactor(d, o.item, "T"), 1)} т · ${esc(loc(l.sourceLoc || l.path.at(-2) || l.plant + "_FG"))}<br>Производство: ${esc(loc(l.plant))} · ${date(l.ready)}</p>`).join("")}<p>Запас доступен: ${stock.map((l) => `${fmt(l.qty * quantityFactor(d, o.item, "T"), 1)} т · ${date(l.ready)}`).join("; ") || "—"}</p><p>Происхождение запаса: ${stock.map((l) => `входящий остаток IBP на ${date(l.promised.slice(0, 7) + "-01")} · ${esc(loc(l.sourceLoc || l.plant + "_FG"))}`).join("; ") || "—"}</p></details></td><td>${o.lines.length ? o.lines.map((l) => `<div>${l.source === "STOCK" ? "Запас" : date(l.ready)} → ${date(l.forecast)} → ${date(l.delivery || "")}</div>`).join("") : "—"}</td><td>${o.status === "CONFIRMED" ? badge(s.good ? "✓ OTIF" : "! Вне OTIF", s.good ? "green" : "red") : "—"}<small>${s.delta === null ? "" : (s.delta > 0 ? "+" : "") + s.delta + " дн."}</small></td><td>${o.status === "REQUEST" ? "Заявка" : o.status === "CONFIRMED" ? "Подтверждён" : esc(o.status)}<small>${esc(o.lines.find((l) => l.cause)?.cause || "")}</small></td></tr>`;
       })
-      .join("") || '<tr><td colspan="8">Нет заказов в выбранном срезе</td></tr>'
+      .join("") || '<tr><td colspan="9">Нет заказов в выбранном срезе</td></tr>'
   }</tbody></table></div>`;
 }
 
@@ -209,4 +210,52 @@ export function orderEconomics(c: Context, o: Order) {
     .join(
       "",
     )}<div><dt>Полная себестоимость</dt><dd>${fmt(total)} ₽</dd></div><div><dt>Маржинальный доход</dt><dd class="${revenue >= total ? "positive" : "warning"}">${fmt(revenue - total)} ₽ · ${revenue ? fmt((100 * (revenue - total)) / revenue, 1) : "—"}%</dd></div></dl></section>`;
+}
+
+/** Comparable monthly unit economics, not actual ledger costs or double-counted allocation. */
+export function orderMargin(c: Context, o: Order) {
+  const all = c.w.plan!.allocations.filter(
+    (a) => a.item === o.item && a.month === o.requested.slice(0, 7),
+  );
+  const own = all.filter((a) => a.customer === o.customer),
+    rows = own.length ? own : all,
+    qty = sum(rows, (a) => a.qty);
+  if (qty > 0) {
+    const revenue = (sum(rows, (a) => a.cost + a.margin) / qty) * o.qty,
+      margin = (sum(rows, (a) => a.margin) / qty) * o.qty;
+    return {
+      revenue,
+      margin,
+      rate: revenue ? (margin / revenue) * 100 : 0,
+      basis: own.length
+        ? "Месячная экономика клиент × SKU"
+        : "Оценка по SKU месяца",
+    };
+  }
+  const estimate = demandPotential(c.d, c.w, {
+    id: o.id,
+    month: o.requested.slice(0, 7),
+    customer: o.customer,
+    item: o.item,
+    segment: o.segment,
+    unit: c.d.item.find((i) => i.item === o.item)?.baseuom || "M3",
+    requested: o.qty,
+    covered: 0,
+    allocations: [],
+    reason: "",
+  });
+  return estimate
+    ? {
+        margin: estimate.margin,
+        rate: estimate.rate,
+        revenue: estimate.rate ? estimate.margin / (estimate.rate / 100) : 0,
+        basis: "Оценка без количественных лимитов",
+      }
+    : null;
+}
+export function orderMarginLabel(c: Context, o: Order) {
+  const q = orderMargin(c, o);
+  return q
+    ? `<span title="${esc(q.basis)}">${fmt(q.margin / 1e6, 2)} млн ₽ · ${fmt(q.rate, 1)}%</span><small>${o.status === "REQUEST" ? "Потенциальный МД · заявка" : "Плановый МД"}</small>`
+    : "Нет экономического маршрута";
 }

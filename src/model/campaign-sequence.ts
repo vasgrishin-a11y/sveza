@@ -22,8 +22,8 @@ export function campaignSequence(
     item = g.item,
     qty = g.qty,
     seen = new Set<string>(),
-  ): number {
-    if (seen.has(item)) return 0;
+  ): { item: string; qty: number; weight: number }[] {
+    if (seen.has(item)) return [];
     // Prepared veneer is the explicit start boundary of the formed campaign.
     if (
       g.startFrom === "veneer" &&
@@ -39,39 +39,40 @@ export function campaignSequence(
         "FACE_REPAIR",
       ].includes(item)
     )
-      return 0;
+      return [];
     const source = d.prodsource_sp.find(
       (s) =>
         s.loc === g.plant &&
         s.item === item &&
         (!g.source || item !== g.item || s.prodsource === g.source),
     );
-    if (!source) return 0;
+    if (!source) return [];
     const visited = new Set([...seen, item]);
-    return (
-      sum(
-        d.prod_cap_req_sp.filter(
-          (r) => r.prodsource === source.prodsource && r.res === pool,
-        ),
-        (r) =>
-          (qty * num(r.qty_hours)) / (num(r.output_basis) || 1) +
-          num(r.setup_hours),
-      ) +
-      sum(
-        d.comp_req_sp.filter((r) => r.prodsource === source.prodsource),
-        (r) =>
+    const own = sum(
+      d.prod_cap_req_sp.filter(
+        (r) => r.prodsource === source.prodsource && r.res === pool,
+      ),
+      (r) =>
+        (qty * num(r.qty_hours)) / (num(r.output_basis) || 1) +
+        num(r.setup_hours),
+    );
+    return [
+      ...(own > 0 ? [{ item, qty, weight: own }] : []),
+      ...d.comp_req_sp
+        .filter((r) => r.prodsource === source.prodsource)
+        .flatMap((r) =>
           weight(
             g,
             r.component,
             (qty * num(r.qty)) / (num(r.qty_basis) || 1),
             visited,
           ),
-      )
-    );
+        ),
+    ];
   }
-  const weighted = campaigns
-      .map((g) => ({ g, weight: weight(g) }))
-      .filter((r) => r.weight > 0),
+  const weighted = campaigns.flatMap((g) =>
+      weight(g).map((stage) => ({ g, ...stage })),
+    ),
     total = sum(weighted, (r) => r.weight);
   const load = w.plan!.loads.find((l) => l.month === month && l.res === pool),
     used = load?.used || 0,
@@ -91,6 +92,10 @@ export function campaignSequence(
     available,
     blocks: weighted.map((r) => ({
       ...r.g,
+      finalItem: r.g.item,
+      item: r.item,
+      qty: r.qty,
+      blockId: r.g.id + "|" + pool + "|" + r.item,
       hours: total ? (scopedUsed * r.weight) / total : 0,
     })),
   };

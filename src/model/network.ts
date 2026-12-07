@@ -123,3 +123,53 @@ export function networkFlows(d: Data, p: Plan, s: NetworkSelection) {
     total: sum(allocations, (a) => a.qty),
   };
 }
+
+/** Disaggregate frozen plant × SKU BP shipments by original demand weights and
+ * admissible shortest routes; never use the recalculated plan's customer mix. */
+export function networkBudget(d: Data, p: Plan, s: NetworkSelection): Plan {
+  const paths = new Map<string, string[]>();
+  const path = (plant: string, item: string, customer: string) => {
+    const key = [plant, item, customer].join("|");
+    if (paths.has(key)) return paths.get(key)!;
+    const queue = [[plant + "_FG"]],
+      seen = new Set<string>();
+    while (queue.length) {
+      const route = queue.shift()!,
+        last = route.at(-1)!;
+      if (last === customer) {
+        paths.set(key, route);
+        return route;
+      }
+      if (seen.has(last)) continue;
+      seen.add(last);
+      for (const lane of d.tlane_prod.filter(
+        (l) => l.item === item && l.from_loc === last,
+      ))
+        if (!route.includes(lane.to_loc)) queue.push([...route, lane.to_loc]);
+    }
+    paths.set(key, []);
+    return [];
+  };
+  const allocations = p.allocations
+    .filter((a) => inPeriod(a.month, s))
+    .flatMap((a) => {
+      const candidates = d.independent_demand
+        .filter((r) => r.date.startsWith(a.month) && r.item === a.item)
+        .map((r) => ({ r, path: path(a.plant, a.item, r.loc) }))
+        .filter((x) => x.path.length > 1);
+      const total = sum(candidates, (x) => Number(x.r.demandqty));
+      return candidates.map(({ r, path }) => {
+        const share = total ? Number(r.demandqty) / total : 0;
+        return {
+          ...a,
+          qty: a.qty * share,
+          cost: a.cost * share,
+          margin: a.margin * share,
+          customer: r.loc,
+          segment: r.dmdstream,
+          path,
+        };
+      });
+    });
+  return { ...p, allocations };
+}

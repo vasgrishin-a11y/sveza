@@ -1,7 +1,8 @@
+import { budgetPlan } from "../model/business-plan";
 import "../vendor/inplan-graph.js";
 import "../vendor/inplan-graph.css";
 import type { Context } from "./context";
-import { networkFlows } from "../model/network";
+import { networkFlows, networkBudget } from "../model/network";
 import { inPeriod, lastPeriod } from "../model/selection";
 import { sum } from "../model/types";
 import { fmt, esc } from "./helpers";
@@ -12,6 +13,10 @@ export function mountChain(c: Context, onNode: (id: string) => void) {
   const host = document.getElementById("sveza-chain");
   if (!host) return;
   const g = networkFlows(c.d, c.w.plan!, c.ui);
+  const bp = budgetPlan(c.d)!;
+  const budget = networkFlows(c.d, networkBudget(c.d, bp, c.ui), c.ui);
+  const variance = (value: number, base: number, unit = u) =>
+    `${value >= base ? "↑ +" : "↓ "}${fmt(value - base, 1)} ${unit}${base ? " · " + fmt((value / base - 1) * 100, 1) + "%" : ""} к БП`;
   const u = g.unit === "T" ? "т" : "м³";
   const nodes = g.nodes.map((n) => {
     const balances = c.w.plan!.materials.filter(
@@ -23,7 +28,13 @@ export function mountChain(c: Context, onNode: (id: string) => void) {
           c.d.item.find((i) => i.item === r.item)?.itemgroup === c.ui.group),
     );
     const stock = n.type === "3PL" ? sum(balances, (r) => r.closing) : n.stock;
+    const target = budget.nodes.find((b) => b.id === n.id);
+    const value = n.type === "PLANT" ? n.production : n.incoming,
+      base =
+        n.type === "PLANT" ? target?.production || 0 : target?.incoming || 0;
     return {
+      variance: variance(value, base),
+      varianceTone: value >= base ? "positive" : "warning",
       key: n.id,
       title: n.name,
       role:
@@ -58,6 +69,8 @@ export function mountChain(c: Context, onNode: (id: string) => void) {
             ? "#4769ff"
             : "#9360cc",
       details: [
+        `БП ${fmt(base, 1)} ${u} · ${n.type === "PLANT" ? "фиксированный выпуск" : "расчётная детализация исходного спроса"}`,
+        variance(value, base),
         `Вход ${fmt(n.incoming)} ${u}`,
         `Выход ${fmt(n.outgoing)} ${u}`,
         `Конечный запас ${fmt(stock)} ${u}`,
@@ -125,7 +138,21 @@ export function mountChain(c: Context, onNode: (id: string) => void) {
       role: "Входящие материалы · " + p.unit,
       classicLevel: 3,
       sub: `Поступило ${fmt(p.qty)} ${p.unit}`,
-      extra: "Фактический поток модели",
+      extra: "Плановый поток модели",
+      variance: variance(
+        p.qty,
+        sum(
+          bp.materials.filter(
+            (r) =>
+              inPeriod(r.month, c.ui) &&
+              r.loc.startsWith(p.plant + "_") &&
+              r.unit === p.unit,
+          ),
+          (r) => r.receipts,
+        ),
+        p.unit,
+      ),
+      varianceTone: "",
       metric: `Поступило ${fmt(p.qty)} ${p.unit}`,
       cost: 0,
       stage: "supplier",

@@ -194,6 +194,7 @@ export function recordShortageDecision(w: Workspace) {
     month: r.month,
     id: r.id,
     accepted: r.covered,
+    margin: sum(r.allocations, (a) => a.margin),
     rejected: Math.max(0, r.requested - r.covered),
     unit: r.unit,
   }));

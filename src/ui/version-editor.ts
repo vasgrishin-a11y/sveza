@@ -9,6 +9,12 @@ import { esc, fmt, btn, groupNames } from "./helpers";
 const definitions: Record<string, [string, string, string, number][]> = {
   sales: [
     [
+      "discount",
+      "Скидка к цене, %",
+      "Коммерческая скидка уменьшает выручку и МД выбранных продаж.",
+      0,
+    ],
+    [
       "demand",
       "Спрос к базе, %",
       "Меняет прогноз в выбранном периоде, но не уменьшает принятые обязательства.",
@@ -28,6 +34,18 @@ const definitions: Record<string, [string, string, string, number][]> = {
     ],
   ],
   production: [
+    [
+      "conversionCost",
+      "Стоимость передела, %",
+      "Множитель переменных затрат производства выбранного продукта.",
+      100,
+    ],
+    [
+      "energyCost",
+      "Тариф энергии, %",
+      "Меняет энергетическую составляющую МД.",
+      100,
+    ],
     [
       "hours",
       "Доступный фонд, %",
@@ -93,6 +111,18 @@ const definitions: Record<string, [string, string, string, number][]> = {
   ],
   inventory: [
     [
+      "rawPrice",
+      "Закупочная цена сырья, %",
+      "Меняет стоимость сырья в BOM и маржу готового продукта.",
+      100,
+    ],
+    [
+      "holdingCost",
+      "Ставка хранения, %",
+      "Стоимость средних запасов за календарные дни месяца.",
+      100,
+    ],
+    [
       "target",
       "Целевой запас, %",
       "Желаемый уровень относительно базовой политики материалов и ГП.",
@@ -124,7 +154,46 @@ function picks(
   rows: [string, string][],
   selected: string[],
 ) {
-  return `<details class="scope-pick"><summary>${esc(title)} <small>${selected.length ? selected.length + " выбрано" : "Все"}</small></summary><div>${rows.map(([id, label]) => `<label><input type="checkbox" name="${name}" value="${esc(id)}" ${selected.includes(id) ? "checked" : ""}>${esc(label)}</label>`).join("")}</div></details>`;
+  return `<details class="scope-pick"><summary>${esc(title)} <small>${selected.length ? selected.length + " выбрано" : "Все · " + rows.length}</small></summary><div><button type="button" class="btn subtle scope-all">Выбрать все / сбросить ограничения</button>${rows.map(([id, label]) => `<label><input type="checkbox" name="${name}" value="${esc(id)}" ${!selected.length || selected.includes(id) ? "checked" : ""}>${esc(label)}</label>`).join("")}</div></details>`;
+}
+function logisticsLanes(d: Data) {
+  const groups = new Map<string, { ids: string[]; label: string }>();
+  for (const lane of d.tlane_prod) {
+    const key = lane.from_loc + "|" + lane.to_loc;
+    const row = groups.get(key) || {
+      ids: [],
+      label: `${d.loc.find((l) => l.loc === lane.from_loc)?.locdescr || lane.from_loc} → ${d.loc.find((l) => l.loc === lane.to_loc)?.locdescr || lane.to_loc}`,
+    };
+    row.ids.push(lane.lane);
+    groups.set(key, row);
+  }
+  return [...groups.values()].map(
+    (r) => [r.ids.join(","), r.label] as [string, string],
+  );
+}
+function lanePicks(d: Data, r: ParameterRule, prefix: string) {
+  const rows = logisticsLanes(d);
+  let html = picks(
+    prefix + "lanes",
+    "Плечи",
+    rows,
+    r.lanes.length
+      ? rows
+          .filter(([ids]) => ids.split(",").some((id) => r.lanes.includes(id)))
+          .map(([ids]) => ids)
+      : [],
+  );
+  // Preserve a previously product-scoped lane rule when merely reopening the editor.
+  for (const [ids] of rows) {
+    const members = ids.split(","),
+      original = members.filter((id) => r.lanes.includes(id));
+    if (original.length && original.length < members.length)
+      html = html.replace(
+        `value="${esc(ids)}"`,
+        `value="${esc(ids)}" data-original-lanes="${esc(original.join(","))}" title="Частичный состав товарных плеч сохранён; изменение флажка применится ко всему направлению"`,
+      );
+  }
+  return html;
 }
 function block(d: Data, r: ParameterRule, index: number) {
   const prefix = "r." + index + ".";
@@ -189,18 +258,8 @@ function block(d: Data, r: ParameterRule, index: number) {
         )
       : ""
   }${
-    r.section === "logistics"
-      ? picks(
-          prefix + "lanes",
-          "Плечи",
-          d.tlane_prod.map((l) => [
-            l.lane,
-            `${d.loc.find((x) => x.loc === l.from_loc)?.locdescr || l.from_loc} → ${d.loc.find((x) => x.loc === l.to_loc)?.locdescr || l.to_loc} · ${d.item.find((i) => i.item === l.item)?.proddescr || l.item}`,
-          ]),
-          r.lanes,
-        )
-      : ""
-  }</div><div class="parameter-grid">${definitions[r.section].map(([key, title, help, initial]) => `<label>${title}<input type="number" name="${prefix}v.${key}" value="${r.values[key] === undefined ? initial : r.values[key] * (key === "downtime" || key.startsWith("campaign") ? 1 : 100)}" min="${key === "downtime" ? 0 : 0.1}" max="${key === "downtime" || key.startsWith("campaign") ? 100000 : 1000}" step="0.1" required><small class="param-help">${help}</small></label>`).join("")}</div><button type="button" class="btn subtle remove-rule">Убрать правило</button></fieldset>`;
+    r.section === "logistics" ? lanePicks(d, r, prefix) : ""
+  }</div><div class="parameter-grid">${definitions[r.section].map(([key, title, help, initial]) => `<label>${title}<input type="number" name="${prefix}v.${key}" value="${r.values[key] === undefined ? initial : r.values[key] * (key === "downtime" || key.startsWith("campaign") ? 1 : 100)}" min="${["downtime", "discount"].includes(key) ? 0 : 0.1}" max="${key === "discount" ? 100 : key === "downtime" || key.startsWith("campaign") ? 100000 : 1000}" step="0.1" required><small class="param-help">${help}</small></label>`).join("")}</div><button type="button" class="btn subtle remove-rule">Убрать правило</button></fieldset>`;
 }
 export function versionEditor(
   d: Data,
@@ -269,21 +328,27 @@ export function bindVersionEditor(d: Data) {
     if (!el) return;
     if (el.classList.contains("add-rule")) {
       const next = Date.now();
-      document
-        .getElementById("parameter-blocks")!
-        .insertAdjacentHTML(
-          "beforeend",
-          block(
-            d,
-            {
-              ...emptyScope(),
-              id: String(next),
-              section: el.dataset.section as ParameterRule["section"],
-              values: {},
-            },
-            next,
-          ),
-        );
+      document.getElementById("parameter-blocks")!.insertAdjacentHTML(
+        "beforeend",
+        block(
+          d,
+          {
+            ...emptyScope(),
+            id: String(next),
+            section: el.dataset.section as ParameterRule["section"],
+            values: {},
+          },
+          next,
+        ),
+      );
+    }
+    if (el.classList.contains("scope-all")) {
+      const scope = el.closest(".scope-pick")!;
+      scope.querySelectorAll<HTMLInputElement>("input").forEach((x) => {
+        x.checked = true;
+        delete x.dataset.originalLanes;
+      });
+      scope.querySelector("summary small")!.textContent = "Все";
     }
     if (el.classList.contains("remove-rule")) el.closest("fieldset")?.remove();
     if (el.id === "priority-add") {
@@ -304,6 +369,7 @@ export function bindVersionEditor(d: Data) {
   });
   form.addEventListener("change", (e) => {
     const input = e.target as HTMLInputElement;
+    delete input.dataset.originalLanes;
     if (input.name === "enabledPlant") {
       const box = input.closest("details");
       box
@@ -340,9 +406,25 @@ export function readVersionSettings(
       scope = emptyScope(),
       section = String(f.get(prefix + "section")) as ParameterRule["section"];
     for (const key of Object.keys(scope))
-      if (Array.isArray((scope as any)[key]))
-        (scope as any)[key] = f.getAll(prefix + key).map(String);
-      else (scope as any)[key] = String(f.get(prefix + key));
+      if (Array.isArray((scope as any)[key])) {
+        const inputs = Array.from(
+          el.querySelectorAll<HTMLInputElement>("input"),
+        ).filter((x) => x.name === prefix + key);
+        const checked = inputs.filter((x) => x.checked);
+        if (inputs.length && !checked.length)
+          throw new Error(
+            "Выберите хотя бы один объект или нажмите «Выбрать все»",
+          );
+        (scope as any)[key] =
+          checked.length === inputs.length &&
+          !checked.some((x) => x.dataset.originalLanes)
+            ? []
+            : checked.flatMap((x) =>
+                key === "lanes"
+                  ? (x.dataset.originalLanes ?? x.value).split(",")
+                  : [x.value],
+              );
+      } else (scope as any)[key] = String(f.get(prefix + key));
     if (scope.from > scope.to)
       throw new Error("Начало периода должно быть раньше окончания");
     const values = Object.fromEntries(
@@ -351,7 +433,8 @@ export function readVersionSettings(
         if (
           !Number.isFinite(value) ||
           value < 0 ||
-          (key !== "downtime" && value === 0)
+          (!["downtime", "discount"].includes(key) && value === 0) ||
+          (key === "discount" && value > 100)
         )
           throw new Error("Проверьте параметры");
         return [

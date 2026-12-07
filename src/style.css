@@ -4903,17 +4903,17 @@ td:first-child > input {
 .capacity-summary {
   margin-bottom: 25px;
 }
-.plant-multi {
+:is(.plant-multi, .sku-multi) {
   position: relative;
   font-size: 11px;
   font-weight: 500;
 }
-.plant-multi > summary {
+:is(.plant-multi, .sku-multi) > summary {
   cursor: pointer;
   color: #4769ff;
   padding-top: 4px;
 }
-.plant-multi > div {
+:is(.plant-multi, .sku-multi) > div {
   position: absolute;
   top: 28px;
   left: -10px;
@@ -4925,7 +4925,7 @@ td:first-child > input {
   min-width: 220px;
   padding: 10px;
 }
-.plant-multi label {
+:is(.plant-multi, .sku-multi) label {
   display: flex !important;
   flex-direction: row !important;
   gap: 8px;
@@ -5176,7 +5176,7 @@ td:first-child > input {
     grid-template-columns: repeat(2, 1fr);
   }
 }
-.plant-multi > summary,
+:is(.plant-multi, .sku-multi) > summary,
 .revenue-subgroup strong {
   color: #3554c7;
 }
@@ -5809,4 +5809,200 @@ tr:hover td.frozen-column {
 
 .campaign-month .timeline .repair {
   background: #e6b14f;
+}
+
+/* Business-plan and norm comparisons, consistent across monthly views. */
+.capacity-summary.capacity-matrix {
+  display: block;
+  padding: 18px 20px;
+}
+.capacity-matrix h3 {
+  margin: 0 0 12px;
+}
+.capacity-matrix .table-wrap {
+  width: 100%;
+}
+.capacity-matrix .coverage-heatmap {
+  table-layout: fixed;
+  width: max-content;
+  min-width: 0;
+}
+.capacity-matrix .coverage-heatmap th:first-child {
+  width: 300px;
+  min-width: 300px;
+  white-space: normal;
+}
+.capacity-matrix .coverage-heatmap td {
+  width: 92px;
+  min-width: 92px;
+}
+.heat-cell.load-critical {
+  background: #f9d9df;
+  color: #772d3d;
+}
+.heat-cell.load-optimal {
+  background: #d9f0df;
+  color: #235f38;
+}
+.heat-cell.load-low {
+  background: #fff0c7;
+  color: #71531d;
+}
+.norm-indicator {
+  min-width: 135px;
+  display: grid;
+  gap: 4px;
+  font-size: 12px;
+}
+.norm-indicator span {
+  font-size: 11px;
+}
+.norm-indicator.red {
+  color: #982e41;
+}
+.norm-indicator.amber {
+  color: #795719;
+}
+.norm-indicator.green {
+  color: #176c4e;
+}
+.norm-track {
+  height: 7px;
+  position: relative;
+  background: #e5e8ef;
+  border-radius: 4px;
+  overflow: hidden;
+}
+.norm-track i {
+  display: block;
+  height: 100%;
+  background: currentColor;
+  opacity: 0.7;
+}
+.norm-track em {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  bottom: 0;
+  border-left: 2px solid #29384f;
+}
+.object-variance {
+  display: grid;
+  gap: 3px;
+  white-space: normal;
+}
+.object-variance .delta {
+  font-size: 11px;
+}
+.network-object {
+  height: auto;
+  min-height: 135px;
+}
+.network-route .route-node {
+  height: auto;
+  min-height: 130px;
+}
+.turnover-comparison {
+  margin-top: 24px;
+}
+.sequence-panel {
+  padding-bottom: 12px;
+}
+.sequence-panel .campaign-machine {
+  padding: 0 16px;
+}
+.sequence-panel .flow-legend {
+  padding: 8px 16px;
+}
+.sequence-panel .panel-note {
+  padding: 0 16px;
+}
+.campaign-sequence-legend button {
+  border: 1px solid #d5ddeb;
+  background: white;
+  border-radius: 5px;
+  padding: 5px 8px;
+  color: #37445b;
+  font-size: 11px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.campaign-sequence-legend button[aria-pressed="true"] {
+  border-color: #4769ff;
+  background: #edf0ff;
+}
+.campaign-month > .timeline {
+  overflow: hidden;
+}
+.campaign-month .sequence-block {
+  height: 100%;
+  border: 0;
+  border-right: 1px solid #fff8;
+  padding: 0;
+  min-width: 0;
+  border-radius: 0;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.campaign-month .sequence-block:hover,
+.campaign-month .sequence-block:focus-visible {
+  outline: 2px solid #142d6a;
+  outline-offset: -2px;
+}
+.sequence-block.chain-dimmed,
+.sequence-block.legend-dimmed {
+  opacity: 0.15;
+}
+.sequence-panel .campaign-month {
+  width: 100%;
+}
+.gantt-scroll[data-gantt-pan] {
+  cursor: grab;
+  touch-action: pan-y;
+  max-height: 70vh;
+  overflow: auto;
+}
+.gantt-scroll.panning {
+  cursor: grabbing;
+  user-select: none;
+}
+.gantt-panel .date-window {
+  padding: 12px 0;
+  flex-wrap: wrap;
+}
+.linked-campaigns .quota-details {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 8px;
+}
+.quota-details > div {
+  border: 1px solid #dde3ed;
+  border-radius: 6px;
+  padding: 10px;
+}
+.linked-campaigns ul {
+  max-height: 260px;
+  overflow: auto;
+  padding: 0;
+  list-style: none;
+}
+.linked-campaigns li {
+  padding: 10px;
+  border-bottom: 1px solid #e3e8f0;
+}
+#sveza-chain .gv-card {
+  gap: 3px;
+}
+#sveza-chain .gv-card .gv-variance {
+  font-size: 10px;
+  line-height: 12px;
+  color: #43516b;
+  white-space: nowrap;
+}
+#sveza-chain .gv-card .gv-variance.positive {
+  color: #176145;
+}
+#sveza-chain .gv-card .gv-variance.warning {
+  color: #79511c;
 }

@@ -118,12 +118,13 @@ test("demand actions are persisted and auto-selection returns feasible partial a
   await expect(page.locator("input[data-shortage-action]").first()).toBeChecked(
     { timeout: 60000 },
   );
+  await page.locator("input[data-shortage-row]").first().check();
   await page.locator('[data-action="shortage-auto"]').click();
   await expect(page.locator(".busy-curtain")).toHaveCount(0, {
     timeout: 90000,
   });
   await expect(page.locator("main")).toContainText("Результаты решений");
-  await expect(page.locator("main")).toContainText("жадное ранжирование");
+  await expect(page.locator("main")).toContainText("только отмеченных строк");
   await page.screenshot({ path: ".cache/demand-decisions.png" });
 });
 test("KAMA-style campaign sequence selects month; Gantt zoom supports shifts, hours and period end", async ({
@@ -135,10 +136,13 @@ test("KAMA-style campaign sequence selects month; Gantt zoom supports shifts, ho
   await page.locator(".period-picker summary").click();
   await page.locator('[data-action="period-all"]').click();
   await page.locator('[data-action="period-close"]').click();
-  const chart = page.locator('.analytics-panel[id^="key-"]').first();
+  const chart = page.locator(".sequence-panel").first();
   await expect(chart.locator(".campaign-month")).toHaveCount(12);
-  await expect(chart).toContainText("1,52%");
-  await chart.locator(".campaign-month").first().click({ timeout: 30000 });
+  await expect(chart.locator("[data-sequence-legend]").first()).toBeVisible();
+  await chart
+    .locator('.campaign-month [data-action="month"]')
+    .first()
+    .click({ timeout: 30000 });
   await expect(chart.locator(".campaign-month")).toHaveCount(1);
   await page
     .locator('.campaign-registry [data-action="planning-card"]')

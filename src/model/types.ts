@@ -11,6 +11,7 @@ export type Data = Record<string, Row[]>;
 export type Scenario = "BASE" | "TM_RESTART" | "LAM_OUTAGE";
 export type Mode = "network" | "control";
 export interface Config {
+  demandAcceptanceCaps?: Record<string, number>;
   demandPriority?: string[];
   marginScores?: Record<string, number>;
 
@@ -267,11 +268,14 @@ export interface Version {
   overrides: string[];
 }
 export interface Workspace {
+  shortageSelection?: string[];
+  shortageTarget?: number;
   shortageActions?: string[];
   shortageDecision?: {
     month: string;
     id: string;
     accepted: number;
+    margin?: number;
     rejected: number;
     unit: string;
   }[];
