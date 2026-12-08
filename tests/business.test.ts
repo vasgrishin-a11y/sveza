@@ -1,12 +1,10 @@
+import { committedBusiness as initialBusiness } from "./helpers/legacy-business";
 import { test, before } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { parseCSV } from "../src/model/data";
 import { businessData, configuredData } from "../src/model/business-data";
-import {
-  initialBusiness,
-  calculateBusiness,
-} from "../src/model/business-engine";
+import { calculateBusiness } from "../src/model/business-engine";
 import { budgetPlan } from "../src/model/business-plan";
 import { checkPlan } from "../src/model/ibp";
 import {

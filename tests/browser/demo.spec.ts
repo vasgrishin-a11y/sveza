@@ -1,7 +1,7 @@
 import { test, expect } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { unzipSync, strFromU8 } from "fflate";
-import { boot, nav } from "./seed";
+import { boot, nav, approveAndConfirmOrder } from "./seed";
 test("OOXML export contains independent BP, parameters, campaigns and cost details", async ({
   page,
 }) => {
@@ -52,6 +52,7 @@ test("Order quick filters, new request dry ATP check and immutable committed car
   page,
 }) => {
   await boot(page);
+  await approveAndConfirmOrder(page);
   await nav(page, "orders");
   await page.locator('[data-action="order-quick"][data-id="request"]').click();
   expect(await page.locator(".order-row").count()).toBeGreaterThan(8);

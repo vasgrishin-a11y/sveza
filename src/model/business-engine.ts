@@ -1,3 +1,4 @@
+import { completeExternalDemand } from "./full-demand";
 import { TECHNOLOGY_REVISION } from "./processes";
 import { demandMargin, defaultMarginTarget } from "./demand-economics";
 import {
@@ -22,6 +23,8 @@ import { seedPortfolio, buildCampaigns } from "./campaigns";
 export function calculateBusiness(d: Data, w: Workspace): Workspace {
   const next = structuredClone(w);
   next.config.technologyRevision = TECHNOLOGY_REVISION;
+  if (next.config.demoRevision && next.config.inventoryRecovery === undefined)
+    next.config.inventoryRecovery = true;
   const configured = configuredData(d, next.config);
   delete next.approvedCalculation;
   delete next.needsRecalculation;
@@ -31,6 +34,7 @@ export function calculateBusiness(d: Data, w: Workspace): Workspace {
     calculateIBP(configured, structuredClone(next.config), next.orders),
     next.config,
   );
+  completeExternalDemand(configured, next.plan);
   const errors = checkPlan(next.plan);
   if (errors.length) throw new Error(errors.slice(0, 5).join("; "));
   for (const p of Object.values(next.campaignPrograms || {}))
@@ -55,7 +59,10 @@ export function calculateBusiness(d: Data, w: Workspace): Workspace {
   }
   return next;
 }
-export function initialBusiness(d: Data): Workspace {
+export function initialBusiness(
+  d: Data,
+  seedLegacyCommitments = false,
+): Workspace {
   let w = createWorkspace(d, "BASE");
   w.config = {
     ...defaults("BASE"),
@@ -74,6 +81,7 @@ export function initialBusiness(d: Data): Workspace {
     scenario: "TM_RESTART",
     settings: defaultSettings(),
     demoRevision: 9,
+    inventoryRecovery: true,
     name: "Базовая",
   };
   w.scenario = "TM_RESTART";
@@ -106,6 +114,13 @@ export function initialBusiness(d: Data): Workspace {
     parameters: structuredClone(w.config),
   };
   seedReferenceRequests(d, w);
+  if (!seedLegacyCommitments)
+    for (const o of w.orders) {
+      o.status = "REQUEST";
+      o.lines = [];
+      delete o.originalPromise;
+      delete o.ibpCoverage;
+    }
   formAllPrograms(configuredData(d, w.config), w);
   applyReferenceForecast(configuredData(d, w.config), w);
   return w;
@@ -214,5 +229,25 @@ export function optimizeShortage(d: Data, w: Workspace): Workspace {
     (best === w
       ? "Улучшения нет: сохранено исходное распределение."
       : "Выбран лучший допустимый набор из 4; глобальный оптимум не гарантируется.");
+  return next;
+}
+
+/** Mutates only a cloned current version; caller publishes nothing automatically. */
+export function coverAllDemand(d: Data, w: Workspace): Workspace {
+  const candidate = structuredClone(w);
+  candidate.config.fullDemand = {
+    factor: 100,
+    origin: "SYNTHETIC_FULL_COVERAGE_V14",
+  };
+  delete candidate.config.demandAcceptanceCaps;
+  candidate.shortageActions = [];
+  const next = calculateBusiness(d, candidate);
+  if (next.plan!.demand.some((r) => r.requested - r.covered > 0.001))
+    throw new Error("Полное покрытие не достигнуто");
+  next.journal.push({
+    date: new Date().toISOString(),
+    action: "Покрыть весь спрос",
+    detail: `Текущая версия. Количественные лимиты ×100, технологические ветки не изменены. Внешнее обеспечение ${next.plan!.externalSupply?.length || 0} строк. Δ МД ${(next.plan!.margin - (w.plan?.margin || 0)).toFixed(2)} ₽. Утверждение снято.`,
+  });
   return next;
 }

@@ -1,3 +1,7 @@
+import {
+  resetConfirmations,
+  releaseProvisionalForecast,
+} from "./model/portfolio-aatp";
 import { resourceRunCard } from "./ui/campaign-sequences";
 import { hasCampaigns } from "./model/processes";
 import { processRecipe } from "./model/technology";
@@ -20,7 +24,7 @@ import {
 import { plantSlice, plantData } from "./model/plant-selection";
 import { enhanceTables } from "./ui/table-tools";
 import { mountChain } from "./ui/chain";
-import { presentation, isApproved } from "./model/presentation";
+import { quantityFactor, presentation, isApproved } from "./model/presentation";
 import {
   MONTHS,
   selectedMonths,
@@ -183,8 +187,8 @@ function context(): Context {
         ...data,
         inventory_policy: data.inventory_policy.map((r) => ({
           ...r,
-          norm_safety_qty: r.safety_qty,
-          norm_target_qty: r.target_qty,
+          norm_safety_qty: r.norm_safety_qty ?? r.safety_qty,
+          norm_target_qty: r.norm_target_qty ?? r.target_qty,
           safety_qty: String(
             Number(r.safety_qty) * settingValue(data, ws().config, "safety", r),
           ),
@@ -206,6 +210,14 @@ function context(): Context {
     ? presentation(viewData, selectedWorkspace(ws()), ui.analyticsUnit || "M3")
     : { d: viewData, w: selectedWorkspace(ws()) };
   return {
+    networkOrders: ws().orders.map((o) => ({
+      ...o,
+      qty: o.qty * quantityFactor(data, o.item, ui.analyticsUnit || "M3"),
+      ibpCoverage: o.ibpCoverage?.map((l) => ({
+        ...l,
+        qty: l.qty * quantityFactor(data, o.item, ui.analyticsUnit || "M3"),
+      })),
+    })),
     d: projected.d,
     w: projected.w,
     ui,
@@ -446,7 +458,7 @@ function readOrder(): Order {
   if (!form || old.status === "CONFIRMED" || old.status === "SHIPPED")
     return old;
   const f = new FormData(form);
-  return {
+  const next: Order = {
     ...old,
     id: String(f.get("id")),
     customer: String(f.get("customer")),
@@ -458,6 +470,23 @@ function readOrder(): Order {
     multiplant: f.has("multiplant"),
     startFrom: String(f.get("startFrom")) as "log" | "veneer",
   };
+  if (
+    next.customer !== old.customer ||
+    next.item !== old.item ||
+    next.requested.slice(0, 7) !== old.requested.slice(0, 7)
+  )
+    delete next.ibpCoverage;
+  else if (next.ibpCoverage) {
+    let left = next.qty;
+    next.ibpCoverage = next.ibpCoverage
+      .map((l) => {
+        const qty = Math.min(left, l.qty);
+        left -= qty;
+        return { ...l, qty };
+      })
+      .filter((l) => l.qty > 0);
+  }
+  return next;
 }
 async function recalcMonth() {
   busy = true;
@@ -941,6 +970,60 @@ async function action(a: string, id: string) {
     }
     return;
   }
+  if (a === "shortage-all") {
+    modalOpen(
+      "Покрыть весь спрос текущей версии?",
+      `<p>Количественные лимиты будут расширены в 100 раз. Остаток обеспечивается оценочной внешней поставкой, даже с отрицательным МД. Новая версия не создаётся. Утверждение IBP снимается; календарные обязательства автоматически не подтверждаются.</p><button class="btn primary" data-action="shortage-all-confirm">Пересчитать текущую версию</button>`,
+    );
+    return;
+  }
+  if (a === "shortage-all-confirm") {
+    modal = "";
+    busy = true;
+    render();
+    try {
+      workspaces[key()] = await engine(data, "shortage-all", ui.month, ws());
+      persist();
+      toast(
+        "Спрос покрыт. Проверьте расширения, МД и внешние поставки перед утверждением.",
+      );
+    } finally {
+      busy = false;
+      render();
+    }
+    return;
+  }
+  if (a === "portfolio-aatp") {
+    busy = true;
+    render();
+    try {
+      workspaces[key()] = await engine(data, "portfolio-aatp", ui.month, ws());
+      persist();
+      toast("AATP завершён: проверьте подтверждения и строки с отклонениями");
+    } finally {
+      busy = false;
+      render();
+    }
+    return;
+  }
+  if (a === "reset-calendar" || a === "reset-confirmations") {
+    modalOpen(
+      "Снять подтверждения?",
+      `<p>${a === "reset-calendar" ? "Снять календарные обязательства, сохранив утверждённое IBP" : "Снять календарные обязательства и утверждение IBP"}. Только текущая версия. Исполненные отгрузки и история сохраняются.</p><button class="btn primary" data-action="${a}-confirm">Подтвердить снятие</button>`,
+    );
+    return;
+  }
+  if (a === "reset-calendar-confirm" || a === "reset-confirmations-confirm") {
+    workspaces[key()] = resetConfirmations(
+      ws(),
+      a === "reset-confirmations-confirm",
+    );
+    modal = "";
+    offer = undefined;
+    persist();
+    render();
+    return;
+  }
   if (a === "approve") {
     const review = approvalReview({ ...context(), d: data, w: ws() });
     modalOpen(
@@ -1053,6 +1136,8 @@ async function action(a: string, id: string) {
     return;
   }
   if (a === "check-order") {
+    if (ws().config.demoRevision && !isApproved(ws()))
+      throw new Error("Сначала утвердите месячный IBP");
     draft = readOrder();
     if (draft.requested < "2027-01-01" || draft.requested > "2027-03-31")
       throw new Error("Портфель заказов ограничен январём–мартом 2027");
@@ -1060,6 +1145,7 @@ async function action(a: string, id: string) {
       throw new Error(
         "Выберите месяц заказа в общем фильтре и повторите проверку",
       );
+    workspaces[key()] = releaseProvisionalForecast(ws());
     offer = offerOrder(
       monthlySchedulingData(configuredData(data, ws().config), ws(), ui.month),
       ws(),
@@ -1080,12 +1166,12 @@ async function action(a: string, id: string) {
     busy = true;
     render();
     try {
-      workspaces[key()] = await engine(data, "business", ui.month, candidate);
+      workspaces[key()] = candidate;
       offer = undefined;
       draft = undefined;
       persist();
       toast(
-        "Заказ подтверждён; прогнозная часть программы уменьшена, месячный план и кампании пересчитаны.",
+        "Календарное предложение подтверждено. Квота и резервы зафиксированы; месячный спрос не удвоен.",
       );
     } finally {
       busy = false;
@@ -1172,6 +1258,12 @@ async function action(a: string, id: string) {
     ui.ganttPools = pools.includes(id)
       ? pools.filter((x) => x !== id)
       : [...pools, id];
+    persist();
+    render();
+    return;
+  }
+  if (a === "aging-all" || a === "aging-none") {
+    ui.agingItems = a === "aging-all" ? undefined : [];
     persist();
     render();
     return;
@@ -1584,6 +1676,18 @@ document.addEventListener("change", async (e) => {
     render();
     return;
   }
+  if (el.dataset.agingSet || el.dataset.agingSku) {
+    const all = data.item.filter((i) => i.itemtype === "FG").map((i) => i.item),
+      selected = new Set(ui.agingItems ?? all);
+    for (const id of (el.dataset.agingSet || el.dataset.agingSku || "").split(
+      "|",
+    ))
+      el.checked ? selected.add(id) : selected.delete(id);
+    ui.agingItems = selected.size === all.length ? undefined : [...selected];
+    persist();
+    render();
+    return;
+  }
   if (el.dataset.sku) {
     const all = data.item.filter((i) => i.itemtype === "FG").map((i) => i.item);
     const selected = new Set(ui.items?.length ? ui.items : all);
@@ -1654,6 +1758,7 @@ document.addEventListener("change", async (e) => {
       [
         "stock-level",
         "stock-echelon",
+        "campaign-color",
         "stock-location",
         "campaign-plant",
       ].includes(el.id)
@@ -1663,6 +1768,7 @@ document.addEventListener("change", async (e) => {
         ui.stockEchelon = el.value;
         ui.stockLocation = "ALL";
       } else if (el.id === "stock-location") ui.stockLocation = el.value;
+      else if (el.id === "campaign-color") ui.campaignColor = el.value;
       else ui.campaignPlant = el.value;
       persist();
       render();
@@ -1868,6 +1974,7 @@ document.addEventListener("submit", async (e) => {
         prioritySegment: "",
         settings: readVersionSettings(form, data),
         demoRevision: 9,
+        inventoryRecovery: true,
       };
       if (!config.name) throw new Error("Укажите название версии");
       w.config = config;

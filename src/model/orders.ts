@@ -1,3 +1,4 @@
+import { monthlyOrderCoverage } from "./ibp-confirmation";
 import {
   type Data,
   type Workspace,
@@ -68,6 +69,7 @@ export const quotaKey = (
   segment: string,
 ) => [version, month, plant, group, segment].join("|");
 export function quotas(d: Data, w: Workspace): Quota[] {
+  if (w.confirmationsRevoked) return [];
   if (w.versions.length) return w.versions.at(-1)!.quotas;
   const version = "CSV-" + w.scenario;
   return d.published_quotas
@@ -309,6 +311,8 @@ export function offerOrder(d: Data, w: Workspace, o: Order, mode: Mode): Offer {
   candidates.sort(
     (a, b) =>
       a.line.promised.localeCompare(b.line.promised) ||
+      sum(a.ops, (o) => o.transitionCost || 0) -
+        sum(b.ops, (o) => o.transitionCost || 0) ||
       a.line.plant.localeCompare(b.line.plant),
   );
   let left = o.qty;
@@ -393,6 +397,8 @@ export function confirmOffer(
       o.originalPromise ||
       offer.lines.map((l) => l.plant + ":" + l.promised).join("; "),
   };
+  delete accepted.reviewReasons;
+  delete accepted.aatpProposal;
   accepted.lines.forEach((l) => (l.baselineShip = l.promised));
   next.orders = next.orders.filter((x) => x.id !== o.id).concat(accepted);
   next.operations.push(...structuredClone(offer.operations));
@@ -819,6 +825,13 @@ export function publishPlan(
   };
   next.versions.push(v);
   next.approvedCalculation = next.calculatedAt;
+  delete next.confirmationsRevoked;
+  const coverage = monthlyOrderCoverage(p, next.orders);
+  for (const o of next.orders)
+    o.ibpCoverage = (coverage.get(o.id) || []).map((l) => ({
+      ...l,
+      planVersion: version,
+    }));
   next.revision++;
   next.journal.push({
     date: v.approvedAt,
@@ -1245,6 +1258,8 @@ function offerNetwork(d: Data, w: Workspace, o: Order, template: Offer): Offer {
       candidates.sort(
         (a, b) =>
           a.line.promised.localeCompare(b.line.promised) ||
+          sum(a.ops, (o) => o.transitionCost || 0) -
+            sum(b.ops, (o) => o.transitionCost || 0) ||
           a.line.plant.localeCompare(b.line.plant),
       );
       const chosen = candidates[0];

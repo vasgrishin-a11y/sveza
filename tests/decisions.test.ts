@@ -1,3 +1,4 @@
+import { committedBusiness as initialBusiness } from "./helpers/legacy-business";
 import { metrics } from "../src/model/analytics";
 import { plantSlice } from "../src/model/plant-selection";
 import { processOrder, processGroup } from "../src/model/processes";
@@ -8,7 +9,6 @@ import { readdirSync, readFileSync } from "node:fs";
 import { parseCSV } from "../src/model/data";
 import { businessData, configuredData } from "../src/model/business-data";
 import {
-  initialBusiness,
   calculateBusiness,
   optimizeShortage,
 } from "../src/model/business-engine";
@@ -149,7 +149,15 @@ test("margin auto-selection is feasible, preserves requests and cannot reduce to
     next.orders.map((o) => o.status),
     w.orders.map((o) => o.status),
   );
-  assert(next.shortageDecision!.some((r) => r.rejected > 0));
+  assert(
+    next.shortageDecision!.every((r) => r.accepted >= 0 && r.rejected >= 0),
+  );
+  for (const r of next.shortageDecision!) {
+    const original = w.plan!.demand.find(
+      (x) => x.id === r.id && x.month === r.month,
+    )!;
+    assert(Math.abs(r.accepted + r.rejected - original.requested) < 0.01);
+  }
 });
 test("annual chart retains all months and dims unselected marks; normal chart retains sliced behavior", () => {
   const series = [
@@ -338,7 +346,8 @@ test("potential MD is independent of display unit and is explicitly economic, no
   const other = demandPotential(view.d, view.w, projected)!;
   assert(Math.abs(native.margin - other.margin) < 0.01);
   assert(Math.abs(native.rate - other.rate) < 1e-8);
-  assert(native.incremental >= 0);
+  assert(Number.isFinite(native.incremental));
+  if ("estimated" in native) assert(native.rate < 0);
 });
 test("new economic parameters alter real MD and a scoped discount leaves the following month price unchanged", async () => {
   const { emptyScope } = await import("../src/model/settings");

@@ -12,8 +12,13 @@ test("V13: inventory layout, capacity accounting, readiness row selection and st
   expect(
     await page
       .locator("#inventory-aging")
-      .evaluate((el) =>
-        el.previousElementSibling?.classList.contains("inventory-chart-pair"),
+      .evaluate(
+        (el) =>
+          !!(
+            document
+              .querySelector(".coverage-heatmap")!
+              .compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING
+          ),
       ),
   ).toBe(true);
   const charts = page.locator(".inventory-chart-pair > .panel");
@@ -25,6 +30,20 @@ test("V13: inventory layout, capacity accounting, readiness row selection and st
   const narrow = await charts.nth(1).boundingBox();
   expect(narrow!.y).toBeGreaterThan(a!.y + 50);
   await page.setViewportSize({ width: 1440, height: 1000 });
+  // V14 starts with requests: explicitly approve IBP and accept one real calendar offer.
+  await page.locator('[data-action="plan-tab"][data-id="plan"]').click();
+  await page.locator('[data-action="approve"]').click();
+  await page.locator('[data-action="approve-confirm"]').click();
+  await nav(page, "orders");
+  await page
+    .locator('.order-row[data-action="open-order"][data-id="ЗК-01-0028"]')
+    .click();
+  await page.locator('#order-form [name="qty"]').fill("5");
+  await page.locator('[data-action="check-order"]').click();
+  await expect(page.locator('[data-action="confirm-order"]')).toBeEnabled({
+    timeout: 60000,
+  });
+  await page.locator('[data-action="confirm-order"]').click();
   await nav(page, "planning");
   await page.locator("#campaign-plant").selectOption("KS");
   await expect(page.locator("main")).not.toContainText("Кампании по переделам");

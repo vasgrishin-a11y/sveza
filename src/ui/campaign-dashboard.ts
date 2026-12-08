@@ -1,3 +1,6 @@
+import { budgetPlan } from "../model/business-plan";
+import { campaignSequence } from "../model/campaign-sequence";
+import { processGroup } from "../model/processes";
 import { campaignSequences } from "./campaign-sequences";
 import type { Context } from "./context";
 import { sum } from "../model/types";
@@ -49,6 +52,29 @@ export function campaignDashboard(c: Context) {
     : plants[0]?.loc || "KS";
   const kpi = (name: string, value: number, unit: string, foot: string) =>
     `<div class="kpi"><div class="kpi-label">${name}</div><div class="kpi-value">${fmt(value, 1)}<small>${unit}</small></div><p>${foot}</p></div>`;
+  const transitionTotals = loads.reduce(
+    (acc, l) => {
+      const seq = campaignSequence(d, w, l.month, l.res, ui.group),
+        policy = d.process_policy.find(
+          (r) => r.process === processGroup(l.res)[0],
+        ),
+        rate = Number(policy?.service_rub_hour || 0),
+        bp =
+          ((budgetPlan(d)?.loads.find(
+            (b) => b.month === l.month && b.res === l.res,
+          )?.available || 0) *
+            Number(policy?.bp_setup_fund_pct || 0)) /
+          100;
+      return {
+        hours: acc.hours + seq.setupHours,
+        cost: acc.cost + seq.setupHours * rate,
+        bpHours: acc.bpHours + bp,
+        bpCost: acc.bpCost + bp * rate,
+      };
+    },
+    { hours: 0, cost: 0, bpHours: 0, bpCost: 0 },
+  );
+  const delta = (v: number) => `${v >= 0 ? "+" : ""}${fmt(v, 1)}`;
   const residuals = rows
     .map((r) => ({
       ...r,
@@ -63,7 +89,7 @@ export function campaignDashboard(c: Context) {
         ),
     }))
     .filter((r) => r.left > 0.011);
-  return `<div class="action-row campaign-controls"><label>Завод<select id="campaign-plant">${plants.map((p) => `<option value="${p.loc}" ${p.loc === current ? "selected" : ""}>${esc(p.locdescr)}</option>`).join("")}</select></label>${btn("Открыть Гант", "campaign-gantt", "outline", `data-id="${current}"`)}</div><div class="kpis campaign-kpis">${kpi("Общий объём производства", total, u, "Выпуск IBP выбранного периода")}${kpi("Сформировано в кампании", formed, u, cc.length + " производственных кампаний")}${kpi("Не сформировано", unformed, u, fmt(total ? (100 * unformed) / total : 0, 2) + "% · остатки ниже минимума / кратности запуска")}${kpi("Загрузка ключевых ресурсов", sum(loads, (l) => l.available) ? (100 * sum(loads, (l) => l.used)) / sum(loads, (l) => l.available) : 0, "%", "Не ограничивается 100% в отображении; считается по часам")}</div><section class="panel"><div class="panel-head"><div><h2>Формирование производственных кампаний</h2><p>Общий выпуск = сформировано + не сформировано. Формирование выполняется при расчёте версии. Это ещё не размещение в Ганте и не подтверждение исполнимости.</p></div></div><div class="material-ribbon">${[
+  return `<div class="action-row campaign-controls"><label>Завод<select id="campaign-plant">${plants.map((p) => `<option value="${p.loc}" ${p.loc === current ? "selected" : ""}>${esc(p.locdescr)}</option>`).join("")}</select></label>${btn("Открыть Гант", "campaign-gantt", "outline", `data-id="${current}"`)}</div><div class="kpis campaign-kpis">${kpi("Общий объём производства", total, u, "Выпуск IBP выбранного периода")}${kpi("Сформировано в кампании", formed, u, cc.length + " производственных кампаний")}${kpi("Не сформировано", unformed, u, fmt(total ? (100 * unformed) / total : 0, 2) + "% · остатки ниже минимума / кратности запуска")}${kpi("Загрузка ключевых ресурсов", sum(loads, (l) => l.available) ? (100 * sum(loads, (l) => l.used)) / sum(loads, (l) => l.available) : 0, "%", "Не ограничивается 100% в отображении; считается по часам")}${kpi("Время переходов / Δ к БП", transitionTotals.hours, "ч", `Δ ${delta(transitionTotals.hours - transitionTotals.bpHours)} ч · стоимость ${fmt(transitionTotals.cost / 1e6, 2)} млн ₽ · Δ ${delta((transitionTotals.cost - transitionTotals.bpCost) / 1e6)} млн ₽. БП переходов — учебная оценка.`)}</div><section class="panel"><div class="panel-head"><div><h2>Формирование производственных кампаний</h2><p>Общий выпуск = сформировано + не сформировано. Формирование выполняется при расчёте версии. Это ещё не размещение в Ганте и не подтверждение исполнимости.</p></div></div><div class="material-ribbon">${[
     ["Выпуск IBP", total],
     ["В кампаниях", formed],
     ["Остаток к формированию", unformed],

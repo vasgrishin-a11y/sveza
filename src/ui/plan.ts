@@ -80,7 +80,7 @@ export function planScreen(c: Context) {
             : r.group;
       groups.set(k, [...(groups.get(k) || []), r]);
     }
-    body = `<div class="panel-head"><div><h2>План продаж и операций</h2><p>Входной спрос сети, обеспеченный расчётом объём и подтверждённые заказы — разные показатели. Все Δ — к Бизнес-плану.</p></div>${granularity(c)}${btn("Утвердить версию", "approve", "primary")}</div><div class="table-wrap"><table>${th(["Продукция / площадка", "Ед.", "Входной спрос сети", "Обеспечено в срезе", "Подтверждённые заказы", "Выпуск / БП", "Δ выпуска", "Отгрузки / БП", "Конечный запас / БП / норматив", "Маржинальность / цель", "Статус"])}<tbody>${[
+    body = `<div class="panel-head"><div><h2>План продаж и операций</h2><p>Входной спрос сети, объём расчёта и месячное обеспечение заказов — разные показатели. Под обеспечением: Δ к спросу / активному портфелю для сети, вклад в % для площадок. Остальные Δ — к Бизнес-плану.</p></div>${granularity(c)}${btn("Утвердить версию", "approve", "primary")}</div><div class="table-wrap"><table>${th(["Продукция / площадка", "Ед.", "Входной спрос сети", "Обеспечение среза", "Заказы, обеспеченные IBP", "Выпуск / БП", "Δ выпуска", "Отгрузки / БП", "Конечный запас / БП / норматив", "Маржинальность / цель"])}<tbody>${[
       ...groups,
     ]
       .filter(([, rr]) =>
@@ -126,17 +126,29 @@ export function planScreen(c: Context) {
             (100 * sum(aa, (a) => a.margin)) /
             (sum(aa, (a) => a.cost + a.margin) || 1),
           marginTarget = 36;
-        const firm = sum(
-          w.orders.filter((o) => o.status === "CONFIRMED" && items.has(o.item)),
+        const portfolio = (c.networkOrders || w.orders).filter(
           (o) =>
-            sum(
-              o.lines.filter(
-                (l) => inPeriod(l.promised, ui) && plants.has(l.plant),
-              ),
-              (l) => l.qty,
-            ),
+            o.status !== "CANCELLED" &&
+            items.has(o.item) &&
+            inPeriod(o.requested, ui),
         );
-        return `<tr><td><button class="text-btn" data-action="plan-product" data-id="${rr[0].item}">${esc((ui.granularity || "group") === "group" ? groupNames[rr[0].group] : productName(c, rr[0].item))}</button><small>${ui.granularity === "plant-sku" ? plantName(c, rr[0].plant) : plants.size + " площадок"}</small></td><td>${unitName(rr[0].unit)}</td><td>${fmt(demand, 1)}</td><td>${fmt(covered, 1)}</td><td>${fmt(firm, 1)}</td><td><b>${fmt(production, 1)}</b><small>БП ${fmt(target, 1)}</small></td><td>${difference(production, target)}</td><td>${fmt(ship, 1)}<small>БП ${fmt(
+        const totalOrders = sum(portfolio, (o) => o.qty);
+        const firm = sum(portfolio, (o) =>
+          !!w.approvedCalculation && w.approvedCalculation === w.calculatedAt
+            ? sum(o.ibpCoverage || [], (l) => (plants.has(l.plant) ? l.qty : 0))
+            : 0,
+        );
+        const contribution =
+          (!!ui.plants?.length &&
+            ui.plants.length <
+              d.loc.filter((l) => l.loc_type === "PLANT").length) ||
+          ui.plant !== "ALL" ||
+          ui.granularity === "plant-sku";
+        const comparison = (value: number, base: number, label: string) =>
+          contribution
+            ? `<small>${base > 0 ? fmt((value / base) * 100, 1) + "% " + label : "Нет базы сравнения"}</small>`
+            : `<small>Δ ${value - base >= 0 ? "+" : ""}${fmt(value - base, 1)} ${unitName(rr[0].unit)} · ${label}</small>`;
+        return `<tr><td><button class="text-btn" data-action="plan-product" data-id="${rr[0].item}">${esc((ui.granularity || "group") === "group" ? groupNames[rr[0].group] : productName(c, rr[0].item))}</button><small>${ui.granularity === "plant-sku" ? plantName(c, rr[0].plant) : plants.size + " площадок"}</small></td><td>${unitName(rr[0].unit)}</td><td>${fmt(demand, 1)}</td><td>${fmt(covered, 1)}${comparison(covered, demand, "спроса сети")}</td><td>${fmt(firm, 1)}${comparison(firm, totalOrders, "активного портфеля")}</td><td><b>${fmt(production, 1)}</b><small>БП ${fmt(target, 1)}</small></td><td>${difference(production, target)}</td><td>${fmt(ship, 1)}<small>БП ${fmt(
           sum(bb, (r) => r.shipments),
           1,
         )}</small>${difference(
@@ -148,7 +160,7 @@ export function planScreen(c: Context) {
         )}</small>${difference(
           stock,
           closingStock(bb, ui),
-        )}</td><td><b>${fmt(rate, 1)}%</b><small>Учебная цель ${marginTarget}%</small>${difference(rate, marginTarget, "п.п.", "up")}<div class="mini-progress"><i style="width:${Math.min(100, (rate / marginTarget) * 100)}%" class="${rate < marginTarget ? "amber" : ""}"></i></div></td><td>${badge(covered + 0.1 < demand ? "! Есть дефицит" : "✓ Обеспечено", covered + 0.1 < demand ? "amber" : "green")}</td></tr>`;
+        )}</td><td><b>${fmt(rate, 1)}%</b><small>Учебная цель ${marginTarget}%</small>${difference(rate, marginTarget, "п.п.", "up")}<div class="mini-progress"><i style="width:${Math.min(100, (rate / marginTarget) * 100)}%" class="${rate < marginTarget ? "amber" : ""}"></i></div></td></tr>`;
       })
       .join(
         "",
@@ -209,11 +221,11 @@ export function planScreen(c: Context) {
         a.month.localeCompare(b.month),
     );
     const bpLoads = bp.loads;
-    body = `<div class="panel-head"><div><h2>Загрузка ресурсов и резерв</h2><p>Физическая занятость ресурсов выбранной продукции — всеми продуктами. Вклад выбранной группы/единицы показан отдельно; общая мощность не делится условно между SKU.</p></div>${btn("Открыть кампании", "navigate", "outline", 'data-id="gantt"')}</div><div class="table-wrap"><table>${th(["Комбинат / передел", "Занято всего / вклад среза, ч", "Доступно, ч", "Резерв, ч", "План", "БП", "Δ, п.п.", "Статус"])}<tbody>${rows
+    body = `<div class="panel-head"><div><h2>Загрузка ресурсов и резерв</h2><p>Физическая занятость ресурсов выбранной продукции — всеми продуктами. Вклад выбранной группы/единицы показан отдельно; общая мощность не делится условно между SKU.</p></div>${btn("Открыть кампании", "navigate", "outline", 'data-id="gantt"')}</div><div class="table-wrap"><table>${th(["Комбинат / передел", "Месяц", "Занято всего / вклад среза, ч", "Доступно, ч", "Резерв, ч", "План", "БП", "Δ, п.п.", "Статус"])}<tbody>${rows
       .map((r) => {
         const b = bpLoads.find((b) => b.month === r.month && b.res === r.res),
           target = b && b.available ? (b.used / b.available) * 100 : 0;
-        return `<tr><td><button class="text-btn" data-action="resource-schedule" data-id="${r.month}|${r.res}">${esc(r.name)}</button><small>${esc(r.plantName)}</small></td><td>${fmt(r.used, 1)}<small>Срез: ${fmt(r.selectedUsed, 1)}</small></td><td>${fmt(r.available, 1)}</td><td>${fmt(r.available - r.used, 1)}</td><td><div class="util-cell"><b>${r.rate === null ? "—" : fmt(r.rate, 1) + "%"}</b><div class="mini-progress"><i class="${(r.rate || 0) >= 99 ? "amber" : ""}" style="width:${Math.min(100, r.rate || 0)}%"></i></div></div></td><td>${fmt(target, 1)}%</td><td>${r.rate === null ? "—" : (r.rate > target ? "↑ +" : "↓ ") + fmt(r.rate - target, 1)}</td><td>${badge(r.status, (r.rate || 0) >= 99 ? "amber" : "green")}</td></tr>`;
+        return `<tr><td><button class="text-btn" data-action="resource-schedule" data-id="${r.month}|${r.res}">${esc(r.name)}</button><small>${esc(r.plantName)}</small></td><td>${month(r.month)}</td><td>${fmt(r.used, 1)}<small>Срез: ${fmt(r.selectedUsed, 1)}</small></td><td>${fmt(r.available, 1)}</td><td>${fmt(r.available - r.used, 1)}</td><td><div class="util-cell"><b>${r.rate === null ? "—" : fmt(r.rate, 1) + "%"}</b><div class="mini-progress"><i class="${(r.rate || 0) >= 99 ? "amber" : ""}" style="width:${Math.min(100, r.rate || 0)}%"></i></div></div></td><td>${fmt(target, 1)}%</td><td>${r.rate === null ? "—" : (r.rate > target ? "↑ +" : "↓ ") + fmt(r.rate - target, 1)}</td><td>${badge(r.status, (r.rate || 0) >= 99 ? "amber" : "green")}</td></tr>`;
       })
       .join(
         "",
@@ -243,7 +255,7 @@ export function planScreen(c: Context) {
         demandInPlants(r, ui) &&
         r.requested - r.covered > 0.05,
     );
-    body = `<div class="panel-head"><div><h2>Непокрытый спрос: причины и решения</h2><p>Дефицит сети не приписывается одному заводу. Показаны ограничения проверенных альтернатив; рекомендация требует пересчёта.</p></div>${badge(rows.length + " кейсов", "amber")}</div><div class="action-row">${btn("Применить выбранные действия", "shortage-apply", "primary")}${btn("Автоподбор по максимальному МД", "shortage-auto", "outline")}<label class="inline-control">Минимальная маржинальность, %<input id="shortage-target" type="number" min="0" max="100" step="1" value="${w.shortageTarget ?? defaultMarginTarget(d)}"/></label><span>Отмечено строк: ${(w.shortageSelection || []).length}</span>${btn("Снять выбор строк", "shortage-clear", "subtle")}</div><p class="panel-note">Начальный порог — маржинальность фиксированного БП (${defaultMarginTarget(d)}%). Автоподбор только отмеченных строк (одна или несколько): сравнивает исходный вариант и 4 набора предпосылок. Выбирает максимум МД выбранного спроса при заданной неотрицательной маржинальности дополнительного объёма; защищает покрытие и МД прочего спроса. Не гарантирует глобальный оптимум. Принятие — распределение IBP, не подтверждение заказа. Потенциальный МД — расчёт по доступной технологии и минимальным переменным затратам с доставкой при снятии количественных ограничений, без дополнительных затрат на расширение; не обещание исполнимости.</p>${
+    body = `<div class="panel-head"><div><h2>Непокрытый спрос: причины и решения</h2><p>Дефицит сети не приписывается одному заводу. Показаны ограничения проверенных альтернатив; рекомендация требует пересчёта.</p></div>${badge(rows.length + " кейсов", "amber")}</div><div class="action-row">${btn("Применить выбранные действия", "shortage-apply", "primary")}${btn("Автоподбор по максимальному МД", "shortage-auto", "outline")}${btn("Покрыть весь спрос", "shortage-all", "outline")}<label class="inline-control">Минимальная маржинальность, %<input id="shortage-target" type="number" min="0" max="100" step="1" value="${w.shortageTarget ?? defaultMarginTarget(d)}"/></label><span>Отмечено строк: ${(w.shortageSelection || []).length}</span>${btn("Снять выбор строк", "shortage-clear", "subtle")}</div><p class="panel-note">Начальный порог — маржинальность фиксированного БП (${defaultMarginTarget(d)}%). Автоподбор только отмеченных строк (одна или несколько): сравнивает исходный вариант и 4 набора предпосылок. Выбирает максимум МД выбранного спроса при заданной неотрицательной маржинальности дополнительного объёма; защищает покрытие и МД прочего спроса. Не гарантирует глобальный оптимум. Принятие — распределение IBP, не подтверждение заказа. Потенциальный МД — расчёт по доступной технологии и минимальным переменным затратам с доставкой при снятии количественных ограничений, без дополнительных затрат на расширение; не обещание исполнимости.</p>${
       w.shortageDecision
         ? `<details open><summary>Результаты решений: принято / остаток</summary><div class="table-wrap"><table data-no-selection>${th(["Период / спрос", "Принято", "Остаток не подтверждён", "МД по спросу, млн ₽", "Решение"])}<tbody>${p.demand
             .filter(
@@ -269,7 +281,7 @@ export function planScreen(c: Context) {
       .map((r) => {
         const causes = demandCauses(d, r),
           potential = demandPotential(d, w, r);
-        return `<tr><td><input type="checkbox" data-shortage-row="${esc(r.month + "|" + r.id)}" aria-label="Выбрать спрос ${esc(r.item)} ${esc(r.customer)} ${r.month}" ${(w.shortageSelection || []).includes(r.month + "|" + r.id) ? "checked" : ""}/></td><td><strong>${esc(productName(c, r.item))}</strong><small>${month(r.month)}</small><small>${esc(d.loc.find((l) => l.loc === r.customer)?.locdescr)}</small></td><td>${fmt(r.requested, 1)} ${unitName(r.unit)}</td><td>${fmt(r.covered, 1)}</td><td class="warning">! ${fmt(r.requested - r.covered, 1)}</td><td>${potential ? fmt(potential.margin / 1e6, 2) + " / " + (potential.incremental >= 0 ? "+" : "") + fmt(potential.incremental / 1e6, 2) + "<small>" + fmt(potential.rate, 1) + "% · без лимитов</small>" : "Нет допустимого экономического маршрута"}</td><td>${causes.map((c) => `<details><summary>${esc(c.title)}</summary><p>${esc(c.detail)}</p></details>`).join("")}</td><td>${shortageProposals(
+        return `<tr><td><input type="checkbox" data-shortage-row="${esc(r.month + "|" + r.id)}" aria-label="Выбрать спрос ${esc(r.item)} ${esc(r.customer)} ${r.month}" ${(w.shortageSelection || []).includes(r.month + "|" + r.id) ? "checked" : ""}/></td><td><strong>${esc(productName(c, r.item))}</strong><small>${month(r.month)}</small><small>${esc(d.loc.find((l) => l.loc === r.customer)?.locdescr)}</small></td><td>${fmt(r.requested, 1)} ${unitName(r.unit)}</td><td>${fmt(r.covered, 1)}</td><td class="warning">! ${fmt(r.requested - r.covered, 1)}</td><td>${potential ? fmt(potential.margin / 1e6, 2) + " / " + (potential.incremental >= 0 ? "+" : "") + fmt(potential.incremental / 1e6, 2) + "<small>" + fmt(potential.rate, 1) + ("estimated" in potential ? "% · оценочная внешняя поставка" : "% · без лимитов") + "</small>" : "Оценочная внешняя поставка"}</td><td>${causes.map((c) => `<details><summary>${esc(c.title)}</summary><p>${esc(c.detail)}</p></details>`).join("")}</td><td>${shortageProposals(
           r,
         )
           .map(
@@ -295,7 +307,10 @@ export function planScreen(c: Context) {
   if (tab === "versions") body = versionSummary(c);
   if (tab === "plan") body = salesInsights(c) + body;
   if (tab === "loads") body = capacityInsights(c) + body;
-  return toolbar + `<section class="panel">${body}</section>`;
+  const scenario = w.config.fullDemand
+    ? `<div class="callout warn"><div><strong>Полное покрытие · текущая версия</strong><p>Количественные лимиты ×${w.config.fullDemand.factor}; это расширенные предпосылки, не исходный фонд. Внешнее обеспечение: ${(p.externalSupply || []).length} строк, ${fmt(sum(p.externalSupply || [], (r) => r.cost) / 1e6, 2)} млн ₽. Календарное подтверждение — отдельно.</p></div></div>`
+    : "";
+  return toolbar + scenario + `<section class="panel">${body}</section>`;
 }
 /** Backward-compatible route: comparison lives inside the Versions tab. */
 export function compareScreen(c: Context) {

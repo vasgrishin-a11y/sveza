@@ -8,6 +8,8 @@ import type {
   Plan,
 } from "../model/types";
 export interface UIState {
+  agingItems?: string[];
+  campaignColor?: string;
   items?: string[];
   turnoverYear?: string;
   ganttShowContinuous?: boolean;
@@ -65,6 +67,7 @@ export interface UIState {
   mapRoutes: boolean;
 }
 export interface Context {
+  networkOrders?: Order[];
   workspaces?: Workspace[];
   d: Data;
   w: Workspace;

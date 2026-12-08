@@ -1,5 +1,6 @@
 import type { Context } from "./context";
 import { campaignSequence } from "../model/campaign-sequence";
+import { processGroup } from "../model/processes";
 import { processOrder } from "../model/processes";
 import { sum } from "../model/types";
 import { esc, fmt, month } from "./helpers";
@@ -27,7 +28,13 @@ export function campaignSequences(
         .map((l) => l.res),
     ),
   ].sort((a, b) => processOrder(a) - processOrder(b));
-  return `<div class="shared-campaign-sequences" data-plant="${esc(plant)}">${pools
+  const byRecipe = ui.campaignColor !== "product";
+  const recipeColor = (key: string) => {
+    let h = 0;
+    for (const ch of key) h = (h * 31 + ch.charCodeAt(0)) | 0;
+    return `hsl(${Math.abs(h) % 360} 48% 28%)`;
+  };
+  return `<div class="action-row"><label>Расцветка кампаний<select id="campaign-color"><option value="recipe" ${byRecipe ? "selected" : ""}>По типу кампании</option><option value="product" ${!byRecipe ? "selected" : ""}>По готовой продукции</option></select></label></div><div class="shared-campaign-sequences" data-plant="${esc(plant)}">${pools
     .map((pool) => {
       const sequences = months.map((m) => ({
           m,
@@ -42,7 +49,39 @@ export function campaignSequences(
       const color = (item: string) =>
         colors[items.indexOf(item) % colors.length];
       const limit = sequences[0]?.seq.limit;
-      return `<section class="panel sequence-panel" data-sequence-pool="${esc(pool)}"><div class="panel-head"><h3>Последовательность кампаний · ${esc(d.res.find((r) => r.res === pool)?.resdescr || pool)}</h3><small>${esc(pool)}</small></div><div class="flow-legend campaign-sequence-legend"><button type="button" data-sequence-reset>Все продукты</button>${items.map((item) => `<button type="button" data-sequence-legend="${esc(item)}" aria-pressed="false"><i style="background:${color(item)}"></i>${esc(d.item.find((r) => r.item === item)?.proddescr || item)}</button>`).join("")}</div><div class="campaign-machine">${sequences
+      const recipes = [
+        ...new Map(
+          sequences.flatMap((x) =>
+            x.seq.runs.map((r) => [r.recipe.key, r.recipe] as const),
+          ),
+        ).values(),
+      ];
+      const policy = d.process_policy.find(
+        (r) => r.process === processGroup(pool)[0],
+      );
+      const fund = sum(sequences, (x) => x.seq.available),
+        setup = sum(sequences, (x) => x.seq.setupHours),
+        work = sum(sequences, (x) => sum(x.seq.runs, (r) => r.hours));
+      const load = fund ? ((work + setup) / fund) * 100 : null,
+        share = work + setup ? (setup / (work + setup)) * 100 : null;
+      const targetLoad = Number(policy?.target_load_pct || 85),
+        targetSetup = Number(policy?.target_setup_pct || 5);
+      const metric = (label: string, v: number | null, target: number) =>
+        `<div><small>${label}</small><b>${v === null ? "—" : fmt(v, 1) + "%"}</b><small>Норматив ${target}% · Δ ${v === null ? "—" : (v - target >= 0 ? "+" : "") + fmt(v - target, 1) + " п.п."}</small></div>`;
+      const legends = byRecipe
+        ? recipes
+            .map(
+              (r) =>
+                `<button type="button" data-sequence-legend="${esc(encodeURIComponent(r.key))}" aria-pressed="false"><i style="background:${recipeColor(r.key)}"></i>${esc(r.label)}</button>`,
+            )
+            .join("")
+        : items
+            .map(
+              (item) =>
+                `<button type="button" data-sequence-legend="${esc(item)}" aria-pressed="false"><i style="background:${color(item)}"></i>${esc(d.item.find((r) => r.item === item)?.proddescr || item)}</button>`,
+            )
+            .join("");
+      return `<section class="panel sequence-panel" data-sequence-pool="${esc(pool)}"><div class="panel-head"><h3>Последовательность кампаний · ${esc(d.res.find((r) => r.res === pool)?.resdescr || pool)}</h3><small>${esc(pool)}</small></div><div class="flow-legend campaign-sequence-legend"><button type="button" data-sequence-reset>Все продукты</button>${legends}</div><div class="campaign-machine">${sequences
         .map(({ m, seq }) => {
           const runHours = sum(seq.runs, (r) => r.hours),
             total = runHours + seq.setupHours,
@@ -56,14 +95,16 @@ export function campaignSequences(
                 at += (100 * p.hours) / (run.hours || 1);
                 return `${color(p.finalItem)} ${a}%,${color(p.finalItem)} ${at}%`;
               });
-              const members = [...new Set(run.parts.map((p) => p.finalItem))],
+              const members = byRecipe
+                  ? [encodeURIComponent(run.recipe.key)]
+                  : [...new Set(run.parts.map((p) => p.finalItem))],
                 selected = ui.ganttSelected || [],
                 match = run.parts.some(
                   (p) =>
                     selected.includes(p.id) ||
                     p.assignments.some((a) => selected.includes(a.orderId)),
                 );
-              return `<span class="sequence-setup" style="width:${(100 * run.setupHours) / scale}%" title="${run.reason === "start" ? "Пуск" : run.reason === "limit" ? "Обслуживание: достигнут максимум" : run.reason === "boundary" ? "Фиксированная граница без смены рецептуры" : "Смена рецептуры"} · ${fmt(run.setupHours, 2)} ч" data-setup-hours="${run.setupHours}"></span><button type="button" class="sequence-block ${selected.length && !match ? "chain-dimmed" : ""}" data-action="resource-run" data-id="${esc(pool + "|" + m + "|" + index)}" data-sequence-item="${esc(members[0])}" data-sequence-items="${esc(members.join("|"))}" data-sequence-block="${esc(run.key)}" data-recipe="${esc(run.recipe.key)}" data-run-qty="${run.qty}" data-hours="${run.hours}" style="background:linear-gradient(to right,${stops.join(",")});width:${(100 * run.hours) / scale}%" title="${esc(run.recipe.label)} · ${fmt(run.qty, 1)} ${esc(seq.limit.unit)} · работа ${fmt(run.hours, 1)} ч · ${run.parts.length} частей" aria-label="Ресурсная кампания: ${esc(run.recipe.label)}">${run.hours / scale > 0.07 ? esc(run.recipe.label) : ""}</button>`;
+              return `<span class="sequence-setup" style="width:${(100 * run.setupHours) / scale}%" title="${run.reason === "start" ? "Пуск" : run.reason === "limit" ? "Обслуживание: достигнут максимум" : run.reason === "boundary" ? "Фиксированная граница без смены рецептуры" : "Смена рецептуры"} · ${fmt(run.setupHours, 2)} ч" data-setup-hours="${run.setupHours}"></span><button type="button" class="sequence-block ${selected.length && !match ? "chain-dimmed" : ""}" data-action="resource-run" data-id="${esc(pool + "|" + m + "|" + index)}" data-sequence-item="${esc(members[0])}" data-sequence-items="${esc(members.join("|"))}" data-sequence-block="${esc(run.key)}" data-recipe="${esc(run.recipe.key)}" data-run-qty="${run.qty}" data-hours="${run.hours}" style="background:${byRecipe ? recipeColor(run.recipe.key) : `linear-gradient(to right,${stops.join(",")})`};width:${(100 * run.hours) / scale}%" title="${esc(run.recipe.label)} · ${fmt(run.qty, 1)} ${esc(seq.limit.unit)} · работа ${fmt(run.hours, 1)} ч · ${run.parts.length} частей" aria-label="Ресурсная кампания: ${esc(run.recipe.label)}">${run.hours / scale > 0.07 ? esc(run.recipe.label) : ""}</button>`;
             })
             .join(
               "",
@@ -71,7 +112,7 @@ export function campaignSequences(
         })
         .join(
           "",
-        )}</div><p class="panel-note campaign-rules"><strong>Кампания:</strong> ${esc(limit?.parameters || "без технологических кампаний")}. ${limit && Number.isFinite(limit.max) ? `Максимум до обслуживания: ${fmt(limit.max)} ${esc(limit.unit)} (учебный ресурсный норматив).` : ""} Объединяются только соседние совместимые части; фиксации сохраняют границы.</p><div class="sequence-scale-key"><span><i class="setup-key"></i>Пуск / переналадка / обслуживание</span><span><i class="reserve-key"></i>Резерв</span><span>Ширина окна = 100% доступного фонда. При перегрузке прокрутите вправо; граница фонда отмечена. Работа — экв. часы IBP, встроенные переналадки IBP заменены оценкой по ресурсным кампаниям; конечные даты — в Ганте.</span></div></section>`;
+        )}</div><div class="sequence-kpis" title="Загрузка = (работа + переходы) / фонд; доля переходов = переходы / занято. Нормативы учебные.">${metric("Загрузка ресурса", load, targetLoad)}${metric("Доля переходов", share, targetSetup)}</div><p class="panel-note campaign-rules"><strong>Кампания:</strong> ${esc(limit?.parameters || "без технологических кампаний")}. ${limit && Number.isFinite(limit.max) ? `Максимум до обслуживания: ${fmt(limit.max)} ${esc(limit.unit)} (учебный ресурсный норматив).` : ""} Объединяются только соседние совместимые части; фиксации сохраняют границы.</p><div class="sequence-scale-key"><span><i class="setup-key"></i>Пуск / переналадка / обслуживание</span><span><i class="reserve-key"></i>Резерв</span><span>Ширина окна = 100% доступного фонда. При перегрузке прокрутите вправо; граница фонда отмечена. Работа — экв. часы IBP, встроенные переналадки IBP заменены оценкой по ресурсным кампаниям; конечные даты — в Ганте.</span></div></section>`;
     })
     .join("")}</div>`;
 }

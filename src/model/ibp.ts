@@ -1,3 +1,4 @@
+import { stockProgram, type Cohort, type StockAction } from "./stock-program";
 import { settingValue } from "./settings";
 import {
   type Data,
@@ -212,6 +213,8 @@ export function calculateIBP(
     loads: Plan["loads"] = [],
     loadDetails: NonNullable<Plan["loadDetails"]> = [],
     materials: Material[] = [];
+  const stockActions: StockAction[] = [],
+    cohorts = new Map<string, Cohort[]>();
   const replenishments: NonNullable<Plan["replenishments"]> = [];
   let lastReason = "";
   let lastConstraint: Constraint | undefined;
@@ -640,7 +643,7 @@ export function calculateIBP(
             items.get(r.item)?.itemgroup === config.group)
             ? (config.priceFactor ?? 1)
             : 1);
-        if (d.business_settings && price < c.cost) {
+        if (d.business_settings && !config.fullDemand && price < c.cost) {
           reason =
             "Немаржинальная продажа: цена ниже переменных затрат и доставки";
           constraints.set("margin", {
@@ -912,6 +915,34 @@ export function calculateIBP(
         }
       }
     }
+    const clearance = new Map<string, number>();
+    if (d.business_settings && config.inventoryRecovery)
+      for (const k of new Set([...opening.keys(), ...state.stock.keys()])) {
+        const [loc, item] = k.split("|");
+        const result = stockProgram(
+          d,
+          {
+            month,
+            loc,
+            item,
+            opening: opening.get(k) || 0,
+            receipts: state.received.get(k) || 0,
+            produced: state.made.get(k) || 0,
+            consumed: state.used.get(k) || 0,
+            closing: state.stock.get(k) || 0,
+            unit: items.get(item)?.baseuom || "",
+          },
+          cohorts.get(k),
+        );
+        cohorts.set(k, result.cohorts);
+        if (result.action) {
+          const a = result.action;
+          stockActions.push(a);
+          clearance.set(k, a.qty);
+          inc(state.stock, k, a.receipt - a.qty);
+          inc(state.received, k, a.receipt);
+        }
+      }
     for (const plant of plants)
       for (const item of fg) {
         const k = key(plant + "_FG", item.item);
@@ -923,6 +954,8 @@ export function calculateIBP(
           unit: item.baseuom,
           opening: round(opening.get(k) || 0),
           production: round(state.made.get(k) || 0),
+          externalReceipts: round(state.received.get(k) || 0),
+          clearance: round(clearance.get(k) || 0),
           shipments: round(state.shipped.get(k) || 0),
           closing: round(state.stock.get(k) || 0),
           reference: sum(
@@ -966,6 +999,7 @@ export function calculateIBP(
         receipts: round(state.received.get(k) || 0),
         produced: round(state.made.get(k) || 0),
         consumed: round(state.used.get(k) || 0),
+        clearance: round(clearance.get(k) || 0),
         closing: round(state.stock.get(k) || 0),
         unit: items.get(item)?.baseuom || "",
       });
@@ -976,6 +1010,7 @@ export function calculateIBP(
     config: { ...config },
     rows,
     replenishments,
+    stockActions,
     demand: results,
     loads,
     loadDetails,
@@ -1025,14 +1060,29 @@ export function controlIBP(redistribute: boolean, capacity = 580) {
 export function checkPlan(p: Plan): string[] {
   const e: string[] = [];
   for (const r of p.rows) {
-    if (Math.abs(r.opening + r.production - r.shipments - r.closing) > 0.001)
+    if (
+      Math.abs(
+        r.opening +
+          r.production +
+          (r.externalReceipts || 0) -
+          r.shipments -
+          (r.clearance || 0) -
+          r.closing,
+      ) > 0.001
+    )
       e.push(`Баланс ${r.month}/${r.plant}/${r.item}`);
     if (r.closing < -EPS) e.push("Отрицательный запас");
   }
   for (const m of p.materials)
     if (
-      Math.abs(m.opening + m.receipts + m.produced - m.consumed - m.closing) >
-      0.002
+      Math.abs(
+        m.opening +
+          m.receipts +
+          m.produced -
+          m.consumed -
+          (m.clearance || 0) -
+          m.closing,
+      ) > 0.002
     )
       e.push(`Матбаланс ${m.month}/${m.loc}/${m.item}`);
   for (const l of p.loads)

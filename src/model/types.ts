@@ -11,6 +11,8 @@ export type Data = Record<string, Row[]>;
 export type Scenario = "BASE" | "TM_RESTART" | "LAM_OUTAGE";
 export type Mode = "network" | "control";
 export interface Config {
+  inventoryRecovery?: boolean;
+  fullDemand?: { factor: number; origin: string };
   technologyRevision?: number;
   demandAcceptanceCaps?: Record<string, number>;
   demandPriority?: string[];
@@ -37,6 +39,8 @@ export interface Config {
   name: string;
 }
 export interface PlanRow {
+  externalReceipts?: number;
+  clearance?: number;
   month: string;
   plant: string;
   item: string;
@@ -107,6 +111,7 @@ export interface Load {
   available: number;
 }
 export interface Material {
+  clearance?: number;
   month: string;
   loc: string;
   item: string;
@@ -118,6 +123,16 @@ export interface Material {
   unit: string;
 }
 export interface Plan {
+  stockActions?: import("./stock-program").StockAction[];
+  externalSupply?: {
+    month: string;
+    plant: string;
+    item: string;
+    customer: string;
+    qty: number;
+    cost: number;
+    leadDays: number;
+  }[];
   selectedPlants?: string[];
   replenishments?: {
     month: string;
@@ -158,6 +173,14 @@ export interface Quota {
   before: number;
 }
 export interface Order {
+  ibpCoverage?: {
+    plant: string;
+    qty: number;
+    month: string;
+    planVersion?: string;
+  }[];
+  reviewReasons?: string[];
+  aatpProposal?: Offer;
   id: string;
   customer: string;
   segment: string;
@@ -273,6 +296,7 @@ export interface Version {
   overrides: string[];
 }
 export interface Workspace {
+  confirmationsRevoked?: boolean;
   shortageSelection?: string[];
   shortageTarget?: number;
   shortageActions?: string[];

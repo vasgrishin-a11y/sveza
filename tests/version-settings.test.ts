@@ -1,3 +1,4 @@
+import { committedBusiness as initialBusiness } from "./helpers/legacy-business";
 import { networkFlows } from "../src/model/network";
 import { createProductionOrder } from "../src/model/production-orders";
 import {
@@ -13,10 +14,7 @@ import {
   configuredData,
   monthlySchedulingData,
 } from "../src/model/business-data";
-import {
-  initialBusiness,
-  calculateBusiness,
-} from "../src/model/business-engine";
+import { calculateBusiness } from "../src/model/business-engine";
 import {
   defaultSettings,
   emptyScope,
@@ -280,10 +278,12 @@ test("key operation simplification is structural and BOM conservation holds in a
     group: "ALL",
     unit: "M3",
   });
-  assert.equal(
-    finiteScore.rate,
-    (100 * finiteScore.rows.filter((r) => r.good).length) /
-      finiteScore.rows.length,
+  assert.ok(
+    Math.abs(
+      finiteScore.rate! -
+        (100 * finiteScore.rows.filter((r) => r.good).length) /
+          finiteScore.rows.length,
+    ) < 1e-10,
   );
   assert.deepEqual(checkSupplyFlows(scheduled), []);
   const op = scheduled.operations.find((o) => o.predecessor)!,

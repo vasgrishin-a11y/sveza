@@ -44,7 +44,9 @@ test("Inventory month matrix, version comparison, multi-plant campaign summary a
   await expect(page.locator("main")).toContainText(
     "Оборачиваемость запасов и неликвиды",
   );
-  await expect(page.locator(".product-tree")).toBeAttached();
+  await expect(
+    page.locator(".product-tree[data-product-branch='root']"),
+  ).toBeAttached();
   await expect(page.locator(".coverage-heatmap")).toContainText("Январь 2027");
   await page.screenshot({ path: ".cache/inventory8.png" });
   await nav(page, "planning");
@@ -74,7 +76,8 @@ test("Approval tracks parameter edits; all-version results use the global select
   await page
     .locator('[data-action="manage-edit"][data-id="CASE-BASE"]')
     .click();
-  await page.locator('[name="r.0.v.price"]').fill("105");
+  await page.locator('.add-rule[data-section="sales"]').click();
+  await page.locator('[name$=".v.price"]').fill("105");
   await page.locator('#config-form button[type="submit"]').click();
   await expect(page.locator(".busy-curtain")).toHaveCount(0, {
     timeout: 90000,
