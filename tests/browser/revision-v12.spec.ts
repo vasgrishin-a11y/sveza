@@ -13,18 +13,21 @@ test("V12: shared inventory tree, always-open FIFO table, native material norms,
   await expect(page.locator("main")).toContainText("не на сегодня");
   await expect(aging.locator("table")).toBeVisible();
   await expect(aging.locator("svg")).toHaveCount(0);
-  await page.locator(".product-tree>summary").click();
-  const group = page.locator(".product-tree [data-sku-set]").nth(1);
+  await page
+    .locator(".product-tree[data-product-branch='root']>summary")
+    .click();
+  const group = page
+    .locator(".product-tree[data-product-branch='root'] [data-sku-set]")
+    .nth(1);
   const prior = await page.locator("#inventory-dynamics").textContent();
   await group.uncheck();
   await expect(page.locator("#inventory-dynamics")).not.toHaveText(prior!);
   await expect(page.locator(".sku-multi summary")).toContainText("SKU");
-  await page.locator(".product-tree [data-sku-set]").first().check();
   await page
-    .getByText("Сырьё и НЗП · материальные единицы показаны отдельно", {
-      exact: true,
-    })
-    .click();
+    .locator(".product-tree[data-product-branch='root'] [data-sku-set]")
+    .first()
+    .check();
+  await expect(page.locator(".material-aging")).toHaveAttribute("open", "");
   const cells = page.locator(".material-norm");
   expect(await cells.count()).toBeGreaterThan(0);
   for (const text of (await cells.allTextContents()).slice(0, 10))

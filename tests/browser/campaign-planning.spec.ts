@@ -47,10 +47,23 @@ test("Formation registry is single-plant without legacy controls; campaign → f
   ).toBeGreaterThan(0);
   await page.keyboard.press("Escape");
   await nav(page, "planning");
-  const result = await new AxeBuilder({ page })
-    .withTags(["wcag2a", "wcag2aa"])
-    .analyze();
-  expect(result.violations).toEqual([]);
+  // Both colour modes and selected/dimmed campaigns must retain readable text.
+  for (const mode of ["recipe", "product"]) {
+    await page.locator("#campaign-color").selectOption(mode);
+    const muted = page.locator(
+      ".sequence-block.chain-dimmed,.sequence-block.legend-dimmed",
+    );
+    expect(await muted.count()).toBeGreaterThan(0);
+    expect(
+      await muted.evaluateAll((els) =>
+        els.every((el) => getComputedStyle(el).opacity === "1"),
+      ),
+    ).toBe(true);
+    const result = await new AxeBuilder({ page })
+      .withTags(["wcag2a", "wcag2aa"])
+      .analyze();
+    expect(result.violations).toEqual([]);
+  }
   expect(errors).toEqual([]);
 });
 test("Campaign split preview cancel/apply is atomic, persists, and an IBP proposal never silently moves production", async ({

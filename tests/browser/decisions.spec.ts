@@ -32,12 +32,20 @@ test("inventory tree changes the selected product slice; heatmap filter escapes 
   await nav(page, "plan");
   await page.locator('[data-action="plan-tab"][data-id="stocks"]').click();
   const groups = await page.locator("#inventory-aging tbody tr").count();
-  await page.locator(".product-tree>summary").click();
-  await page.locator(".product-tree [data-sku-set]").nth(1).uncheck();
+  await page
+    .locator(".product-tree[data-product-branch='root']>summary")
+    .click();
+  await page
+    .locator(".product-tree[data-product-branch='root'] [data-sku-set]")
+    .nth(1)
+    .uncheck();
   expect(await page.locator("#inventory-aging tbody tr").count()).toBeLessThan(
     groups,
   );
-  await page.locator(".product-tree [data-sku-set]").first().check();
+  await page
+    .locator(".product-tree[data-product-branch='root'] [data-sku-set]")
+    .first()
+    .check();
   const filter = page.locator(".coverage-heatmap thead .column-filter").first();
   await filter.locator("summary").click();
   const menu = filter.locator(".table-filter-menu");

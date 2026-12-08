@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { boot, nav } from "./seed";
+import { boot, nav, approveAndConfirmOrder } from "./seed";
 test("SKU filter, historical turnover, norm visuals and compact capacity matrix", async ({
   page,
 }) => {
@@ -52,6 +52,7 @@ test("campaign program stays in planning; simplified Gantt preserves controls an
   page,
 }) => {
   await boot(page);
+  await approveAndConfirmOrder(page);
   await nav(page, "planning");
   await page.locator("#campaign-plant").selectOption("KS");
   const blocks = await page
@@ -101,6 +102,9 @@ test("version defaults visibly select every scoped object and allow real economi
 }) => {
   await boot(page);
   await page.locator('[data-action="config"]').click();
+  await expect(page.locator("#parameter-blocks [data-rule]")).toHaveCount(0);
+  for (const section of ["sales", "production", "raw"])
+    await page.locator(`.add-rule[data-section="${section}"]`).click();
   const scopes = page.locator("#config-form .scope-pick");
   expect(await scopes.count()).toBeGreaterThan(0);
   expect(

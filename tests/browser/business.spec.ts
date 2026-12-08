@@ -1,6 +1,6 @@
 import { test, expect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
-import { boot, nav, month } from "./seed";
+import { boot, nav, month, approveAndConfirmOrder } from "./seed";
 test("Fixed Business Plan, prepopulated January, interactive charts and merged finance", async ({
   page,
 }) => {
@@ -66,12 +66,13 @@ test("Service → immutable order promise → single-plant campaign Gantt and mu
   page,
 }) => {
   await boot(page);
+  const confirmedId = await approveAndConfirmOrder(page);
   await nav(page, "service");
   await expect(page.locator(".service-kpis")).toContainText("OTIF · прогноз");
   await expect(
     page.locator(".obligations-table").last().locator("tbody tr").first(),
   ).toBeVisible();
-  await page.locator(".order-row").first().click();
+  await page.locator(`.order-row[data-id="${confirmedId}"]`).click();
   await expect(page.locator(".promise-summary")).toBeVisible();
   const original = await page.locator(".order-card").innerText();
   expect(original).toContain("Исходное обещание");
@@ -97,6 +98,7 @@ test("Unified creation, global version filter, scenario isolation, comparison an
   await nav(page, "plan");
   await page.locator('.heading-actions [data-action="config"]').click();
   await page.locator('[name="name"]').fill("Цены +5%");
+  await page.locator('.add-rule[data-section="sales"]').click();
   await page.locator('[name="r.0.v.price"]').fill("105");
   await page.locator('button[type="submit"]').click();
   await expect(page.locator(".busy-curtain")).toHaveCount(0, {

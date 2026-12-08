@@ -36,3 +36,23 @@ export async function month(page: Page, value: string) {
   if (await page.locator('[data-action="period-close"]').isVisible())
     await page.locator('[data-action="period-close"]').click();
 }
+
+/** V14 keeps initial orders as requests. Commitment-focused tests must create a real promise via the UI. */
+export async function approveAndConfirmOrder(page: Page) {
+  await nav(page, "plan");
+  await page.locator('[data-action="plan-tab"][data-id="plan"]').click();
+  await page.locator('[data-action="approve"]').click();
+  await page.locator('[data-action="approve-confirm"]').click();
+  await expect(page.locator(".versionbar")).toContainText("Утверждена");
+  await nav(page, "orders");
+  const id = "ЗК-01-0028";
+  await page.locator(`.order-row[data-id="${id}"]`).click();
+  await page.locator('#order-form [name="qty"]').fill("5");
+  await page.locator('[data-action="check-order"]').click();
+  await expect(page.locator('[data-action="confirm-order"]')).toBeEnabled({
+    timeout: 60000,
+  });
+  await page.locator('[data-action="confirm-order"]').click();
+  await expect(page.locator(".promise-summary")).toBeVisible();
+  return id;
+}

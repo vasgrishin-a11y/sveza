@@ -5950,9 +5950,13 @@ tr:hover td.frozen-column {
   outline: 2px solid #142d6a;
   outline-offset: -2px;
 }
-.sequence-block.chain-dimmed,
-.sequence-block.legend-dimmed {
-  opacity: 0.15;
+/* Mute unrelated recipes without fading their text below WCAG AA contrast. */
+.campaign-month .sequence-block.chain-dimmed,
+.campaign-month .sequence-block.legend-dimmed {
+  opacity: 1;
+  background: #e2e6ec !important;
+  color: #24324b;
+  border-right-color: #7b879b;
 }
 .sequence-panel .campaign-month {
   width: 100%;

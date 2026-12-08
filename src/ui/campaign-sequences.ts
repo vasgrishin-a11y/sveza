@@ -32,7 +32,7 @@ export function campaignSequences(
   const recipeColor = (key: string) => {
     let h = 0;
     for (const ch of key) h = (h * 31 + ch.charCodeAt(0)) | 0;
-    return `hsl(${Math.abs(h) % 360} 48% 43%)`;
+    return `hsl(${Math.abs(h) % 360} 48% 28%)`;
   };
   return `<div class="action-row"><label>Расцветка кампаний<select id="campaign-color"><option value="recipe" ${byRecipe ? "selected" : ""}>По типу кампании</option><option value="product" ${!byRecipe ? "selected" : ""}>По готовой продукции</option></select></label></div><div class="shared-campaign-sequences" data-plant="${esc(plant)}">${pools
     .map((pool) => {
