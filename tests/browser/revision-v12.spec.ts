@@ -41,6 +41,8 @@ test("V12: shared inventory tree, always-open FIFO table, native material norms,
     await expect(page.locator(`[data-sequence-pool="KS_${pool}"]`)).toHaveCount(
       0,
     );
+  // This regression exercises the retained multi-product legend, not the new recipe default.
+  await page.locator("#campaign-color").selectOption("product");
   const panel = page
     .locator(".sequence-panel")
     .filter({ has: page.locator("[data-sequence-legend]") })
