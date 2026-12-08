@@ -179,6 +179,12 @@ test("route-linked campaign blocks reconcile to IBP pool load, keep real campaig
     count++;
     assert(Math.abs(sum(seq.blocks, (b) => b.hours) - l.used) < 0.001);
     assert(
+      Math.abs(
+        sum(seq.runs, (r) => r.hours) + seq.embeddedSetupHours - seq.scopedUsed,
+      ) < 0.001,
+    );
+    assert(seq.runs.every((r) => r.qty <= seq.limit.max + 1e-6));
+    assert(
       seq.blocks.every((b) =>
         w.campaignPrograms![l.month].campaigns.some((g) => g.id === b.id),
       ),

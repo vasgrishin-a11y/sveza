@@ -43,7 +43,7 @@ export function hasCampaigns(pool: string) {
     PROCESS_CATALOG.find(([key]) => key === processGroup(pool)[0])?.[2] ?? false
   );
 }
-export const TECHNOLOGY_REVISION = 12;
+export const TECHNOLOGY_REVISION = 13;
 export function processGroup(pool: string) {
   const code = pool.split("_").slice(1).join("_").replace(/#.*$/, "");
   return (

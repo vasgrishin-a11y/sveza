@@ -1,9 +1,16 @@
 import type { Context } from "./context";
 import { campaignSequence } from "../model/campaign-sequence";
 import { processOrder } from "../model/processes";
-import { num, sum } from "../model/types";
-import { quantityFactor } from "../model/presentation";
+import { sum } from "../model/types";
 import { esc, fmt, month } from "./helpers";
+const colors = [
+  "#4769ff",
+  "#16835d",
+  "#9b58be",
+  "#b36b00",
+  "#157b8e",
+  "#bf5472",
+];
 export function campaignSequences(
   c: Context,
   plant: string,
@@ -20,54 +27,63 @@ export function campaignSequences(
         .map((l) => l.res),
     ),
   ].sort((a, b) => processOrder(a) - processOrder(b));
-  const colors = [
-    "#4769ff",
-    "#16835d",
-    "#9b58be",
-    "#b36b00",
-    "#157b8e",
-    "#bf5472",
-  ];
-  return `<div class="shared-campaign-sequences" data-plant="${plant}">${pools
+  return `<div class="shared-campaign-sequences" data-plant="${esc(plant)}">${pools
     .map((pool) => {
       const sequences = months.map((m) => ({
-        m,
-        seq: campaignSequence(d, w, m, pool, ui.group),
-      }));
-      const items = [
-        ...new Set(
-          sequences.flatMap((x) => x.seq.blocks.map((g) => g.finalItem)),
-        ),
-      ].sort();
+          m,
+          seq: campaignSequence(d, w, m, pool, ui.group),
+        })),
+        items = [
+          ...new Set(
+            sequences.flatMap((x) => x.seq.blocks.map((b) => b.finalItem)),
+          ),
+        ].sort();
       if (!showContinuous && !items.length) return "";
-      return `<section class="panel sequence-panel" data-sequence-pool="${pool}"><div class="panel-head"><h3>Последовательность кампаний · ${esc(d.res.find((r) => r.res === pool)?.resdescr || pool)}</h3><small>${esc(pool)}</small></div><div class="flow-legend campaign-sequence-legend"><button type="button" data-sequence-reset>Все продукты</button>${items.map((item, i) => `<button type="button" data-sequence-legend="${esc(item)}" aria-pressed="false"><i style="background:${colors[i % colors.length]}"></i>${esc(d.item.find((r) => r.item === item)?.proddescr || item)}</button>`).join("")}</div><div class="campaign-machine">${sequences
+      const color = (item: string) =>
+        colors[items.indexOf(item) % colors.length];
+      const limit = sequences[0]?.seq.limit;
+      return `<section class="panel sequence-panel" data-sequence-pool="${esc(pool)}"><div class="panel-head"><h3>Последовательность кампаний · ${esc(d.res.find((r) => r.res === pool)?.resdescr || pool)}</h3><small>${esc(pool)}</small></div><div class="flow-legend campaign-sequence-legend"><button type="button" data-sequence-reset>Все продукты</button>${items.map((item) => `<button type="button" data-sequence-legend="${esc(item)}" aria-pressed="false"><i style="background:${color(item)}"></i>${esc(d.item.find((r) => r.item === item)?.proddescr || item)}</button>`).join("")}</div><div class="campaign-machine">${sequences
         .map(({ m, seq }) => {
-          const blocked = sum(
-            d.daily_calendar.filter(
-              (r) =>
-                r.scenario === w.scenario &&
-                r.res === pool &&
-                r.date.startsWith(m),
-            ),
-            (r) => num(r.blocked_hours),
-          );
-          const calendar = Math.max(1, seq.available + blocked),
-            reserve = seq.available - seq.used;
-          return `<div class="campaign-month ${ui.month === m ? "selected" : ""}"><button class="text-btn" data-action="month" data-id="${m}">${month(m).split(" ")[0]}</button><div class="timeline">${seq.blocks
-            .map((g) => {
-              const selected = ui.ganttSelected || [],
-                match =
-                  g.assignments.some((a) => selected.includes(a.orderId)) ||
-                  selected.includes(g.id);
-              return `<button type="button" class="sequence-block ${selected.length && !match ? "chain-dimmed" : ""}" data-action="planning-card" data-id="${esc(g.id)}" data-sequence-item="${esc(g.finalItem)}" data-sequence-block="${esc(g.blockId)}" data-hours="${g.hours}" style="background:${colors[items.indexOf(g.finalItem) % colors.length]};width:${(100 * g.hours) / calendar}%" title="${esc(g.id + " · " + (d.item.find((i) => i.item === g.item)?.proddescr || g.item) + " · " + fmt(g.qty * quantityFactor(d, g.item, ui.analyticsUnit || "M3"), 1) + " " + (ui.analyticsUnit === "T" ? "т" : "м³") + " · " + fmt(g.hours, 1) + " экв. ч · " + g.recipe.label + " · назначения: " + g.assignments.map((a) => a.orderId || "Прогноз IBP").join(", "))}" aria-label="${esc(g.id + " · " + g.item)}"></button>`;
+          const runHours = sum(seq.runs, (r) => r.hours),
+            total = runHours + seq.setupHours,
+            scale = Math.max(seq.available, total, 1),
+            reserve = seq.available - total;
+          return `<div class="campaign-month ${ui.month === m ? "selected" : ""}"><button class="text-btn" data-action="month" data-id="${m}">${month(m).split(" ")[0]}</button><div class="capacity-track-wrap"><div class="timeline" style="width:${seq.available > 0 ? (100 * scale) / seq.available : 100}%" data-capacity="${seq.available}" data-total-hours="${total}" aria-label="${esc(month(m))}: работа ${fmt(runHours, 1)} ч, переходы ${fmt(seq.setupHours, 1)} ч, доступно ${fmt(seq.available, 1)} ч">${seq.runs
+            .map((run, index) => {
+              let at = 0;
+              const stops = run.parts.map((p) => {
+                const a = at;
+                at += (100 * p.hours) / (run.hours || 1);
+                return `${color(p.finalItem)} ${a}%,${color(p.finalItem)} ${at}%`;
+              });
+              const members = [...new Set(run.parts.map((p) => p.finalItem))],
+                selected = ui.ganttSelected || [],
+                match = run.parts.some(
+                  (p) =>
+                    selected.includes(p.id) ||
+                    p.assignments.some((a) => selected.includes(a.orderId)),
+                );
+              return `<span class="sequence-setup" style="width:${(100 * run.setupHours) / scale}%" title="${run.reason === "start" ? "Пуск" : run.reason === "limit" ? "Обслуживание: достигнут максимум" : run.reason === "boundary" ? "Фиксированная граница без смены рецептуры" : "Смена рецептуры"} · ${fmt(run.setupHours, 2)} ч" data-setup-hours="${run.setupHours}"></span><button type="button" class="sequence-block ${selected.length && !match ? "chain-dimmed" : ""}" data-action="resource-run" data-id="${esc(pool + "|" + m + "|" + index)}" data-sequence-item="${esc(members[0])}" data-sequence-items="${esc(members.join("|"))}" data-sequence-block="${esc(run.key)}" data-recipe="${esc(run.recipe.key)}" data-run-qty="${run.qty}" data-hours="${run.hours}" style="background:linear-gradient(to right,${stops.join(",")});width:${(100 * run.hours) / scale}%" title="${esc(run.recipe.label)} · ${fmt(run.qty, 1)} ${esc(seq.limit.unit)} · работа ${fmt(run.hours, 1)} ч · ${run.parts.length} частей" aria-label="Ресурсная кампания: ${esc(run.recipe.label)}">${run.hours / scale > 0.07 ? esc(run.recipe.label) : ""}</button>`;
             })
             .join(
               "",
-            )}${!seq.blocks.length && seq.scopedUsed ? `<i class="unformed" style="width:${(100 * seq.scopedUsed) / calendar}%" title="Непрерывная загрузка / нет кампаний"></i>` : ""}${blocked ? `<i class="repair" style="width:${(100 * blocked) / calendar}%" title="Недоступно ${fmt(blocked, 1)} ч"></i>` : ""}</div><small>${seq.blocks.length} блоков · ${fmt(seq.scopedUsed, 1)} ч · ${reserve < 0 ? "дефицит" : "резерв"} ${fmt(Math.abs(reserve), 1)} ч</small></div>`;
+            )}${reserve > 0 ? `<span class="sequence-reserve" style="width:${(100 * reserve) / scale}%" title="Свободный фонд ${fmt(reserve, 1)} ч"></span>` : ""}<i class="capacity-end" style="left:${(100 * seq.available) / scale}%" title="Конец доступного фонда ${fmt(seq.available, 1)} ч"></i></div></div><small class="capacity-caption ${reserve < 0 ? "overload" : ""}">${seq.runs.length} кампаний · работа ${fmt(runHours, 1)} ч · переходы ${fmt(seq.setupHours, 1)} ч · ${reserve < 0 ? "дефицит" : "резерв"} ${fmt(Math.abs(reserve), 1)} ч · доступно ${fmt(seq.available, 1)} ч</small></div>`;
         })
         .join(
           "",
-        )}</div><p class="panel-note">Цвет — конечный продукт; выберите один или несколько продуктов в легенде для подсветки. Порядок и идентификаторы — из программы планирования. Длина — эквивалентные часы общего пула, не даты исполнения. ${!items.length ? "Непрерывная загрузка без кампаний." : "Конечные даты и конфликты — в календарном расписании ниже."}</p></section>`;
+        )}</div><p class="panel-note campaign-rules"><strong>Кампания:</strong> ${esc(limit?.parameters || "без технологических кампаний")}. ${limit && Number.isFinite(limit.max) ? `Максимум до обслуживания: ${fmt(limit.max)} ${esc(limit.unit)} (учебный ресурсный норматив).` : ""} Объединяются только соседние совместимые части; фиксации сохраняют границы.</p><div class="sequence-scale-key"><span><i class="setup-key"></i>Пуск / переналадка / обслуживание</span><span><i class="reserve-key"></i>Резерв</span><span>Ширина окна = 100% доступного фонда. При перегрузке прокрутите вправо; граница фонда отмечена. Работа — экв. часы IBP, встроенные переналадки IBP заменены оценкой по ресурсным кампаниям; конечные даты — в Ганте.</span></div></section>`;
     })
     .join("")}</div>`;
+}
+export function resourceRunCard(
+  c: Context,
+  pool: string,
+  month: string,
+  index: number,
+) {
+  const seq = campaignSequence(c.d, c.w, month, pool, c.ui.group),
+    run = seq.runs[index];
+  if (!run) return "<p>Кампания не найдена</p>";
+  const ids = [...new Set(run.parts.map((p) => p.id))];
+  return `<h3>${esc(run.recipe.label)}</h3><p>${fmt(run.qty, 2)} ${esc(seq.limit.unit)} · работа ${fmt(run.hours, 2)} ч · переход ${fmt(run.setupHours, 2)} ч</p><p>Состав ресурсной кампании · ${ids.length} производственных кампаний. Исходные заказы и распределения не объединяются и не теряются.</p><div class="chip-list">${ids.map((id) => `<button data-action="planning-card" data-id="${esc(id)}">${esc(id)}</button>`).join("")}</div><div class="table-wrap"><table><thead><tr><th>Материал</th><th>Конечный продукт</th><th>Объём части</th><th>Назначения</th></tr></thead><tbody>${run.parts.map((p) => `<tr><td>${esc(p.item)}</td><td>${esc(c.d.item.find((i) => i.item === p.finalItem)?.proddescr || p.finalItem)}</td><td>${fmt(p.qty, 2)} ${esc(seq.limit.unit)}</td><td>${esc([...new Set(p.assignments.map((a) => `${a.orderId || "Прогноз IBP"}: ${fmt(a.qty, 2)} ${c.d.item.find((i) => i.item === p.finalItem)?.baseuom || ""}`))].join(", "))}</td></tr>`).join("")}</tbody></table></div>`;
 }
