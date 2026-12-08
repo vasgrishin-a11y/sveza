@@ -1,4 +1,4 @@
-import { inventoryMetrics } from "../model/inventory-metrics";
+import { inventoryMetrics, coverageBand } from "../model/inventory-metrics";
 import { productTree } from "./product-tree";
 import { materialStockNorm } from "../model/inventory-norm";
 import { stockIndicator } from "./variance";
@@ -293,7 +293,7 @@ export function inventoryScreen(c: Context) {
                 [m],
                 echelon === "all" && location === "ALL",
               ).dio;
-            return `<td><span class="heat-cell ${v === null ? "" : v < 3 ? "low" : v > 12 ? "high" : "normal"}" title="${esc(g)} · ${month(m)} · запас ${fmt(closing)} ${u}">${v === null ? "Нет расхода" : fmt(v, 1)}</span></td>`;
+            return `<td><span class="heat-cell ${coverageBand(v)}" title="${esc(g)} · ${month(m)} · запас ${fmt(closing)} ${u}">${v === null ? "Нет расхода" : fmt(v, 1)}</span></td>`;
           })
           .join("")}</tr>`,
     )
@@ -388,17 +388,29 @@ function turnoverComparison(
       d.item.find((i) => i.item === r.item)?.itemgroup === ui.group);
   const historical = (table: string) =>
     Array.from({ length: 12 }, (_, i) => {
-      if (
-        (ui.stockEchelon || "all") !== "all" ||
-        (ui.stockLocation || "ALL") !== "ALL"
-      )
-        return null;
-      const m = year + "-" + String(i + 1).padStart(2, "0"),
-        rows = d[table].filter((r) => r.month === m && eligible(r as any));
-      const avg = sum(rows, (r) => (Number(r.opening) + Number(r.closing)) / 2),
-        flow = sum(rows, (r) => Number(r.shipments));
-      return avg > 0
-        ? ((flow / avg) * 365) / new Date(Number(year), i + 1, 0).getDate()
+      const m = `2026-${String(i + 1).padStart(2, "0")}`;
+      const rows = (
+        d[
+          table === "historical_budget"
+            ? "historical_inventory_budget"
+            : "historical_inventory_actual"
+        ] || []
+      ).filter((r) => r.month === m && materialEligible(r as any));
+      const average = sum(
+        rows,
+        (r) => (Number(r.opening) + Number(r.closing)) / 2,
+      );
+      const network =
+        (ui.stockEchelon || "all") === "all" &&
+        (ui.stockLocation || "ALL") === "ALL";
+      const flow = network
+        ? sum(
+            d[table].filter((r) => r.month === m && eligible(r as any)),
+            (r) => Number(r.shipments),
+          )
+        : sum(rows, (r) => Number(r.consumed));
+      return average > 0
+        ? ((flow / average) * 365) / new Date(2026, i + 1, 0).getDate()
         : null;
     });
   const metric = (plan: NonNullable<Context["w"]["plan"]>, m: string) =>
@@ -418,7 +430,7 @@ function turnoverComparison(
       : Array.from({ length: 12 }, (_, i) =>
           metric(budgetPlan(d)!, `2027-${String(i + 1).padStart(2, "0")}`),
         );
-  return `<section class="panel turnover-comparison"><div class="panel-head"><div><h3>Оборачиваемость по месяцам · ${year}</h3><p>Расход выбранных объектов / средний запас × 365 / дни месяца. Учебные данные; нулевой запас — нет значения. ${year === "2026" && ((ui.stockEchelon || "all") !== "all" || (ui.stockLocation || "ALL") !== "ALL") ? "За 2026 нет детализации по объектам; значения не подменяются общесетевыми." : ""}</p></div><label>Сравнение<select id="turnover-year"><option value="2027" ${year === "2027" ? "selected" : ""}>2027 · план / БП</option><option value="2026" ${year === "2026" ? "selected" : ""}>2026 · учебный факт / БП</option></select></label></div>${monthlyChart(
+  return `<section class="panel turnover-comparison"><div class="panel-head"><div><h3>Оборачиваемость по месяцам · ${year}</h3><p>Расход выбранных объектов / средний запас × 365 / дни месяца. Учебные данные; нулевой запас — нет значения. БП РЦ и детализация 2026 — учебные оценки по потокам и целевым дням запаса.</p></div><label>Сравнение<select id="turnover-year"><option value="2027" ${year === "2027" ? "selected" : ""}>2027 · план / БП</option><option value="2026" ${year === "2026" ? "selected" : ""}>2026 · учебный факт / БП</option></select></label></div>${monthlyChart(
     "monthly-turnover",
     "Оборачиваемость " + year,
     "оборотов/год",

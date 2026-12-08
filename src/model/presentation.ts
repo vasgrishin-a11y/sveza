@@ -168,6 +168,22 @@ export function presentation(
         "norm_safety_qty",
         "norm_target_qty",
       ]),
+      historical_inventory_budget: convertTable(d.historical_inventory_budget, [
+        "opening",
+        "receipts",
+        "produced",
+        "consumed",
+        "closing",
+        "clearance",
+      ]),
+      historical_inventory_actual: convertTable(d.historical_inventory_actual, [
+        "opening",
+        "receipts",
+        "produced",
+        "consumed",
+        "closing",
+        "clearance",
+      ]),
       historical_budget: convertTable(d.historical_budget, [
         "opening",
         "production",
@@ -202,6 +218,7 @@ export function presentation(
         "demand",
       ]),
       business_material: convertTable(d.business_material, [
+        "clearance",
         "opening",
         "receipts",
         "produced",

@@ -1,3 +1,4 @@
+import { inventoryDemoData } from "./inventory-demo-data";
 import { expandedDemandData } from "./full-demand";
 import { veneerRoutes } from "./veneer-routes";
 import { calculateIBP } from "./ibp";
@@ -143,8 +144,9 @@ export function businessData(source: Data): Data {
       );
     }
   }
-  if (source.inventory_policy?.length) {
-    const jan = source.inventory_policy.filter((r) => r.month === "2027-01");
+  Object.assign(d, inventoryDemoData(d));
+  if (d.inventory_policy?.length) {
+    const jan = d.inventory_policy.filter((r) => r.month === "2027-01");
     const keys = new Set(jan.map((r) => r.loc + "|" + r.item));
     d.inventory_sp = d.inventory_sp.filter(
       (r) => !keys.has(r.loc + "|" + r.item),
@@ -183,7 +185,10 @@ export function businessData(source: Data): Data {
       norm_target_qty: r.target_qty,
       safety_qty: String(num(r.safety_qty) * ratio),
       target_qty: String(num(r.target_qty) * [0.85, 1, 1.15][phase]),
-      origin: "SYNTHETIC_STOCK_CASES_V14",
+      origin:
+        r.origin === "SYNTHETIC_DIO_PROFILE_V15"
+          ? "SYNTHETIC_DIO_PROFILE_V15_WITH_POLICY_VARIATION"
+          : "SYNTHETIC_STOCK_CASES_V14",
     };
   });
   const simplified = simplifyProduction(veneerRoutes(d)),

@@ -157,7 +157,14 @@ export function enhanceTables(root: HTMLElement, scope: string) {
     );
   }
   root.querySelectorAll<HTMLTableElement>("table").forEach((table, index) => {
-    if (table.dataset.enhanced || !table.tHead || !table.tBodies[0]) return;
+    // Small decision summaries deliberately omit analytical search/filter/export controls.
+    if (
+      table.hasAttribute("data-static-table") ||
+      table.dataset.enhanced ||
+      !table.tHead ||
+      !table.tBodies[0]
+    )
+      return;
     const rows = Array.from(table.tBodies[0].rows);
     if (!rows.length) return;
     table.dataset.enhanced = "true";

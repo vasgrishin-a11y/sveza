@@ -6552,3 +6552,213 @@ tr:hover td.frozen-column {
     padding-inline: 16px;
   }
 }
+
+/* Stock coverage uses its own explicit legend, not resource-load heat colours. */
+.coverage-heatmap .heat-cell.low {
+  background: #fee2e2;
+  color: #991b1b;
+}
+.coverage-heatmap .heat-cell.normal {
+  background: #dcfce7;
+  color: #166534;
+}
+.coverage-heatmap .heat-cell.high {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+/* V15 business-facing request decision desk. */
+.order-workflow {
+  margin: 14px 20px 16px;
+  border: 1px solid #dce5f0;
+  border-radius: 12px;
+  overflow: hidden;
+}
+.order-progress {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  list-style: none;
+  padding: 14px;
+  margin: 0;
+  gap: 10px;
+  background: #f3f7fc;
+}
+.order-progress li {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+}
+.order-progress li > span {
+  display: grid;
+  place-items: center;
+  flex: 0 0 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: #e0e7f1;
+  color: #334766;
+  font-size: 12px;
+  font-weight: 700;
+}
+.order-progress .complete > span {
+  background: #d9f3e7;
+  color: #116145;
+}
+.order-progress [aria-current] > span {
+  background: #254bc0;
+  color: white;
+}
+.order-progress strong {
+  font-size: 12px;
+  color: #203857;
+}
+.order-progress small {
+  display: block;
+  margin-top: 3px;
+  font-size: 11px;
+  color: #526682;
+}
+.order-check-summary {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  padding: 16px;
+}
+.order-check-summary > div {
+  display: grid;
+  align-content: start;
+  gap: 6px;
+}
+.order-check-summary small,
+.order-check-summary span {
+  font-size: 11px;
+  color: #526682;
+}
+.order-check-summary strong {
+  font-size: 15px;
+  color: #152f50;
+}
+.order-quota-check {
+  border-top: 1px solid #e1e8f2;
+  padding: 12px 16px;
+}
+.order-quota-check > summary {
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 12px;
+  color: #254bc0;
+}
+.order-quota-check > p {
+  font-size: 11px;
+  color: #526682;
+  margin: 8px 0;
+}
+.order-quota-check .table-wrap {
+  max-height: 180px;
+  overflow: auto;
+  margin: 0;
+}
+.order-quota-table th,
+.order-quota-table td {
+  font-size: 11px;
+  padding: 8px;
+}
+.order-quota-table td small {
+  display: block;
+  font-size: 10px;
+  color: #526682;
+  margin-top: 3px;
+}
+.workflow-empty {
+  padding: 10px 0;
+  font-size: 12px;
+  color: #6b4a13;
+}
+.order-review-banner {
+  border: 1px solid #eed397;
+  border-left: 4px solid #b77912;
+  border-radius: 8px;
+  padding: 12px 14px;
+  margin: 0 20px 16px;
+  background: #fff8e8;
+  color: #714a08;
+  font-size: 12px;
+}
+.order-review-banner ul {
+  padding-left: 18px;
+  margin: 7px 0;
+  line-height: 1.5;
+}
+.order-review-banner small {
+  color: #71531f;
+}
+.order-card .order-form {
+  gap: 12px 16px;
+  padding: 0 20px 14px;
+}
+.order-card .order-form label {
+  font-size: 11px;
+}
+.order-card .order-form input,
+.order-card .order-form select {
+  font-size: 12px;
+  min-height: 36px;
+}
+.order-card .order-economics {
+  margin: 16px 20px;
+  padding: 12px 14px;
+  background: #f7f9fc;
+  border-radius: 8px;
+}
+.order-card .order-economics h3 {
+  font-size: 13px;
+  margin: 0 0 5px;
+}
+.order-card .order-economics .panel-note {
+  margin: 6px 0 0;
+  font-size: 11px;
+}
+.order-card .linked-campaigns,
+.order-card .aatp-review {
+  border-top: 1px solid #e2e8f1;
+  padding: 12px 20px;
+  margin-block: 8px;
+  font-size: 12px;
+}
+.order-card .linked-campaigns > summary,
+.order-card .aatp-review > summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: #26486d;
+}
+.order-card .linked-campaigns > p,
+.order-card .aatp-review > p {
+  font-size: 11px;
+  line-height: 1.6;
+  color: #526682;
+}
+.campaign-sequence-legend button {
+  border-radius: 7px;
+}
+.campaign-sequence-legend button i {
+  width: 11px;
+  height: 11px;
+  border-radius: 3px;
+}
+@media (max-width: 800px) {
+  .order-progress,
+  .order-check-summary {
+    grid-template-columns: 1fr;
+  }
+  .order-quota-check {
+    padding-inline: 10px;
+  }
+}
+.order-row > .order-requested {
+  color: #304c72;
+  font-size: 10px;
+  margin-top: 4px;
+}
+.order-requested time {
+  font-weight: 600;
+}

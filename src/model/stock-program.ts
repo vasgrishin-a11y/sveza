@@ -63,8 +63,7 @@ export function stockProgram(
     ),
   );
   // Only real policies permit optional replenishment; no free inventory.
-  const receipt =
-    m >= 4 && target !== null ? Math.max(0, target - (r.closing - qty)) : 0;
+  const receipt = target !== null ? Math.max(0, target - (r.closing - qty)) : 0;
   if (qty < 1e-7 && receipt < 1e-7) return { cohorts };
   let left = qty;
   for (const c of cohorts) {

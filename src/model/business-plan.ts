@@ -70,6 +70,7 @@ export function budgetPlan(d: Data): Plan | undefined {
       produced: num(r.produced),
       consumed: num(r.consumed),
       closing: num(r.closing),
+      clearance: num(r.clearance),
     })),
     warnings: [],
     margin: sum(allocations, (a) => a.margin),

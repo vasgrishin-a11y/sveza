@@ -53,7 +53,10 @@ test("IBP product detail, material cover heatmap, physical resource loads and ac
   await page.keyboard.press("Escape");
   await page.locator('[data-action="plan-tab"][data-id="stocks"]').click();
   await expect(page.locator(".coverage-heatmap")).toBeVisible();
+  // Network stock now sums plant + DC buffers, and need not contain a green cell.
+  await page.locator("#stock-echelon").selectOption("dc");
   await expect(page.locator(".heat-cell.normal").first()).toBeVisible();
+  await page.locator("#stock-echelon").selectOption("all");
   await page.locator('[data-action="plan-tab"][data-id="loads"]').click();
   await expect(page.locator("main")).toContainText("Вклад");
   await expect(page.locator("main")).toContainText("Не размещено");

@@ -257,9 +257,10 @@ test("demo requested horizon, ten physically backed stock orders, preliminary se
   for (const month of ["2027-01", "2027-02", "2027-03"]) {
     const s = service(d, w, { month, plant: "ALL", group: "ALL", unit: "M3" });
     assert.ok(s.rate! >= 0 && s.rate! <= 100);
-    assert.equal(
-      s.rate,
-      (100 * s.rows.filter((r) => r.good).length) / s.rows.length,
+    assert.ok(
+      Math.abs(
+        s.rate! - (100 * s.rows.filter((r) => r.good).length) / s.rows.length,
+      ) < 1e-10,
     );
   }
   assert.ok(d.customer_conditions.length > 0);
@@ -422,10 +423,11 @@ test("OTIF is independent of displayed quantity unit and reference dates invalid
       service(d, w, scope),
       service(d, w, { ...scope, unit: "T" }),
     );
-    assert.equal(
-      service(d, w, scope).rate,
-      (100 * service(d, w, scope).rows.filter((r) => r.good).length) /
-        service(d, w, scope).rows.length,
+    const s = service(d, w, scope);
+    assert.ok(
+      Math.abs(
+        s.rate! - (100 * s.rows.filter((r) => r.good).length) / s.rows.length,
+      ) < 1e-10,
     );
   }
   const input = configuredData(d, w.config),

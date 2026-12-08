@@ -40,15 +40,35 @@ export function calculateBusiness(d: Data, w: Workspace): Workspace {
   for (const p of Object.values(next.campaignPrograms || {}))
     p.status = "stale";
   for (const p of next.productionOrders || []) p.status = "STALE";
-  next.productionOutputs = [];
-  next.supplyFlows = [];
+  // Monthly input migration must not erase executed shipments or fixed calendar history.
+  const committed = new Set(
+    next.orders
+      .filter((o) => o.status === "CONFIRMED" || o.status === "SHIPPED")
+      .map((o) => o.id),
+  );
+  const shippedBatches = new Set(
+    next.orders.flatMap((o) =>
+      o.status === "SHIPPED"
+        ? o.lines.map((l) => l.batch)
+        : o.lines.filter((l) => l.shipped > 0).map((l) => l.batch),
+    ),
+  );
+  next.operations = next.operations.filter(
+    (o) => o.fixed || committed.has(o.order) || shippedBatches.has(o.batch),
+  );
+  const retained = new Set(next.operations.map((o) => o.batch));
+  next.productionOutputs = next.productionOutputs?.filter((o) =>
+    retained.has(o.batch),
+  );
+  next.supplyFlows = next.supplyFlows?.filter((o) => retained.has(o.batch));
   next.stageCampaigns = [];
   next.campaignEconomics = [];
   next.planningIssues = [];
   delete next.planningImpact;
-  next.operations = [];
-  next.reservations = [];
-  next.campaigns = [];
+  next.reservations = next.reservations.filter(
+    (r) => committed.has(r.order) || retained.has(r.line),
+  );
+  next.campaigns = next.campaigns?.filter((c) => retained.has(c.id));
   next.reconciliation = [];
   next.campaignDispatch = [];
   next.calculatedAt = new Date().toISOString();
