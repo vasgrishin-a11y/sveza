@@ -77,7 +77,7 @@ test("Approval tracks parameter edits; all-version results use the global select
     .locator('[data-action="manage-edit"][data-id="CASE-BASE"]')
     .click();
   await page.locator('.add-rule[data-section="sales"]').click();
-  await page.locator('[name="r.0.v.price"]').fill("105");
+  await page.locator('[name$=".v.price"]').fill("105");
   await page.locator('#config-form button[type="submit"]').click();
   await expect(page.locator(".busy-curtain")).toHaveCount(0, {
     timeout: 90000,

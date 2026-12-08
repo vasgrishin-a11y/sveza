@@ -99,7 +99,7 @@ test("Unified creation, global version filter, scenario isolation, comparison an
   await page.locator('.heading-actions [data-action="config"]').click();
   await page.locator('[name="name"]').fill("Цены +5%");
   await page.locator('.add-rule[data-section="sales"]').click();
-  await page.locator('[name="r.0.v.price"]').fill("105");
+  await page.locator('[name$=".v.price"]').fill("105");
   await page.locator('button[type="submit"]').click();
   await expect(page.locator(".busy-curtain")).toHaveCount(0, {
     timeout: 90000,
