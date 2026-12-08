@@ -1,3 +1,5 @@
+import { quantityFactor } from "../model/presentation";
+import { monthlyCovered } from "../model/ibp-confirmation";
 import {
   ordersAnalytics,
   orderEconomics,
@@ -83,7 +85,24 @@ export function ordersScreen(c: Context) {
         ui.orderSource === "all" ||
         o.lines.some((l) => l.source === ui.orderSource)),
   );
-  const quick = `<section class="panel portfolio-summary"><div class="panel-head"><div><h2>Портфель заказов · ${periodLabel(ui)}</h2><p>Заказы января–марта 2027. Обязательства потребляют прогноз IBP, не добавляются поверх него. Утверждение IBP публикует квоты, но не подтверждает заявки автоматически.</p></div>${btn("Обновить портфель · +5 заявок / 4000 т", "refresh-portfolio", "outline")}${btn("+ Новый заказ", "new-order", "primary")}</div><div class="portfolio-quick">${[
+  const ibpValid =
+    !!w.approvedCalculation && w.approvedCalculation === w.calculatedAt;
+  const ibpOrders = portfolio.filter(
+    (o) => o.status !== "CANCELLED" && monthlyCovered(o) + 0.05 >= o.qty,
+  );
+  const ibpKpi = `<div class="kpis"><div class="kpi"><div class="kpi-label">Обеспечены утверждённым IBP</div><div class="kpi-value">${ibpValid ? ibpOrders.length : 0}<small>заказов</small></div><p>${ibpValid ? "Месячный объём, не обещание точной даты" : "Нет действующего утверждения IBP"}</p><p>${
+    ibpValid
+      ? fmt(
+          sum(
+            portfolio.filter((o) => o.status !== "CANCELLED"),
+            (o) =>
+              monthlyCovered(o) *
+              quantityFactor(d, o.item, ui.analyticsUnit || "M3"),
+          ),
+        )
+      : "0"
+  } ${ui.analyticsUnit === "T" ? "т" : "м³"} обеспечено, включая частичное покрытие</p></div><div class="kpi"><div class="kpi-label">Требуется решение пользователя</div><div class="kpi-value">${portfolio.filter((o) => o.reviewReasons?.length).length}</div><p>Отклонения OTIF, МД или обеспечения</p></div></div>`;
+  const quick = `<section class="panel portfolio-summary"><div class="panel-head"><div><h2>Портфель заказов · ${periodLabel(ui)}</h2><p>Заказы января–марта 2027. Обязательства потребляют прогноз IBP, не добавляются поверх него. Утверждение IBP обеспечивает объём месяца. Календарные обязательства подтверждаются отдельно через AATP.</p></div>${btn("Запустить AATP по всему портфелю", "portfolio-aatp", "primary")}${btn("Снять календарные подтверждения", "reset-calendar", "outline")}${btn("Снять все подтверждения", "reset-confirmations", "outline")}${btn("Обновить портфель · +5 заявок / 4000 т", "refresh-portfolio", "outline")}${btn("+ Новый заказ", "new-order", "primary")}</div><div class="portfolio-quick">${[
     ["all", "Все", sourced.length],
     ["otif", "✓ OTIF · прогноз", sourced.filter(ontime).length],
     [
@@ -115,7 +134,7 @@ export function ordersScreen(c: Context) {
   const attr = d.item_attributes.find((i) => i.item === order.item);
   const offer = c.offer?.orderId === order.id ? c.offer : undefined;
   const lines = active ? committed!.lines : offer?.lines || [];
-  return `<div class="orders-screen">${quick}${ordersAnalytics(c, filtered)}<details class="panel"><summary>Коммерческие квоты по площадкам и сегментам</summary><section class="quota-panel"><div class="panel-head"><div><h2>Коммерческие квоты</h2><p>Месяц отгрузки × группа × сегмент × площадка · ${esc(w.versions.at(-1)?.id || "исходная публикация CSV")}</p></div><div class="quota-summary">${badge(ui.mode === "control" ? "Эталон Д‑104" : "Версия для aATP", "green")}${btn("Параметры квот", "show-parameters", "subtle")}${btn("Все площадки", "clear-plant", "subtle")}</div></div><div class="table-wrap quota-table"><table>${th(["Площадка", "Группа", "Сегмент", "Лимит", "Занято до демо", "Заказы", "Свободно", "Ед."])}<tbody>${qs
+  return `<div class="orders-screen">${ibpKpi}${quick}${ordersAnalytics(c, filtered)}<details class="panel"><summary>Коммерческие квоты по площадкам и сегментам</summary><section class="quota-panel"><div class="panel-head"><div><h2>Коммерческие квоты</h2><p>Месяц отгрузки × группа × сегмент × площадка · ${esc(w.versions.at(-1)?.id || "исходная публикация CSV")}</p></div><div class="quota-summary">${badge(ui.mode === "control" ? "Эталон Д‑104" : "Версия для aATP", "green")}${btn("Параметры квот", "show-parameters", "subtle")}${btn("Все площадки", "clear-plant", "subtle")}</div></div><div class="table-wrap quota-table"><table>${th(["Площадка", "Группа", "Сегмент", "Лимит", "Занято до демо", "Заказы", "Свободно", "Ед."])}<tbody>${qs
     .sort(
       (a, b) =>
         (a.group === "FILM" ? -1 : 1) - (b.group === "FILM" ? -1 : 1) ||
@@ -145,11 +164,11 @@ export function ordersScreen(c: Context) {
    )
    .map(
      (o) =>
-       `<button class="order-row ${order.id === o.id ? "active" : ""}" data-action="open-order" data-id="${esc(o.id)}"><div><strong>${esc(o.id)}</strong>${badge(o.status === "CONFIRMED" ? "Подтверждён" : o.status === "CANCELLED" ? "Отменён" : o.status === "SHIPPED" ? "Отгружен" : "Заявка", o.status === "CONFIRMED" ? "green" : "")}</div><p>${esc(d.item.find((i) => i.item === o.item)?.proddescr || o.item)} <small>${esc(o.item)}</small> <span>${fmt(o.qty, 1)} ${d.item.find((i) => i.item === o.item)?.baseuom === "T" ? "т" : "м³"}</span></p><small>${esc(d.loc.find((l) => l.loc === o.customer)?.locdescr)} · ${date(o.requested)}</small><div class="order-margin">${orderMarginLabel(c, o)}</div></button>`,
+       `<button class="order-row ${o.reviewReasons?.length ? "requires-review" : ""} ${order.id === o.id ? "active" : ""}" data-action="open-order" data-id="${esc(o.id)}"><div><strong>${esc(o.id)}</strong>${badge(o.status === "CONFIRMED" ? "Подтверждён" : o.status === "CANCELLED" ? "Отменён" : o.status === "SHIPPED" ? "Отгружен" : o.reviewReasons?.length ? "Требуется решение пользователя" : "Заявка", o.status === "CONFIRMED" ? "green" : "")}</div><p>${esc(d.item.find((i) => i.item === o.item)?.proddescr || o.item)} <small>${esc(o.item)}</small> <span>${fmt(o.qty, 1)} ${d.item.find((i) => i.item === o.item)?.baseuom === "T" ? "т" : "м³"}</span></p><small>${esc(d.loc.find((l) => l.loc === o.customer)?.locdescr)} · ${date(o.requested)}</small><div class="order-margin">${orderMarginLabel(c, o)}</div></button>`,
    )
    .join("")}</section>
  <section class="panel order-card"><div class="panel-head"><div><div class="eyebrow">КАРТОЧКА КЛИЕНТСКОГО ЗАКАЗА</div><h2>${esc(order.id)} <span class="secondary">/</span> ${esc(d.item.find((i) => i.item === order.item)?.proddescr)}</h2></div>${badge(active ? (ontime(order) ? "✓ OTIF · в окне ±7 дней" : "! OTIF · вне окна / нет обеспечения") : "Черновик", active ? (ontime(order) ? "green" : "red") : "amber")}</div><div class="order-steps"><span class="done">1. Запрос</span>${icon("chevron", 12)}<span class="${offer || active ? "done" : ""}">2. Квота и наличие</span>${icon("chevron", 12)}<span class="${active ? "done" : ""}">3. Подтверждение</span>${icon("chevron", 12)}<span>4. Исполнение</span></div>
- <form id="order-form" class="order-form"><label>Номер заказа<input name="id" value="${esc(order.id)}" ${active ? "disabled" : ""} required/></label><label>Покупатель<select name="customer" ${active ? "disabled" : ""}>${d.loc
+ ${order.reviewReasons?.length ? `<div class="callout warn"><strong>Требуется решение пользователя</strong><ul>${order.reviewReasons.map((r) => `<li>${esc(r)}</li>`).join("")}</ul><p>Проверьте AATP ниже. Полное физически допустимое предложение можно принять вручную, согласовав отклонение целей.</p></div>` : ""}${order.reviewReasons?.length && order.aatpProposal ? `<section class="aatp-review"><h3>Решение по предложению AATP</h3><p>Предварительные источник и даты из пакетного расчёта. Резервы не созданы. Перед ручным подтверждением выполните повторную проверку актуальности ниже; согласование отклонения целей не отменяет физические ограничения.</p>${order.aatpProposal.lines.length ? `<div class="table-wrap"><table data-no-selection>${th(["Площадка / источник", "Объём", "Готовность", "Отгрузка", "Поставка"])}<tbody>${order.aatpProposal.lines.map((l) => `<tr><td>${esc(l.plant)} · ${l.source === "STOCK" ? "Запас" : "Производство"}</td><td>${fmt(l.qty, 1)}</td><td>${date(l.ready)}</td><td>${date(l.forecast || l.promised)}</td><td>${date(l.delivery || "")}</td></tr>`).join("")}</tbody></table></div>` : `<p>Полного физического предложения нет.</p>`}</section>` : ""}<form id="order-form" class="order-form"><label>Номер заказа<input name="id" value="${esc(order.id)}" ${active ? "disabled" : ""} required/></label><label>Покупатель<select name="customer" ${active ? "disabled" : ""}>${d.loc
    .filter(
      (l) =>
        l.loc_type === "CUSTOMER" ||
@@ -223,7 +242,7 @@ export function ordersScreen(c: Context) {
          .join("")}`
      : ""
  }
- <section class="order-economics"><h3>МД заказа · ${active ? "плановый" : "потенциальный до подтверждения"}</h3>${orderMarginLabel(c, order)}<p class="panel-note">Оценка на весь объём заказа по месячной экономике; не фактические затраты исполнения и не подтверждение покрытия.</p></section>${active ? orderEconomics(c, order) : ""}<section class="linked-campaigns"><h3>Квота IBP и связанные кампании</h3><div class="quota-details">${
+ <section class="order-economics"><h3>МД заказа · ${active ? "плановый" : "потенциальный до подтверждения"}</h3>${orderMarginLabel(c, order)}<p class="panel-note">Оценка на весь объём заказа по месячной экономике; не фактические затраты исполнения и не подтверждение покрытия.</p></section>${active ? orderEconomics(c, order) : ""}<section class="linked-campaigns"><h3>Квота IBP и связанные кампании</h3><p>Обеспечение месяца: ${ibpValid ? fmt(monthlyCovered(order), 1) : "0"} / ${fmt(order.qty, 1)} ${d.item.find((i) => i.item === order.item)?.baseuom === "T" ? "т" : "м³"} · ${ibpValid && monthlyCovered(order) + 0.05 >= order.qty ? "полное" : "частичное / не утверждено"}. ${ibpValid ? esc([...new Set((order.ibpCoverage || []).map((l) => l.planVersion || ""))].join(", ")) : ""} Это не календарное обещание.</p><div class="quota-details">${
    lines
      .map((l) => {
        const q = getQuota(

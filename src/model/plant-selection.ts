@@ -13,6 +13,22 @@ export function plantSlice(w: Workspace, plants: string[], d: Data): Workspace {
     return {
       ...p,
       selectedPlants: plants,
+      externalSupply: p.externalSupply?.filter((r) => site(r.plant)),
+      stockActions: p.stockActions
+        ?.filter((a) => loc(a.loc) || a.loc.startsWith("W_"))
+        .map((a) => {
+          if (!a.loc.startsWith("W_")) return a;
+          const share = warehouseShare(p, plants, a.loc, a.item);
+          return {
+            ...a,
+            qty: a.qty * share,
+            sold: a.sold * share,
+            writtenOff: a.writtenOff * share,
+            receipt: a.receipt * share,
+            cost: a.cost * share,
+            proceeds: a.proceeds * share,
+          };
+        }),
       replenishments: p.replenishments?.filter((r) => site(r.plant)),
       rows: p.rows.filter((r) => site(r.plant)),
       allocations,
@@ -26,6 +42,7 @@ export function plantSlice(w: Workspace, plants: string[], d: Data): Workspace {
           return {
             ...r,
             opening: r.opening * share,
+            clearance: (r.clearance || 0) * share,
             receipts: r.receipts * share,
             produced: r.produced * share,
             consumed: r.consumed * share,
@@ -46,7 +63,12 @@ export function plantSlice(w: Workspace, plants: string[], d: Data): Workspace {
     stageCampaigns: w.stageCampaigns?.filter((r) => site(r.plant)),
     reconciliation: w.reconciliation?.filter((r) => site(r.plant)),
     campaignEconomics: w.campaignEconomics?.filter((r) => site(r.plant)),
-    orders: w.orders.filter((o) => o.lines.some((l) => site(l.plant))),
+    orders: w.orders.filter(
+      (o) =>
+        o.status === "REQUEST" ||
+        o.ibpCoverage?.some((l) => site(l.plant)) ||
+        o.lines.some((l) => site(l.plant)),
+    ),
     productionOutputs: w.productionOutputs?.filter((o) => loc(o.loc)),
     supplyFlows: w.supplyFlows?.filter((o) => loc(o.loc)),
     campaignPrograms: Object.fromEntries(

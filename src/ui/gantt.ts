@@ -121,7 +121,7 @@ export function ganttScreen(c: Context) {
   const lines = w.orders
     .filter(
       (o) =>
-        o.status === "CONFIRMED" &&
+        o.status !== "CANCELLED" &&
         (ui.group === "ALL" ||
           d.item.find((i) => i.item === o.item)?.itemgroup === ui.group),
     )

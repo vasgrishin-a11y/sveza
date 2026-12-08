@@ -1,3 +1,4 @@
+import { expandedDemandData } from "./full-demand";
 import { veneerRoutes } from "./veneer-routes";
 import { calculateIBP } from "./ibp";
 import { defaults } from "./types";
@@ -173,6 +174,18 @@ export function businessData(source: Data): Data {
       })),
     );
   }
+  d.inventory_policy = d.inventory_policy.map((r, i) => {
+    const phase = (Number(r.month.slice(5)) + (i % 7)) % 3,
+      ratio = [0.75, 1, 1.25][phase];
+    return {
+      ...r,
+      norm_safety_qty: r.safety_qty,
+      norm_target_qty: r.target_qty,
+      safety_qty: String(num(r.safety_qty) * ratio),
+      target_qty: String(num(r.target_qty) * [0.85, 1, 1.15][phase]),
+      origin: "SYNTHETIC_STOCK_CASES_V14",
+    };
+  });
   const simplified = simplifyProduction(veneerRoutes(d)),
     config = {
       ...defaults("TM_RESTART"),
@@ -187,7 +200,7 @@ export function businessData(source: Data): Data {
 }
 export function configuredData(d: Data, c: Config): Data {
   if (!d.business_settings) return d;
-  d = applySettings(d, c);
+  d = expandedDemandData(applySettings(d, c), c);
   const applies = (r: Record<string, string>) =>
     (c.horizon === "year" || r.date?.startsWith(c.month)) &&
     (c.plant === "ALL" ||

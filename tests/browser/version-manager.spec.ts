@@ -16,7 +16,7 @@ test("one baseline, scoped version manager, IndexedDB restoration and merged ord
     page.locator('[name="enabledPlant"][value="TM"]'),
   ).not.toBeChecked();
   await page.locator('#config-form [name="name"]').fill("Проверка версии");
-  await expect(page.locator("#parameter-blocks fieldset")).toHaveCount(4);
+  await expect(page.locator("#parameter-blocks fieldset")).toHaveCount(0);
   await page.locator('#config-form button[type="submit"]').click();
   await expect(page.locator("#edition option")).toHaveCount(2, {
     timeout: 60000,

@@ -109,13 +109,21 @@ const definitions: Record<string, [string, string, string, number][]> = {
       100,
     ],
   ],
-  inventory: [
+  raw: [
     [
       "rawPrice",
       "Закупочная цена сырья, %",
       "Меняет стоимость сырья в BOM и маржу готового продукта.",
       100,
     ],
+    [
+      "supply",
+      "Поставки сырья, %",
+      "Доступный объём закупок выбранных материалов.",
+      100,
+    ],
+  ],
+  inventory: [
     [
       "holdingCost",
       "Ставка хранения, %",
@@ -134,19 +142,14 @@ const definitions: Record<string, [string, string, string, number][]> = {
       "Резерв, который нельзя обещать клиенту как свободный запас.",
       100,
     ],
-    [
-      "supply",
-      "Поставки сырья, %",
-      "Доступный объём закупок выбранных материалов.",
-      100,
-    ],
   ],
 };
 const titles: Record<string, string> = {
   sales: "Продажи",
   production: "Производство",
   logistics: "Логистика",
-  inventory: "Запасы и сырьё",
+  inventory: "Запасы",
+  raw: "Сырьё",
 };
 function picks(
   name: string,
@@ -154,7 +157,7 @@ function picks(
   rows: [string, string][],
   selected: string[],
 ) {
-  return `<details class="scope-pick"><summary>${esc(title)} <small>${selected.length ? selected.length + " выбрано" : "Все · " + rows.length}</small></summary><div><button type="button" class="btn subtle scope-all">Выбрать все / сбросить ограничения</button>${rows.map(([id, label]) => `<label><input type="checkbox" name="${name}" value="${esc(id)}" ${!selected.length || selected.includes(id) ? "checked" : ""}>${esc(label)}</label>`).join("")}</div></details>`;
+  return `<details class="scope-pick"><summary>${esc(title)} <small>${selected.length ? selected.length + " выбрано" : "Все · " + rows.length}</small></summary><div><button type="button" class="btn subtle scope-all">Выбрать всё</button><button type="button" class="btn subtle scope-clear">Очистить всё</button>${rows.map(([id, label]) => `<label><input type="checkbox" name="${name}" value="${esc(id)}" ${!selected.length || selected.includes(id) ? "checked" : ""}>${esc(label)}</label>`).join("")}</div></details>`;
 }
 function logisticsLanes(d: Data) {
   const groups = new Map<string, { ids: string[]; label: string }>();
@@ -199,7 +202,7 @@ function block(d: Data, r: ParameterRule, index: number) {
   const prefix = "r." + index + ".";
   const chosen = (key: string) => r[key as keyof ParameterRule] as string[];
   const items = d.item.filter(
-    (i) => r.section === "inventory" || i.itemtype === "FG",
+    (i) => ["inventory", "raw"].includes(r.section) || i.itemtype === "FG",
   );
   return `<fieldset class="scenario-block ${r.section}-block" data-rule="${index}"><legend>${titles[r.section]}</legend><input type="hidden" name="${prefix}section" value="${r.section}"><div class="rule-scope"><label>С<input type="month" name="${prefix}from" value="${r.from}" min="2027-01" max="2027-12" required></label><label>По<input type="month" name="${prefix}to" value="${r.to}" min="2027-01" max="2027-12" required></label>${picks(
     prefix + "plants",
@@ -208,7 +211,9 @@ function block(d: Data, r: ParameterRule, index: number) {
     r.plants,
   )}${picks(
     prefix + "items",
-    r.section === "inventory" ? "Материалы / продукты" : "Продукты",
+    ["inventory", "raw"].includes(r.section)
+      ? "Материалы / продукты"
+      : "Продукты",
     items.map((i) => [i.item, i.proddescr]),
     r.items,
   )}${picks(
@@ -247,12 +252,14 @@ function block(d: Data, r: ParameterRule, index: number) {
         )
       : ""
   }${
-    ["logistics", "inventory"].includes(r.section)
+    ["logistics", "inventory", "raw"].includes(r.section)
       ? picks(
           prefix + "locations",
           "Склады",
           d.loc
-            .filter((l) => l.loc.startsWith("W_") || l.loc.endsWith("_FG"))
+            .filter(
+              (l) => l.loc.startsWith("W_") || l.loc_type === "FACTORY_WH",
+            )
             .map((l) => [l.loc, l.locdescr]),
           r.locations,
         )
@@ -268,14 +275,26 @@ export function versionEditor(
   edit: boolean,
 ) {
   const settings = w.config.settings || defaultSettings();
-  const rules = settings.rules.length
-    ? settings.rules
-    : Object.keys(titles).map((section, i) => ({
-        ...emptyScope(),
-        id: String(i),
-        section: section as ParameterRule["section"],
-        values: {},
-      }));
+  const rules = settings.rules.flatMap((r) => {
+    if (
+      r.section !== "inventory" ||
+      (r.values.rawPrice === undefined && r.values.supply === undefined)
+    )
+      return [r];
+    const { rawPrice, supply, ...inventory } = r.values;
+    return [
+      { ...r, values: inventory },
+      {
+        ...r,
+        id: r.id + "-raw",
+        section: "raw" as const,
+        values: {
+          ...(rawPrice === undefined ? {} : { rawPrice }),
+          ...(supply === undefined ? {} : { supply }),
+        },
+      },
+    ];
+  });
   return `<div class="version-manager">${all.map((v) => `<div><b>${esc(v.meta?.caseName)}</b><span>${fmt(v.plan?.margin ? v.plan.margin / 1e6 : 0, 1)} млн ₽ МД</span>${btn("Изменить", "manage-edit", "outline", `data-id="${v.meta?.caseId}"`)}${btn("Пересчитать", "manage-recalculate", "outline", `data-id="${v.meta?.caseId}"`)}${btn("Удалить", "manage-delete", "subtle", `data-id="${v.meta?.caseId}"`)}</div>`).join("")}</div><form id="config-form" class="version-editor"><input type="hidden" name="edit" value="${edit ? "yes" : "no"}"><input type="hidden" name="createType" value="edition"><div class="editor-heading"><label>Название версии<input name="name" value="${esc(edit ? w.meta?.caseName : w.meta?.caseName + " · копия")}" required></label>${edit ? "" : `<label>Основа<select name="basis"><option value="copy">Копия выбранной версии</option><option value="fresh">С нуля · пустой портфель</option></select></label>`}</div><details class="availability-tree"><summary>Доступность заводов и ресурсов · по умолчанию всё, кроме Тюмени</summary>${d.loc
     .filter((l) => l.loc_type === "PLANT")
     .map(
@@ -290,7 +309,7 @@ export function versionEditor(
     )
     .join(
       "",
-    )}</details><p class="panel-note">Пустой выбор области означает «Все». Каждое правило имеет собственный период и заводы. При пересечении последнее правило заменяет значение того же параметра. Изменение снимает утверждение, но не переписывает исходные обещания.</p><div id="parameter-blocks">${rules.map((r, i) => block(d, r, i)).join("")}</div><div class="action-row">${Object.entries(
+    )}</details><p class="panel-note">«Выбрать всё» и «Очистить всё» — разные действия. Пустая обязательная область не позволяет сохранить правило. Отсутствующая карточка использует базовые параметры модели. Каждое правило имеет собственный период и заводы. При пересечении последнее правило заменяет значение того же параметра. Изменение снимает утверждение, но не переписывает исходные обещания.</p><div id="parameter-blocks">${rules.map((r, i) => block(d, r, i)).join("")}</div><div class="action-row">${Object.entries(
     titles,
   )
     .map(
@@ -342,13 +361,20 @@ export function bindVersionEditor(d: Data) {
         ),
       );
     }
-    if (el.classList.contains("scope-all")) {
+    if (
+      el.classList.contains("scope-all") ||
+      el.classList.contains("scope-clear")
+    ) {
       const scope = el.closest(".scope-pick")!;
       scope.querySelectorAll<HTMLInputElement>("input").forEach((x) => {
-        x.checked = true;
+        x.checked = el.classList.contains("scope-all");
         delete x.dataset.originalLanes;
       });
-      scope.querySelector("summary small")!.textContent = "Все";
+      scope.querySelector("summary small")!.textContent = el.classList.contains(
+        "scope-all",
+      )
+        ? "Все"
+        : "Ничего не выбрано";
     }
     if (el.classList.contains("remove-rule")) el.closest("fieldset")?.remove();
     if (el.id === "priority-add") {
@@ -370,6 +396,43 @@ export function bindVersionEditor(d: Data) {
   form.addEventListener("change", (e) => {
     const input = e.target as HTMLInputElement;
     delete input.dataset.originalLanes;
+    if (input.name === "basis") {
+      const blocks = form.querySelector("#parameter-blocks")!;
+      if (input.value === "fresh") {
+        blocks.setAttribute("data-copy", blocks.innerHTML);
+        form.dataset.copyAvailability = JSON.stringify(
+          Array.from(
+            form.querySelectorAll<HTMLInputElement>(
+              '[name="enabledPlant"],[name="enabledResource"]',
+            ),
+          ).map((x) => x.checked),
+        );
+        form.dataset.copyPriorities =
+          form.querySelector("#priority-list")!.innerHTML;
+        blocks.innerHTML = "";
+        form
+          .querySelectorAll<HTMLInputElement>('[name="enabledPlant"]')
+          .forEach((x) => {
+            x.checked = x.value !== "TM";
+          });
+        form
+          .querySelectorAll<HTMLInputElement>('[name="enabledResource"]')
+          .forEach((x) => {
+            x.checked = !x.value.startsWith("TM_");
+          });
+        form.querySelector("#priority-list")!.innerHTML = "";
+      } else if (blocks.hasAttribute("data-copy")) {
+        blocks.innerHTML = blocks.getAttribute("data-copy")!;
+        const checked = JSON.parse(form.dataset.copyAvailability || "[]");
+        form
+          .querySelectorAll<HTMLInputElement>(
+            '[name="enabledPlant"],[name="enabledResource"]',
+          )
+          .forEach((x, i) => (x.checked = checked[i] ?? x.checked));
+        form.querySelector("#priority-list")!.innerHTML =
+          form.dataset.copyPriorities || "";
+      }
+    }
     if (input.name === "enabledPlant") {
       const box = input.closest("details");
       box
@@ -380,7 +443,7 @@ export function bindVersionEditor(d: Data) {
       const n = p.querySelectorAll("input:checked").length;
       p.querySelector("summary small")!.textContent = n
         ? n + " выбрано"
-        : "Все";
+        : "Ничего не выбрано";
     });
   });
 }

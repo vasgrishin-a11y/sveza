@@ -2,10 +2,14 @@ import type { Context } from "./context";
 import { subgroup } from "../model/presentation";
 import { esc, groupNames } from "./helpers";
 /** Uses the shared SKU selection, including selections made outside inventory. */
-export function productTree(c: Context) {
+export function productTree(c: Context, allowEmpty = false) {
   const items = c.d.item.filter((i) => i.itemtype === "FG"),
     selected = new Set(
-      c.ui.items?.length ? c.ui.items : items.map((i) => i.item),
+      allowEmpty && c.ui.items !== undefined
+        ? c.ui.items
+        : c.ui.items?.length
+          ? c.ui.items
+          : items.map((i) => i.item),
     );
   const check = (ids: string[], label: string) => {
     const count = ids.filter((id) => selected.has(id)).length;

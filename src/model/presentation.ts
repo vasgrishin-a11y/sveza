@@ -27,6 +27,17 @@ export function projectPlan(d: Data, p: Plan, target: "M3" | "T"): Plan {
   });
   return {
     ...p,
+    externalSupply: p.externalSupply?.map((r) => ({
+      ...r,
+      qty: q(r.item, r.qty),
+    })),
+    stockActions: p.stockActions?.map((r) => ({
+      ...r,
+      qty: q(r.item, r.qty),
+      sold: q(r.item, r.sold),
+      writtenOff: q(r.item, r.writtenOff),
+      receipt: q(r.item, r.receipt),
+    })),
     replenishments: p.replenishments?.map((r) => ({
       ...r,
       qty: q(r.item, r.qty),
@@ -39,6 +50,8 @@ export function projectPlan(d: Data, p: Plan, target: "M3" | "T"): Plan {
       shipments: q(r.item, r.shipments),
       closing: q(r.item, r.closing),
       reference: q(r.item, r.reference),
+      externalReceipts: q(r.item, r.externalReceipts || 0),
+      clearance: q(r.item, r.clearance || 0),
     })),
     allocations: p.allocations.map(allocation),
     demand: p.demand.map((r) => ({
@@ -54,9 +67,17 @@ export function projectPlan(d: Data, p: Plan, target: "M3" | "T"): Plan {
         ...r,
         unit: convert ? target : r.unit,
         ...Object.fromEntries(
-          ["opening", "receipts", "produced", "consumed", "closing"].map(
-            (k) => [k, convert ? q(r.item, (r as any)[k]) : (r as any)[k]],
-          ),
+          [
+            "opening",
+            "receipts",
+            "produced",
+            "consumed",
+            "closing",
+            "clearance",
+          ].map((k) => [
+            k,
+            convert ? q(r.item, (r as any)[k] || 0) : (r as any)[k],
+          ]),
         ),
       };
     }),
@@ -265,6 +286,10 @@ export function presentation(
       orders: w.orders.map((o) => ({
         ...o,
         qty: o.qty * quantityFactor(d, o.item, target),
+        ibpCoverage: o.ibpCoverage?.map((l) => ({
+          ...l,
+          qty: q(o.item, l.qty),
+        })),
         lines: o.lines.map((l) => ({
           ...l,
           qty: l.qty * quantityFactor(d, o.item, target),

@@ -27,7 +27,9 @@ export function businessCalculator() {
       | "business"
       | "campaigns"
       | "campaign-command"
-      | "shortage-auto",
+      | "shortage-auto"
+      | "portfolio-aatp"
+      | "shortage-all",
     month: string,
     workspace?: Workspace,
     command?: CampaignCommand,
@@ -62,7 +64,7 @@ export function businessCalculator() {
           reject,
           timer: setTimeout(
             () => fail(new Error("Превышено время фонового расчёта")),
-            120000,
+            kind === "portfolio-aatp" ? 600000 : 180000,
           ),
         });
         worker.postMessage({ id: task, data, kind, month, workspace, command });

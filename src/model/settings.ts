@@ -13,7 +13,7 @@ export interface Scope {
 }
 export interface ParameterRule extends Scope {
   id: string;
-  section: "sales" | "production" | "logistics" | "inventory";
+  section: "sales" | "production" | "logistics" | "inventory" | "raw";
   values: Record<string, number>;
 }
 export interface VersionSettings {

@@ -1,3 +1,4 @@
+import { externalEstimate } from "./full-demand";
 import {
   sum,
   num,
@@ -122,7 +123,16 @@ export function demandPotential(d: Data, w: Workspace, r: DemandResult) {
         incremental: best.unitMargin * Math.max(0, r.requested - r.covered),
         rate: (100 * best.unitMargin) / best.price,
       }
-    : null;
+    : (() => {
+        const e = externalEstimate(d, r.item, r.customer);
+        return {
+          margin: (e.price - e.cost) * r.requested,
+          incremental:
+            (e.price - e.cost) * Math.max(0, r.requested - r.covered),
+          rate: ((e.price - e.cost) / e.price) * 100,
+          estimated: true,
+        };
+      })();
 }
 export const demandMargin = (r: DemandResult) =>
   sum(r.allocations, (a) => a.margin);

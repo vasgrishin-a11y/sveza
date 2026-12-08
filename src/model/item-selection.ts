@@ -25,6 +25,8 @@ export function itemSlice(w: Workspace, items: string[], d?: Data): Workspace {
     const relevant = new Set(details?.map((x) => x.month + "|" + x.res));
     return {
       ...p,
+      externalSupply: p.externalSupply?.filter(product),
+      stockActions: p.stockActions?.filter((r) => materialSet.has(r.item)),
       rows: p.rows.filter(product),
       allocations,
       demand: p.demand.filter(product),

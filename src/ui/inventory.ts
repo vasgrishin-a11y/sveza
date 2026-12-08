@@ -1,3 +1,4 @@
+import { inventoryMetrics } from "../model/inventory-metrics";
 import { productTree } from "./product-tree";
 import { materialStockNorm } from "../model/inventory-norm";
 import { stockIndicator } from "./variance";
@@ -49,7 +50,18 @@ export function inventoryScreen(c: Context) {
         : level === "subgroup"
           ? subgroup(d, r.item)
           : groupNames[item(r.item)?.itemgroup || ""] || "Продукция";
-  const groups = [...new Set(rows.map(name))];
+  const agingRows = rows.filter(
+    (r) => ui.agingItems === undefined || ui.agingItems.includes(r.item),
+  );
+  const groups = [...new Set(agingRows.map(name))];
+  const agingTree = productTree(
+    { ...c, ui: { ...ui, items: ui.agingItems } },
+    true,
+  )
+    .replaceAll("data-sku-set", "data-aging-set")
+    .replaceAll("data-sku=", "data-aging-sku=")
+    .replaceAll("data-product-branch", "data-aging-branch")
+    .replace("Продукция ·", "Фильтр таблицы ·");
   const u = ui.analyticsUnit === "T" ? "т" : "м³",
     months = selectedMonths(ui),
     age = inventoryAging(p);
@@ -103,7 +115,7 @@ export function inventoryScreen(c: Context) {
       all.filter((r) => r.month === m),
       (r) => r[field],
     );
-  return `<div class="panel-head"><div><h2>Запасы и покрытие</h2><p>Готовая продукция · заводы и РЦ · страховой запас входит в остаток, но не является свободным ATP. При выборе заводов доля общего запаса РЦ распределяется пропорционально их потокам за горизонт.</p></div></div>${controls}<div class="inventory-chart-pair">${chartPanel(
+  let html = `<div class="panel-head"><div><h2>Запасы и покрытие</h2><p>Готовая продукция · заводы и РЦ · страховой запас входит в остаток, но не является свободным ATP. При выборе заводов доля общего запаса РЦ распределяется пропорционально их потокам за горизонт.</p></div></div>${controls}<div class="inventory-chart-pair">${chartPanel(
     "inventory-dynamics",
     "Запас против БП",
     "Остаток на конец каждого месяца · " + u,
@@ -137,10 +149,14 @@ export function inventoryScreen(c: Context) {
       ],
       months,
     ),
-  )}${turnoverComparison(c)}</div><section class="panel inventory-aging" id="inventory-aging"><div class="panel-head"><h3>Оборачиваемость запасов и неликвиды · на конец ${month(lastPeriod(ui))}</h3></div><p class="panel-note">Учебная FIFO-оценка возраста, не подтверждённый неликвид и не списание.</p><div class="table-wrap"><table>${th(["Подгруппа", "Конечный запас · " + u, "Δ запаса к БП", "Норматив / Δ", "Оборотов / год", "Δ оборотов к БП", "DIO · дней", "Возрастная структура · " + u, "Риск"])}<tbody>${groups
+  )}${turnoverComparison(c, eligible)}</div><section class="panel inventory-aging" id="inventory-aging"><div class="panel-head"><h3>Оборачиваемость запасов и неликвиды · на конец ${month(lastPeriod(ui))}</h3></div><p class="panel-note">DIO за выбранный период = среднемесячный запас / среднесуточный расход всего периода, не среднее месячных DIO. FIFO-оценка возраста. Движения программы снижения старых запасов отражены отдельно; остатки не омолаживаются.</p><div class="aging-tree">${agingTree}<button data-action="aging-all" class="btn subtle">Выбрать всё</button><button data-action="aging-none" class="btn subtle">Очистить всё</button></div><div class="table-wrap"><table>${th(["Подгруппа", "Конечный запас · " + u, "Δ запаса к БП", "Норматив / Δ", "Оборотов / год", "Δ оборотов к БП", "DIO · дней", "Возрастная структура · " + u, "Риск"])}<tbody>${groups
     .map((g) => {
-      const rr = end.filter((r) => name(r) === g),
-        balance = rows.filter((r) => name(r) === g),
+      const rr = end.filter(
+          (r) =>
+            name(r) === g &&
+            (ui.agingItems === undefined || ui.agingItems.includes(r.item)),
+        ),
+        balance = agingRows.filter((r) => name(r) === g),
         average =
           sum(balance, (r) => (r.opening + r.closing) / 2) / months.length;
       const aging = age.filter(
@@ -163,7 +179,11 @@ export function inventoryScreen(c: Context) {
             )
           : sum(balance, (r) => r.consumed);
       const budgetRows = bp.materials.filter(
-        (r) => eligible(r) && inPeriod(r.month, ui) && name(r) === g,
+        (r) =>
+          eligible(r) &&
+          inPeriod(r.month, ui) &&
+          name(r) === g &&
+          (ui.agingItems === undefined || ui.agingItems.includes(r.item)),
       );
       const budgetEnd = sum(
         budgetRows.filter((r) => r.month === lastPeriod(ui)),
@@ -201,7 +221,7 @@ export function inventoryScreen(c: Context) {
             p.target_qty?.trim() !== "" &&
             Number.isFinite(Number(p.target_qty)),
         )
-          ? sum(policies, (p) => Number(p!.target_qty))
+          ? sum(policies, (p) => Number(p!.norm_target_qty ?? p!.target_qty))
           : null;
       const delta = total - budgetEnd,
         deltaTurnover =
@@ -258,23 +278,28 @@ export function inventoryScreen(c: Context) {
       (r) => r.obsolete * inventoryPrice(d, r.item),
     ) / 1e6,
     2,
-  )} млн ₽</p></div></div><h3>Тепловая карта покрытия · ${level === "sku" ? "SKU" : level === "location" ? "склады" : "продуктовые направления"} × месяцы</h3><p class="panel-note">Покрытие = конечный остаток / среднесуточный расход месяца. Красный — ниже 3 дней, зелёный — 3–12, янтарный — выше 12. Отсутствие расхода выделено отдельно.</p><div class="table-wrap"><table class="coverage-heatmap" data-no-selection>${th(["Разрез", ...months.map(month)])}<tbody>${groups
+  )} млн ₽</p></div></div><h3>Тепловая карта покрытия · ${level === "sku" ? "SKU" : level === "location" ? "склады" : "продуктовые направления"} × месяцы</h3><p class="panel-note">DIO = средний запас / среднесуточный расход месяца; та же формула, что в таблице оборачиваемости. Красный — ниже 3 дней, зелёный — 3–12, янтарный — выше 12. Отсутствие расхода выделено отдельно.</p><div class="table-wrap"><table class="coverage-heatmap" data-no-selection>${th(["Разрез", ...months.map(month)])}<tbody>${[
+    ...new Set(rows.map(name)),
+  ]
     .map(
       (g) =>
         `<tr><th scope="row">${esc(g)}</th>${months
           .map((m) => {
             const rr = rows.filter((r) => name(r) === g && r.month === m),
-              cons = sum(rr, (r) => r.consumed),
               closing = sum(rr, (r) => r.closing),
-              days = new Date(2027, Number(m.slice(5)), 0).getDate(),
-              v = cons ? (closing / cons) * days : null;
+              v = inventoryMetrics(
+                p,
+                rr,
+                [m],
+                echelon === "all" && location === "ALL",
+              ).dio;
             return `<td><span class="heat-cell ${v === null ? "" : v < 3 ? "low" : v > 12 ? "high" : "normal"}" title="${esc(g)} · ${month(m)} · запас ${fmt(closing)} ${u}">${v === null ? "Нет расхода" : fmt(v, 1)}</span></td>`;
           })
           .join("")}</tr>`,
     )
     .join(
       "",
-    )}</tbody></table></div><h3>Помесячный баланс и страховой запас</h3><div class="table-wrap"><table>${th(["Месяц", "Объект", "Подгруппа / SKU", "Начальный", "Поступило", "Произведено", "Расход", "Конечный, " + u, "Страховой, " + u, "Возраст >180 дней"])}<tbody>${rows
+    )}</tbody></table></div><h3>Помесячный баланс и страховой запас</h3><div class="table-wrap"><table>${th(["Месяц", "Объект", "Подгруппа / SKU", "Начальный", "Поступило", "Произведено", "Расход", "Конечный, " + u, "Страховой, " + u, "Выбытие программы", "Возраст >180 дней"])}<tbody>${rows
     .filter(
       (r) =>
         r.opening + r.receipts + r.produced + r.consumed + r.closing > 0.01,
@@ -286,11 +311,11 @@ export function inventoryScreen(c: Context) {
       const a = age.find(
         (x) => x.month === r.month && x.loc === r.loc && x.item === r.item,
       );
-      return `<tr><td>${month(r.month)}</td><td>${esc(d.loc.find((l) => l.loc === r.loc)?.locdescr || r.loc)}</td><td>${esc(subgroup(d, r.item))}<small>${esc(item(r.item)?.proddescr)}</small></td><td>${fmt(r.opening, 1)}</td><td>${fmt(r.receipts, 1)}</td><td>${fmt(r.produced, 1)}</td><td>${fmt(r.consumed, 1)}</td><td>${stockIndicator(r.closing, policy ? Number(policy.target_qty) : null, u)}</td><td>${policy ? stockIndicator(Number(policy.safety_qty), Number(policy.norm_safety_qty ?? policy.safety_qty), u) : "—"}</td><td>${fmt(a?.obsolete || 0, 1)}</td></tr>`;
+      return `<tr><td>${month(r.month)}</td><td>${esc(d.loc.find((l) => l.loc === r.loc)?.locdescr || r.loc)}</td><td>${esc(subgroup(d, r.item))}<small>${esc(item(r.item)?.proddescr)}</small></td><td>${fmt(r.opening, 1)}</td><td>${fmt(r.receipts, 1)}</td><td>${fmt(r.produced, 1)}</td><td>${fmt(r.consumed, 1)}</td><td>${stockIndicator(r.closing, policy ? Number(policy.norm_target_qty ?? policy.target_qty) : null, u)}</td><td>${policy ? stockIndicator(Number(policy.safety_qty), Number(policy.norm_safety_qty ?? policy.safety_qty), u) : "—"}</td><td>${fmt(r.clearance || 0, 1)}</td><td>${fmt(a?.obsolete || 0, 1)}</td></tr>`;
     })
     .join(
       "",
-    )}</tbody></table></div><details class="subsection"><summary>Сырьё и НЗП · материальные единицы показаны отдельно</summary><p class="panel-note">Учебный норматив по расходу следующего передела: древесина 10 дней; покупные материалы 15; полуфабрикаты 3; межоперационный НЗП 1. Цвет — отклонение, не списание. При нулевом расходе процент не рассчитывается.</p><div class="table-wrap"><table>${th(["Месяц", "Склад", "Материал", "Ед.", "Начальный", "Поступило", "Произведено", "Расход", "Конечный / норматив / Δ"])}<tbody>${p.materials
+    )}</tbody></table></div><details open class="subsection material-aging"><summary>Сырьё и НЗП · материальные единицы показаны отдельно</summary><p class="panel-note">Учебный норматив по расходу следующего передела: древесина 10 дней; покупные материалы 15; полуфабрикаты 3; межоперационный НЗП 1. Цвет — отклонение, не списание. При нулевом расходе процент не рассчитывается.</p><div class="table-wrap"><table>${th(["Месяц", "Склад", "Материал", "Ед.", "Конечный / БП", "Δ к БП", "Норматив / Δ", "Оборотов / год", "DIO · дней", "Возраст 0–90 / 91–180 / >180", "Риск"])}<tbody>${p.materials
     .filter(
       (r) =>
         inPeriod(r.month, ui) &&
@@ -299,12 +324,60 @@ export function inventoryScreen(c: Context) {
     )
     .map((r) => {
       const n = materialStockNorm(d, r);
-      return `<tr><td>${month(r.month)}</td><td>${esc(r.loc)}</td><td>${esc(item(r.item)?.proddescr || r.item)}</td><td>${esc(r.unit)}</td><td>${fmt(r.opening, 1)}</td><td>${fmt(r.receipts, 1)}</td><td>${fmt(r.produced, 1)}</td><td>${fmt(r.consumed, 1)}</td><td><span class="material-norm ${n.norm === 0 ? "no-norm" : n.delta < -0.01 ? "norm-below" : n.ratio !== null && n.ratio > 0.2 ? "norm-above" : "norm-ok"}">${fmt(r.closing, 1)} / ${fmt(n.norm, 1)}<small>Δ ${n.delta >= 0 ? "+" : ""}${fmt(n.delta, 1)} ${esc(r.unit)} · ${n.norm ? `${n.days} дн.` : "нет расхода, норматив 0"}</small></span></td></tr>`;
+      const base = bp.materials.find(
+        (x) => x.month === r.month && x.loc === r.loc && x.item === r.item,
+      )?.closing;
+      const met = inventoryMetrics(p, [r], [r.month], false),
+        aged = age.find(
+          (x) => x.month === r.month && x.loc === r.loc && x.item === r.item,
+        );
+      return `<tr><td>${month(r.month)}</td><td>${esc(r.loc)}</td><td>${esc(item(r.item)?.proddescr || r.item)}</td><td>${esc(r.unit)}</td><td>${fmt(r.closing, 1)}<small>БП ${base === undefined ? "—" : fmt(base, 1)}</small></td><td>${base === undefined ? "Нет базы" : (r.closing - base >= 0 ? "+" : "") + fmt(r.closing - base, 1)}</td><td><span class="material-norm">${stockIndicator(r.closing, n.norm, r.unit)}<small>Δ ${n.delta >= 0 ? "+" : ""}${fmt(n.delta, 1)} ${esc(r.unit)}</small></span></td><td>${met.turnover === null ? "—" : fmt(met.turnover, 1)}</td><td>${met.dio === null ? "Нет расхода" : fmt(met.dio, 1)}</td><td>${fmt(aged?.fresh || 0, 1)} / ${fmt(aged?.slow || 0, 1)} / ${fmt(aged?.obsolete || 0, 1)}</td><td>${aged?.obsolete ? "Возраст >180 дней" : n.delta < 0 ? "Ниже нормы" : "В пределах / выше нормы"}</td></tr>`;
     })
     .join("")}</tbody></table></div></details>`;
+  const kpiStart = html.indexOf('<div class="kpis">'),
+    heatStart = html.indexOf("<h3>Тепловая карта"),
+    balanceStart = html.indexOf("<h3>Помесячный баланс"),
+    agingStart = html.indexOf('<section class="panel inventory-aging"'),
+    chartsStart = html.indexOf('<div class="inventory-chart-pair">');
+  const kpis = html.slice(kpiStart, heatStart),
+    heat = html.slice(heatStart, balanceStart),
+    aging = html.slice(agingStart, kpiStart);
+  html =
+    html.slice(0, chartsStart) +
+    kpis +
+    html.slice(chartsStart, agingStart) +
+    heat +
+    aging +
+    html.slice(balanceStart);
+  const actions = (p.stockActions || []).filter(
+    (a) =>
+      inPeriod(a.month, ui) &&
+      eligible({
+        ...a,
+        unit: u,
+        opening: 0,
+        receipts: 0,
+        produced: 0,
+        consumed: 0,
+        closing: 0,
+      }),
+  );
+  const ledger = actions.length
+    ? `<details class="subsection stock-program"><summary>Программа снижения старых запасов · движения и экономика</summary><p>Учебная программа: 60% выбывающего объёма реализуется по 70% балансовой стоимости, 40% списывается. Пополнение до целевого остатка с апреля — отдельная внешняя закупка. Эти потоки не являются клиентскими заказами и не увеличивают их покрытие.</p><p>Выручка от уценки ${fmt(sum(actions, (a) => a.proceeds) / 1e6, 2)} млн ₽; балансовые потери и закупки ${fmt(sum(actions, (a) => a.cost) / 1e6, 2)} млн ₽. Показаны отдельно от МД клиентских заказов.</p><div class="table-wrap"><table>${th(["Месяц", "Объект / SKU", "Продано", "Списано", "Внешнее пополнение", "Выручка, млн ₽", "Балансовая стоимость выбытия + закупки, млн ₽"])}<tbody>${actions.map((a) => `<tr><td>${month(a.month)}</td><td>${esc(a.loc)} / ${esc(a.item)}</td><td>${fmt(a.sold, 1)}</td><td>${fmt(a.writtenOff, 1)}</td><td>${fmt(a.receipt, 1)}</td><td>${fmt(a.proceeds / 1e6, 3)}</td><td>${fmt(a.cost / 1e6, 3)}</td></tr>`).join("")}</tbody></table></div></details>`
+    : "";
+  html = html.replace(
+    "<h3>Помесячный баланс",
+    ledger + "<h3>Помесячный баланс",
+  );
+  return html;
 }
 
-function turnoverComparison(c: Context) {
+function turnoverComparison(
+  c: Context,
+  materialEligible: (
+    r: NonNullable<Context["w"]["plan"]>["materials"][number],
+  ) => boolean,
+) {
   const { d, w, ui } = c,
     year = ui.turnoverYear || "2027";
   const eligible = (r: { item: string; plant: string }) =>
@@ -315,6 +388,11 @@ function turnoverComparison(c: Context) {
       d.item.find((i) => i.item === r.item)?.itemgroup === ui.group);
   const historical = (table: string) =>
     Array.from({ length: 12 }, (_, i) => {
+      if (
+        (ui.stockEchelon || "all") !== "all" ||
+        (ui.stockLocation || "ALL") !== "ALL"
+      )
+        return null;
       const m = year + "-" + String(i + 1).padStart(2, "0"),
         rows = d[table].filter((r) => r.month === m && eligible(r as any));
       const avg = sum(rows, (r) => (Number(r.opening) + Number(r.closing)) / 2),
@@ -323,36 +401,24 @@ function turnoverComparison(c: Context) {
         ? ((flow / avg) * 365) / new Date(Number(year), i + 1, 0).getDate()
         : null;
     });
-  const planned = Array.from({ length: 12 }, (_, i) => {
-    const rows = w.plan!.rows.filter(
-      (r) =>
-        r.month === `2027-${String(i + 1).padStart(2, "0")}` && eligible(r),
-    );
-    const avg = sum(rows, (r) => (r.opening + r.closing) / 2),
-      flow = sum(rows, (r) => r.shipments);
-    return avg > 0
-      ? ((flow / avg) * 365) / new Date(2027, i + 1, 0).getDate()
-      : null;
-  });
+  const metric = (plan: NonNullable<Context["w"]["plan"]>, m: string) =>
+    inventoryMetrics(
+      plan,
+      plan.materials.filter(materialEligible),
+      [m],
+      (ui.stockEchelon || "all") === "all" &&
+        (ui.stockLocation || "ALL") === "ALL",
+    ).turnover;
+  const planned = Array.from({ length: 12 }, (_, i) =>
+    metric(w.plan!, `2027-${String(i + 1).padStart(2, "0")}`),
+  );
   const bp =
     year === "2026"
       ? historical("historical_budget")
-      : Array.from({ length: 12 }, (_, i) => {
-          const rows = d.business_plan.filter(
-            (r) =>
-              r.month === `2027-${String(i + 1).padStart(2, "0")}` &&
-              eligible(r as any),
-          );
-          const avg = sum(
-              rows,
-              (r) => (Number(r.opening) + Number(r.closing)) / 2,
-            ),
-            flow = sum(rows, (r) => Number(r.shipments));
-          return avg > 0
-            ? ((flow / avg) * 365) / new Date(2027, i + 1, 0).getDate()
-            : null;
-        });
-  return `<section class="panel turnover-comparison"><div class="panel-head"><div><h3>Оборачиваемость по месяцам · ${year}</h3><p>Отгрузка / средний запас × 365 / дни месяца. Учебные данные; нулевой запас — нет значения.</p></div><label>Сравнение<select id="turnover-year"><option value="2027" ${year === "2027" ? "selected" : ""}>2027 · план / БП</option><option value="2026" ${year === "2026" ? "selected" : ""}>2026 · учебный факт / БП</option></select></label></div>${monthlyChart(
+      : Array.from({ length: 12 }, (_, i) =>
+          metric(budgetPlan(d)!, `2027-${String(i + 1).padStart(2, "0")}`),
+        );
+  return `<section class="panel turnover-comparison"><div class="panel-head"><div><h3>Оборачиваемость по месяцам · ${year}</h3><p>Расход выбранных объектов / средний запас × 365 / дни месяца. Учебные данные; нулевой запас — нет значения. ${year === "2026" && ((ui.stockEchelon || "all") !== "all" || (ui.stockLocation || "ALL") !== "ALL") ? "За 2026 нет детализации по объектам; значения не подменяются общесетевыми." : ""}</p></div><label>Сравнение<select id="turnover-year"><option value="2027" ${year === "2027" ? "selected" : ""}>2027 · план / БП</option><option value="2026" ${year === "2026" ? "selected" : ""}>2026 · учебный факт / БП</option></select></label></div>${monthlyChart(
     "monthly-turnover",
     "Оборачиваемость " + year,
     "оборотов/год",

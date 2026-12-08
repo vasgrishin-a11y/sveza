@@ -6493,3 +6493,58 @@ tr:hover td.frozen-column {
     margin-inline: 16px;
   }
 }
+/* V14: clear two-level commitment states and compact campaign criteria. */
+.sequence-kpis {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 0 24px 16px;
+}
+.sequence-kpis > div {
+  display: grid;
+  gap: 5px;
+  padding: 10px 14px;
+  border: 1px solid #e0e7f1;
+  border-radius: 7px;
+  min-width: 210px;
+  background: #f7f9fd;
+}
+.sequence-kpis small {
+  color: #526782;
+  font-size: 11px;
+}
+.sequence-kpis b {
+  font-size: 20px;
+  color: #19375e;
+}
+.requires-review,
+.requires-review > td {
+  background: #fff3d7 !important;
+}
+.order-row.requires-review {
+  border-left: 4px solid #c98b24;
+}
+.aging-tree {
+  padding: 0 24px 14px;
+}
+.aging-tree .product-tree {
+  margin: 0 0 10px;
+}
+.inventory-controls {
+  padding-inline: 24px;
+}
+.stock-program {
+  padding: 16px 24px;
+  background: #f6f9fc;
+}
+.stock-program p {
+  font-size: 12px;
+  line-height: 1.7;
+}
+@media (max-width: 900px) {
+  .sequence-kpis,
+  .aging-tree,
+  .inventory-controls {
+    padding-inline: 16px;
+  }
+}
