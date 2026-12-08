@@ -10,7 +10,7 @@ import { esc, fmt, date, th, badge, month, groupNames } from "./helpers";
 export function obligationsTable(c: Context, orders: Order[]) {
   const { d } = c;
   const loc = (id: string) => d.loc.find((l) => l.loc === id)?.locdescr || id;
-  return `<div class="table-wrap obligations-table"><table data-no-selection>${th(["Заказ / клиент", "Продукт", "Кол-во, т", "МД заказа, млн ₽", "Требуемая поставка", "Обеспечение", "Производство → отгрузка → поставка", "OTIF / отклонение", "Статус"])}<tbody>${
+  return `<div class="table-wrap obligations-table"><table data-no-selection>${th(["Заказ / клиент", "Продукт", "Кол-во, т", "МД заказа, млн ₽", "Запрошенная дата клиента", "Обеспечение", "Производство → отгрузка → поставка", "OTIF / отклонение", "Статус"])}<tbody>${
     orders
       .map((o) => {
         const s = orderOTIF(d, o),

@@ -1,3 +1,4 @@
+import { seedBaselineReview } from "./ibp-review";
 import { monthlyOrderCoverage } from "./ibp-confirmation";
 import {
   type Data,
@@ -832,6 +833,7 @@ export function publishPlan(
       ...l,
       planVersion: version,
     }));
+  seedBaselineReview(d, next);
   next.revision++;
   next.journal.push({
     date: v.approvedAt,

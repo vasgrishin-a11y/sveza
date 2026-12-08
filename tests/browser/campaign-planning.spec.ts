@@ -50,6 +50,12 @@ test("Formation registry is single-plant without legacy controls; campaign → f
   // Both colour modes and selected/dimmed campaigns must retain readable text.
   for (const mode of ["recipe", "product"]) {
     await page.locator("#campaign-color").selectOption(mode);
+    await expect(page.locator(".sequence-block.chain-dimmed")).toHaveCount(0);
+    const legendPanel = page
+      .locator(".sequence-panel")
+      .filter({ has: page.locator("[data-sequence-legend]:nth-of-type(3)") })
+      .first();
+    await legendPanel.locator("[data-sequence-legend]").first().click();
     const muted = page.locator(
       ".sequence-block.chain-dimmed,.sequence-block.legend-dimmed",
     );

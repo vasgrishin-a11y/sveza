@@ -29,3 +29,7 @@ export function inventoryMetrics(
     turnover: average > 0 ? ((flow / average) * 365) / days : null,
   };
 }
+
+/** Shared exact legend boundaries; missing flow is not a coverage band. */
+export const coverageBand = (dio: number | null) =>
+  dio === null ? "" : dio < 3 ? "low" : dio > 12 ? "high" : "normal";
