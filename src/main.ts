@@ -1,3 +1,4 @@
+import { resourceRunCard } from "./ui/campaign-sequences";
 import { hasCampaigns } from "./model/processes";
 import { processRecipe } from "./model/technology";
 import { TECHNOLOGY_REVISION } from "./model/processes";
@@ -1175,6 +1176,30 @@ async function action(a: string, id: string) {
     render();
     return;
   }
+  if (a === "resource-run") {
+    const [pool, month, index] = id.split("|");
+    modalOpen(
+      "Ресурсная кампания",
+      resourceRunCard(context(), pool, month, Number(index)),
+      true,
+    );
+    return;
+  }
+  if (a === "gantt-table-order") {
+    ui.ganttSelected =
+      ui.ganttSelected?.length === 1 && ui.ganttSelected[0] === id ? [] : [id];
+    ui.ganttLinks = true;
+    ui.ganttPools = [];
+    ui.ganttCollapsed = [];
+    if (ui.ganttSelected.length) {
+      ui.ganttStart = ui.month + "-01";
+      ui.ganttHour = 0;
+      ui.ganttDays = 31;
+    }
+    persist();
+    render();
+    return;
+  }
   if (a === "gantt-order") {
     const selected = ui.ganttSelected || [];
     ui.ganttSelected = selected.includes(id)
@@ -1503,7 +1528,9 @@ document.addEventListener("keydown", (e) => {
   }
   if (
     (e.key === "Enter" || e.key === " ") &&
-    (e.target as Element).matches('[role="button"][data-action]')
+    (e.target as Element).matches(
+      '[role="button"][data-action], [data-gantt-order-row]',
+    )
   ) {
     e.preventDefault();
     const t = e.target as HTMLElement;
@@ -2032,7 +2059,10 @@ document.addEventListener("click", (e) => {
     .forEach((el) =>
       el.classList.toggle(
         "legend-dimmed",
-        !!selected.size && !selected.has(el.dataset.sequenceItem),
+        !!selected.size &&
+          !(el.dataset.sequenceItems || el.dataset.sequenceItem || "")
+            .split("|")
+            .some((item) => selected.has(item)),
       ),
     );
 });

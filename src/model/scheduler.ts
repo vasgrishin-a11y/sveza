@@ -1,3 +1,4 @@
+import { resourceRunLimit } from "./resource-campaigns";
 import { concreteLineCount, concreteLineWindow } from "./line-calendar";
 import { hasCampaigns } from "./processes";
 import { processRecipe, processSetupPolicy } from "./technology";
@@ -364,6 +365,7 @@ export function scheduleBatch(input: SchedulingInput): {
           res: string;
           transition: number;
           cost: number;
+          runStart: boolean;
         }
       | undefined;
     for (let line = 1; line <= n; line++) {
@@ -408,7 +410,21 @@ export function scheduleBatch(input: SchedulingInput): {
             const next = lineOps.find(
               (o) => Date.parse(o.start + "Z") >= cursor,
             );
-            const same = previous?.family === operationFamily;
+            let runQty = 0;
+            if (previous && previous.family === operationFamily) {
+              for (let i = lineOps.indexOf(previous); i >= 0; i--) {
+                const op = lineOps[i];
+                if (op.family !== operationFamily) break;
+                runQty += op.qty;
+                if (op.resourceRunStart || op.setup > 0) break;
+              }
+            }
+            const cap = resourceRunLimit(d, r.res).max;
+            if (input.planning && volume > cap + 1e-6)
+              throw new Error(`Превышен максимум ресурсной кампании ${r.res}`);
+            const same =
+              previous?.family === operationFamily &&
+              runQty + volume <= cap + 1e-6;
             const transition =
               input.planning && hasCampaigns(r.res)
                 ? same
@@ -423,8 +439,27 @@ export function scheduleBatch(input: SchedulingInput): {
               next && operationFamily !== next.family && hasCampaigns(r.res)
                 ? (next.baseSetupHours ?? baseSetup) + policy.change * factor
                 : 0;
+            let followingQty = 0;
+            if (
+              next &&
+              next.family === operationFamily &&
+              !next.setup &&
+              !next.resourceRunStart
+            ) {
+              for (let i = lineOps.indexOf(next); i < lineOps.length; i++) {
+                const op = lineOps[i];
+                if (
+                  op.family !== operationFamily ||
+                  op.resourceRunStart ||
+                  op.setup > 0
+                )
+                  break;
+                followingQty += op.qty;
+              }
+            }
             const protectsNext =
-              !next || (next.transitionHours || 0) + 1e-6 >= nextRequired;
+              (!next || (next.transitionHours || 0) + 1e-6 >= nextRequired) &&
+              followingQty + (same ? runQty : 0) + volume <= cap + 1e-6;
             if (cursor + actualDuration <= gapEnd + 1 && protectsNext) {
               if (
                 !best ||
@@ -438,6 +473,7 @@ export function scheduleBatch(input: SchedulingInput): {
                   res,
                   transition,
                   cost: transition * policy.cost,
+                  runStart: !!input.planning && hasCampaigns(r.res) && !same,
                 };
               break;
             }
@@ -467,6 +503,7 @@ export function scheduleBatch(input: SchedulingInput): {
       input: inputLabel,
       sourceRows: r.source_rows,
       baseSetupHours: baseSetup,
+      resourceRunStart: best.runStart,
       setup: setup + best.transition,
       transitionHours: best.transition,
       transitionCost: best.cost,
@@ -522,13 +559,20 @@ export function scheduleBatch(input: SchedulingInput): {
       if (result.predecessor) materialPred = result.predecessor;
     }
     const v = c.versions.get(source.prodsource)!;
-    const max = num(v.prodvermaxlotsize) || volume;
-    const count = Math.ceil((volume - EPS) / max);
+    const max = Math.min(
+      num(v.prodvermaxlotsize) || volume,
+      ...(c.ops.get(v.routing) || []).map(
+        (r) => resourceRunLimit(d, r.res).max,
+      ),
+    );
+    const lotMax = Math.floor((max + EPS) / increment) * increment;
+    if (lotMax <= 0)
+      throw new Error(`Максимум партии меньше дискретности ${source.item}`);
+    const count = Math.ceil((volume - EPS) / lotMax);
     let end = at,
       last = "";
     for (let lot = 0; lot < count; lot++) {
-      const base = Math.ceil(volume / count / increment) * increment;
-      const q = lot === count - 1 ? volume - base * (count - 1) : base;
+      const q = Math.min(lotMax, volume - lot * lotMax);
       let prev = materialPred,
         lt = at;
       for (const r of c.ops.get(v.routing) || []) {

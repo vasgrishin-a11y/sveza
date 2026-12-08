@@ -63,7 +63,7 @@ export function campaignDashboard(c: Context) {
         ),
     }))
     .filter((r) => r.left > 0.011);
-  return `<div class="kpis campaign-kpis">${kpi("Общий объём производства", total, u, "Выпуск IBP выбранного периода")}${kpi("Сформировано в кампании", formed, u, cc.length + " производственных кампаний")}${kpi("Не сформировано", unformed, u, fmt(total ? (100 * unformed) / total : 0, 2) + "% · остатки ниже минимума / кратности запуска")}${kpi("Загрузка ключевых ресурсов", sum(loads, (l) => l.available) ? (100 * sum(loads, (l) => l.used)) / sum(loads, (l) => l.available) : 0, "%", "Не ограничивается 100% в отображении; считается по часам")}</div><section class="panel"><div class="panel-head"><div><h2>Формирование производственных кампаний</h2><p>Общий выпуск = сформировано + не сформировано. Формирование выполняется при расчёте версии. Это ещё не размещение в Ганте и не подтверждение исполнимости.</p></div></div><div class="material-ribbon">${[
+  return `<div class="action-row campaign-controls"><label>Завод<select id="campaign-plant">${plants.map((p) => `<option value="${p.loc}" ${p.loc === current ? "selected" : ""}>${esc(p.locdescr)}</option>`).join("")}</select></label>${btn("Открыть Гант", "campaign-gantt", "outline", `data-id="${current}"`)}</div><div class="kpis campaign-kpis">${kpi("Общий объём производства", total, u, "Выпуск IBP выбранного периода")}${kpi("Сформировано в кампании", formed, u, cc.length + " производственных кампаний")}${kpi("Не сформировано", unformed, u, fmt(total ? (100 * unformed) / total : 0, 2) + "% · остатки ниже минимума / кратности запуска")}${kpi("Загрузка ключевых ресурсов", sum(loads, (l) => l.available) ? (100 * sum(loads, (l) => l.used)) / sum(loads, (l) => l.available) : 0, "%", "Не ограничивается 100% в отображении; считается по часам")}</div><section class="panel"><div class="panel-head"><div><h2>Формирование производственных кампаний</h2><p>Общий выпуск = сформировано + не сформировано. Формирование выполняется при расчёте версии. Это ещё не размещение в Ганте и не подтверждение исполнимости.</p></div></div><div class="material-ribbon">${[
     ["Выпуск IBP", total],
     ["В кампаниях", formed],
     ["Остаток к формированию", unformed],
@@ -92,5 +92,5 @@ export function campaignDashboard(c: Context) {
     })
     .join(
       "",
-    )}</div></section><section class="panel campaign-controls"><div class="panel-head"><h2>Кампании по переделам</h2><label>Завод<select id="campaign-plant">${plants.map((p) => `<option value="${p.loc}" ${p.loc === current ? "selected" : ""}>${esc(p.locdescr)}</option>`).join("")}</select></label>${btn("Открыть Гант", "campaign-gantt", "outline", `data-id="${current}"`)}</div></section>${campaignSequences(c, current, selectedMonths(ui))}`;
+    )}</div></section>${campaignSequences(c, current, selectedMonths(ui))}`;
 }

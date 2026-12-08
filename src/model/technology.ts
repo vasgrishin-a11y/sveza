@@ -108,6 +108,7 @@ export function checkSetupTransitions(
   const issues: string[] = [];
   for (const rows of by.values()) {
     rows.sort((a, b) => a.start.localeCompare(b.start));
+    let runQty = 0;
     for (let i = 0; i < rows.length; i++) {
       const op = rows[i],
         previous = rows[i - 1];
@@ -121,8 +122,20 @@ export function checkSetupTransitions(
               item: op.item,
             })
           : 1;
+      const cap =
+        num(
+          d.process_policy?.find((r) => r.process === processGroup(op.pool)[0])
+            ?.max_run_qty,
+        ) || Infinity;
+      const needsService =
+        previous?.family === op.family && runQty + op.qty > cap + 1e-6;
+      if (previous?.family !== op.family || op.resourceRunStart || op.setup > 0)
+        runQty = 0;
+      runQty += op.qty;
+      if (runQty > cap + 1e-6)
+        issues.push(`Максимум ресурсной кампании ${op.res}: ${op.id}`);
       const required =
-        previous?.family === op.family
+        previous?.family === op.family && !needsService
           ? 0
           : (op.baseSetupHours || 0) + (previous ? p.change : p.start) * factor;
       if (op.setup + 1e-6 < required)

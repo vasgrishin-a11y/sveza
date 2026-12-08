@@ -230,6 +230,8 @@ test("V12: finite scheduler inserts in real gaps and refuses insertion that inva
     end: "2027-01-01T06:00",
     family: processRecipe(x, "KS_PRESS", "FSF").key,
     transitionHours: 0,
+    qty: 2,
+    setup: 0,
   } as Operation;
   const same = scheduleBatch({ ...base, existing: [prior] });
   assert.equal(same.operations[0].start, "2027-01-01T00:00");
@@ -383,4 +385,39 @@ test("V12: compatible transfer lots do not repeat the route base setup on each l
       Date.parse(next.operations[0].start + "Z"),
     3600000,
   );
+});
+
+test("V13: native resource maximum splits transfer lots and reserves same-recipe service", () => {
+  const { x, order } = fixture();
+  x.process_policy.find((r) => r.process === "PRESS")!.max_run_qty = "2";
+  const v = x.production_version.find((r) => r.prodsource === "KS_FSF_A")!;
+  v.qty_increment = ".1";
+  v.prodverminlotsize = "0";
+  v.prodvermaxlotsize = "100";
+  x.routing_operation.find((r) => r.routing === v.routing)!.duration = ".1";
+  const result = scheduleBatch({
+    d: x,
+    order,
+    scenario: "TM_RESTART",
+    mode: "network",
+    plant: "KS",
+    qty: 5,
+    batch: "CAP",
+    earliest: "2027-01-01",
+    forceProduction: true,
+    reservations: [],
+    downs: [],
+    existing: [],
+    config: { ...defaults("TM_RESTART"), demoRevision: 9 },
+    planning: { id: "CAP", family: "F", source: "KS_FSF_A" },
+  });
+  assert.deepEqual(
+    result.operations.map((o) => o.qty),
+    [2, 2, 1],
+  );
+  assert.deepEqual(
+    result.operations.map((o) => o.setup),
+    [0.1, 0.25, 0.25],
+  );
+  assert.deepEqual(checkSchedule(result.operations, []), []);
 });

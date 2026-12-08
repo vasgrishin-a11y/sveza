@@ -6074,3 +6074,422 @@ tr:hover td.frozen-column {
   padding: 7px 5px;
   white-space: nowrap;
 }
+
+/* V13 — shared chart gutters, capacity semantics and focused Gantt controls. */
+.chain-heading {
+  padding-inline: 24px;
+}
+.chain-heading + .panel-note {
+  padding-inline: 24px;
+}
+.panel > :is(h2, h3, h4, .eyebrow, .chart-legend, .panel-note),
+.analytics-panel > .chart-legend {
+  padding-inline: 24px;
+  box-sizing: border-box;
+}
+.panel > .panel-head {
+  padding-left: 24px;
+  padding-right: 24px;
+}
+.panel
+  > :is(
+    .monthly-chart,
+    .month-axis,
+    .chart-data,
+    .campaign-machine,
+    .flow-legend
+  ) {
+  margin-left: 24px;
+  margin-right: 24px;
+}
+.inventory-chart-pair {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 20px;
+  align-items: stretch;
+  margin-block: 20px;
+}
+.inventory-chart-pair > .panel {
+  min-width: 0;
+  margin: 0;
+}
+.inventory-aging {
+  width: 100%;
+  margin-block: 20px;
+}
+.inventory-aging table {
+  min-width: 1120px;
+  width: 100%;
+}
+.inventory-aging td {
+  vertical-align: middle;
+}
+.inventory-aging th[scope="row"] {
+  min-width: 170px;
+}
+.inventory-aging td small {
+  display: block;
+  margin-top: 5px;
+  color: #526782;
+}
+.inventory-aging .norm-indicator {
+  min-width: 145px;
+}
+.variance-pill,
+.risk-badge {
+  display: inline-block;
+  padding: 5px 8px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 650;
+}
+.variance-pill.delta-up {
+  background: #fff1d6;
+  color: #805000;
+}
+.variance-pill.delta-down {
+  background: #e7eefb;
+  color: #254e8c;
+}
+.variance-pill.delta-flat {
+  background: #edf2f6;
+  color: #44556a;
+}
+.risk-badge.risk-high {
+  background: #ffe3e8;
+  color: #9b243a;
+}
+.risk-badge.risk-watch {
+  background: #fff0cc;
+  color: #7a4c00;
+}
+.risk-badge.risk-ok {
+  background: #dff3e9;
+  color: #12643d;
+}
+.inventory-aging tr.risk-high > th[scope="row"] {
+  border-left: 4px solid #c63b59;
+}
+.inventory-aging tr.risk-watch > th[scope="row"] {
+  border-left: 4px solid #d19828;
+}
+.inventory-aging tr.risk-ok > th[scope="row"] {
+  border-left: 4px solid #198464;
+}
+.age-composition {
+  height: 12px;
+  display: flex;
+  overflow: hidden;
+  background: #edf2f6;
+  border-radius: 6px;
+  min-width: 180px;
+}
+.age-composition i {
+  display: block;
+  height: 100%;
+}
+.age-composition .fresh {
+  background: #24967b;
+}
+.age-composition .slow {
+  background: #d9a239;
+}
+.age-composition .obsolete {
+  background: #c74666;
+}
+.age-fresh {
+  color: #14765d;
+}
+.age-slow {
+  color: #8a5e00;
+}
+.age-obsolete {
+  color: #a82e4c;
+}
+.campaign-controls {
+  padding: 12px 0 18px;
+  justify-content: flex-end;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.sequence-panel .campaign-month {
+  grid-template-columns: 54px minmax(0, 1fr);
+  gap: 8px 14px;
+  padding: 12px 0;
+  cursor: default;
+}
+.capacity-caption {
+  grid-column: 2;
+  line-height: 1.6;
+}
+.capacity-caption.overload {
+  color: #b12643;
+}
+.campaign-month .timeline {
+  height: 30px;
+  background: #eef3f6;
+  border: 1px solid #a8b8c9;
+  overflow: visible;
+  border-radius: 4px;
+  isolation: isolate;
+}
+.capacity-track-wrap {
+  min-width: 0;
+  padding-right: 3px;
+}
+.campaign-month .sequence-block {
+  font-size: 10px;
+  color: white;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  line-height: 28px;
+  text-align: left;
+  border-radius: 3px;
+  padding: 0 2px;
+  box-sizing: border-box;
+}
+.campaign-month .sequence-setup {
+  display: block;
+  flex: 0 0 auto;
+  height: 100%;
+  background: repeating-linear-gradient(135deg, #a75a10 0 3px, #f2bd69 3px 6px);
+}
+.sequence-reserve {
+  display: block;
+  flex: 0 0 auto;
+  background: repeating-linear-gradient(
+    135deg,
+    #e9f0f4 0 5px,
+    #f8fafc 5px 10px
+  );
+}
+.campaign-month .timeline .capacity-end {
+  position: absolute;
+  top: -4px;
+  bottom: -4px;
+  width: 2px;
+  height: auto;
+  background: #263d5d;
+  z-index: 2;
+  transform: translateX(-2px);
+  border: 0;
+}
+.sequence-scale-key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 20px;
+  padding: 0 24px 20px;
+  font-size: 11px;
+  color: #526782;
+  line-height: 1.6;
+}
+.sequence-scale-key span {
+  display: inline-flex;
+  gap: 7px;
+  align-items: center;
+}
+.sequence-scale-key i {
+  width: 14px;
+  height: 10px;
+  flex-shrink: 0;
+}
+.setup-key {
+  background: #c08028;
+}
+.reserve-key {
+  background: #e3ecf2;
+  border: 1px solid #a8b8c9;
+}
+.gantt-panel .gantt-toolbar {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  padding: 0 24px 12px;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.gantt-filters {
+  position: relative;
+  font-size: 12px;
+  max-width: 100%;
+}
+.gantt-filters > summary {
+  padding: 10px 14px;
+  border: 1px solid #c7d2e4;
+  border-radius: 6px;
+  cursor: pointer;
+  list-style-position: inside;
+}
+.gantt-filters[open] {
+  flex-basis: 100%;
+  padding-bottom: 12px;
+}
+.gantt-filters .chip-list {
+  max-height: 150px;
+  overflow: auto;
+}
+.gantt-header {
+  position: sticky;
+  top: 0;
+  z-index: 12;
+  background: #f4f6fa;
+  box-shadow: 0 1px 0 #c9d4e2;
+}
+.gantt-header .gantt-label {
+  z-index: 14;
+  background: #f4f6fa;
+  position: sticky;
+  left: 0;
+}
+.gantt-op.dimmed,
+.gantt-op.dimmed.mint {
+  opacity: 1;
+  background: #d6dde5 !important;
+  color: #536174 !important;
+  border-color: #c3ccd6 !important;
+  box-shadow: none;
+  filter: none;
+}
+.gantt-op.selected {
+  z-index: 5;
+  outline: 2px solid #244ac4;
+  outline-offset: 1px;
+}
+.gantt-order-table tr[data-gantt-order-row] {
+  cursor: pointer;
+}
+.gantt-order-table tr.gantt-order-selected > td {
+  background: #e8efff;
+}
+.gantt-order-table [data-gantt-order-check] {
+  margin-right: 10px;
+  accent-color: #4769ff;
+  cursor: pointer;
+}
+.gantt-order-table tr:focus-visible {
+  outline: 2px solid #4769ff;
+  outline-offset: -2px;
+}
+@media (max-width: 900px) {
+  .inventory-chart-pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .chain-heading,
+  .panel > .panel-head {
+    padding-inline: 16px;
+  }
+  .sequence-scale-key {
+    padding-inline: 16px;
+  }
+}
+/* Plot and graph canvases use the same gutter as their headings/legends. */
+.analytics-panel > .executive-chart {
+  padding-inline: 24px;
+  box-sizing: border-box;
+}
+#sveza-chain {
+  padding: 0 24px 24px;
+  box-sizing: border-box;
+}
+@media (max-width: 900px) {
+  .analytics-panel > .executive-chart {
+    padding-inline: 16px;
+  }
+  #sveza-chain {
+    padding-inline: 16px;
+  }
+  .panel > :is(h2, h3, h4, .eyebrow, .chart-legend, .panel-note),
+  .analytics-panel > .chart-legend {
+    padding-inline: 16px;
+  }
+  .panel
+    > :is(
+      .monthly-chart,
+      .month-axis,
+      .chart-data,
+      .campaign-machine,
+      .flow-legend
+    ) {
+    margin-inline: 16px;
+  }
+}
+.capacity-track-wrap {
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+.capacity-track-wrap .timeline {
+  max-width: none;
+}
+.gantt-setup {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: #bc7d24;
+  border-right: 1px solid #fff9;
+  pointer-events: none;
+}
+.gantt-op > span {
+  position: relative;
+  z-index: 1;
+}
+.gantt-op.dimmed .gantt-setup {
+  background: #b8c1cd;
+  border-color: #cbd3dc;
+}
+.gantt-conflicts {
+  position: relative;
+  margin-top: 8px;
+  font-size: 12px;
+}
+.gantt-conflicts summary {
+  display: inline-block;
+  padding: 5px 8px;
+  background: #fff0cc;
+  color: #7a4c00;
+  border-radius: 5px;
+  cursor: pointer;
+}
+.gantt-conflicts ul {
+  position: absolute;
+  z-index: 20;
+  right: 0;
+  max-height: 240px;
+  width: min(460px, 70vw);
+  overflow: auto;
+  padding: 14px 14px 14px 30px;
+  background: white;
+  border: 1px solid #d5bf8e;
+  box-shadow: 0 5px 20px #15284c26;
+}
+/* Keep both row labels and the date corner fixed; SVG uses the same 240px gutter. */
+.gantt-grid .gantt-label {
+  position: sticky;
+  left: 0;
+  width: 240px;
+}
+.gantt-body .gantt-label {
+  z-index: 6;
+  padding: 6px 12px;
+}
+.gantt-body .gantt-label small {
+  margin-top: 2px;
+}
+.gantt-grid .gantt-row,
+.gantt-grid .gantt-track {
+  height: 44px;
+  min-height: 44px;
+}
+.gantt-panel .date-window {
+  padding: 12px 24px;
+}
+.gantt-panel > .gantt-scroll {
+  margin: 0 24px 24px;
+}
+@media (max-width: 900px) {
+  .gantt-panel .date-window {
+    padding-inline: 16px;
+  }
+  .gantt-panel > .gantt-scroll {
+    margin-inline: 16px;
+  }
+}

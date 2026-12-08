@@ -208,6 +208,8 @@ export interface Campaign {
 export interface Operation {
   campaignLabel?: string;
   baseSetupHours?: number;
+  /** Explicit run boundary even when a configured service duration is zero. */
+  resourceRunStart?: boolean;
   planningId?: string;
   family?: string;
   transitionHours?: number;

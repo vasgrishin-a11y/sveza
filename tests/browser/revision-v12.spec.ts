@@ -1,6 +1,6 @@
 import { test, expect } from "@playwright/test";
 import { boot, nav } from "./seed";
-test("V12: shared inventory tree, collapsed FIFO table, native material norms, multi-product legends and daily norm deviations", async ({
+test("V12: shared inventory tree, always-open FIFO table, native material norms, multi-product legends and daily norm deviations", async ({
   page,
 }) => {
   test.setTimeout(180000);
@@ -9,9 +9,8 @@ test("V12: shared inventory tree, collapsed FIFO table, native material norms, m
   await page.locator('[data-action="plan-tab"][data-id="stocks"]').click();
   await expect(page.locator("#stock-level")).toHaveCount(0);
   const aging = page.locator("#inventory-aging");
-  await expect(aging).not.toHaveAttribute("open", "");
+  await expect(aging).toHaveJSProperty("tagName", "SECTION");
   await expect(page.locator("main")).toContainText("не на сегодня");
-  await aging.locator(":scope > summary").click();
   await expect(aging.locator("table")).toBeVisible();
   await expect(aging.locator("svg")).toHaveCount(0);
   await page.locator(".product-tree>summary").click();
