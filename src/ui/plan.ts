@@ -160,7 +160,7 @@ export function planScreen(c: Context) {
         )}</small>${difference(
           stock,
           closingStock(bb, ui),
-        )}</td><td><b>${fmt(rate, 1)}%</b><small>Учебная цель ${marginTarget}%</small>${difference(rate, marginTarget, "п.п.", "up")}<div class="mini-progress"><i style="width:${Math.min(100, (rate / marginTarget) * 100)}%" class="${rate < marginTarget ? "amber" : ""}"></i></div></td></tr>`;
+        )}</td><td><b>${fmt(rate, 1)}%</b><small>Демо цель ${marginTarget}%</small>${difference(rate, marginTarget, "п.п.", "up")}<div class="mini-progress"><i style="width:${Math.min(100, (rate / marginTarget) * 100)}%" class="${rate < marginTarget ? "amber" : ""}"></i></div></td></tr>`;
       })
       .join(
         "",
@@ -281,7 +281,7 @@ export function planScreen(c: Context) {
       .map((r) => {
         const causes = demandCauses(d, r),
           potential = demandPotential(d, w, r);
-        return `<tr><td><input type="checkbox" data-shortage-row="${esc(r.month + "|" + r.id)}" aria-label="Выбрать спрос ${esc(r.item)} ${esc(r.customer)} ${r.month}" ${(w.shortageSelection || []).includes(r.month + "|" + r.id) ? "checked" : ""}/></td><td><strong>${esc(productName(c, r.item))}</strong><small>${month(r.month)}</small><small>${esc(d.loc.find((l) => l.loc === r.customer)?.locdescr)}</small></td><td>${fmt(r.requested, 1)} ${unitName(r.unit)}</td><td>${fmt(r.covered, 1)}</td><td class="warning">! ${fmt(r.requested - r.covered, 1)}</td><td>${potential ? fmt(potential.margin / 1e6, 2) + " / " + (potential.incremental >= 0 ? "+" : "") + fmt(potential.incremental / 1e6, 2) + "<small>" + fmt(potential.rate, 1) + ("estimated" in potential ? "% · оценочная внешняя поставка" : "% · без лимитов") + "</small>" : "Оценочная внешняя поставка"}</td><td>${causes.map((c) => `<details><summary>${esc(c.title)}</summary><p>${esc(c.detail)}</p></details>`).join("")}</td><td>${shortageProposals(
+        return `<tr><td><input type="checkbox" data-shortage-row="${esc(r.month + "|" + r.id)}" aria-label="Выбрать спрос ${esc(r.item)} ${esc(r.customer)} ${r.month}" ${(w.shortageSelection || []).includes(r.month + "|" + r.id) ? "checked" : ""}/></td><td><strong>${esc(productName(c, r.item))}</strong><small>${month(r.month)}</small><small>${esc(d.loc.find((l) => l.loc === r.customer)?.locdescr)}</small></td><td>${fmt(r.requested, 1)} ${unitName(r.unit)}</td><td>${fmt(r.covered, 1)}</td><td class="warning">! ${fmt(r.requested - r.covered, 1)}</td><td>${potential ? fmt(potential.margin / 1e6, 2) + " / " + (potential.incremental >= 0 ? "+" : "") + fmt(potential.incremental / 1e6, 2) + "<small>" + fmt(potential.rate, 1) + ("estimated" in potential ? "% · внешняя демо-поставка" : "% · без лимитов") + "</small>" : "Внешняя демо-поставка"}</td><td>${causes.map((c) => `<details><summary>${esc(c.title)}</summary><p>${esc(c.detail)}</p></details>`).join("")}</td><td>${shortageProposals(
           r,
         )
           .map(

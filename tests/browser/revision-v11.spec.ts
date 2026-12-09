@@ -17,7 +17,7 @@ test("SKU filter, historical turnover, norm visuals and compact capacity matrix"
   await expect(page.locator(".norm-indicator").first()).toBeVisible();
   await page.locator("#turnover-year").selectOption("2026");
   await expect(page.locator(".turnover-comparison")).toContainText(
-    "Учебный факт 2026",
+    "Демо-факт 2026",
   );
   await expect(
     page.locator(".turnover-comparison .month-axis button"),

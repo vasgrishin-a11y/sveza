@@ -84,7 +84,7 @@ export function completeExternalDemand(d: Data, p: Plan): void {
     r.allocations.push(a);
     r.covered = r.requested;
     r.reason =
-      "Внешняя спот-поставка: учебное допущение, требуется календарная проверка";
+      "Внешняя спот-поставка: Демо допущение, требуется календарная проверка";
     p.externalSupply.push({
       month: r.month,
       plant,

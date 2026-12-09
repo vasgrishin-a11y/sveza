@@ -138,6 +138,7 @@ export function formProgram(
           l.source !== "STOCK" &&
           l.promised.startsWith(month),
       )) {
+        const productionQty = l.productionQty ?? l.qty;
         const needId = "ПВ-" + l.id;
         needs.push({
           id: needId,
@@ -148,10 +149,10 @@ export function formProgram(
           kind: "order",
           orderId: o.id,
           lineId: l.id,
-          qty: l.qty,
+          qty: productionQty,
           due: l.promised,
         });
-        const qty = round(Math.min(l.qty, budget));
+        const qty = round(Math.min(productionQty, budget));
         if (qty > 0)
           assignments.push({
             needId,

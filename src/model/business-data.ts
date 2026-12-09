@@ -51,6 +51,16 @@ export function businessData(source: Data): Data {
         (r.from_loc.endsWith("_FG") && r.to_loc.startsWith("C") ? 1.3 : 1),
     ),
   }));
+  // Demo customer dispatch: most deliveries are same-day, remote customers take 2–3 days.
+  // Upstream plant-to-DC transit is retained separately.
+  d.transport_cost_input = d.transport_cost_input.map((r) => {
+    const profile = d.demo_delivery_profile?.find(
+      (p) => p.customer === r.to_loc,
+    );
+    return profile
+      ? { ...r, lead_days: profile.days, origin: profile.origin }
+      : r;
+  });
   // Safety stock is real inventory, excluded from available stock in both planners.
   // It makes days-of-cover diagnostics nontrivial without manufacturing percentages.
   const buffers = new Map<string, number>();

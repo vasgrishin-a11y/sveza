@@ -305,3 +305,28 @@ test("Failed demo loading is atomic and scenarios are explicitly isolated", () =
     /базовым профилем мощностей/,
   );
 });
+
+test("Active-portfolio OTIF includes proposals and unchecked requests without falsifying commitment status", () => {
+  const w = createWorkspace({ salesord_h: [], salesord_p: [] }, "BASE");
+  const request = {
+    ...order("PROPOSAL"),
+    status: "REQUEST" as const,
+    lines: [],
+    aatpProposal: { lines: order("P").lines } as any,
+  };
+  w.orders = [
+    order("ACCEPTED"),
+    request,
+    { ...request, id: "UNCHECKED", aatpProposal: undefined },
+  ];
+  const active = service(d, w, s, "active");
+  assert.equal(active.total, 3);
+  assert.equal(active.good, 2);
+  assert.equal(active.unchecked, 1);
+  assert.ok(Math.abs(active.rate! - 200 / 3) < 1e-10);
+  assert.equal(
+    active.rows.find((r) => r.order.id === "PROPOSAL")!.order.status,
+    "REQUEST",
+  );
+  assert.equal(service(d, w, s).total, 1);
+});

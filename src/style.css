@@ -6762,3 +6762,49 @@ tr:hover td.frozen-column {
 .order-requested time {
   font-weight: 600;
 }
+
+/* V16: labels depend on available pixels, not an arbitrary share of a month. */
+.sequence-label {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding-inline: 3px;
+}
+.order-row.active {
+  background: #edf2ff;
+  box-shadow: inset 4px 0 #3654ce;
+}
+.order-row.active strong {
+  color: #233eab;
+}
+.portfolio-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.portfolio-filters button {
+  padding: 8px 12px;
+  border: 1px solid #d8e2f1;
+  border-radius: 7px;
+  background: #fff;
+  color: #304c72;
+  font-size: 12px;
+}
+.portfolio-filters button[aria-pressed="true"] {
+  background: #e8edff;
+  border-color: #3654ce;
+  color: #233eab;
+}
+.portfolio-filters b {
+  margin-left: 5px;
+}
+.portfolio-dates {
+  display: grid;
+  gap: 4px;
+  margin-bottom: 9px;
+  font-size: 11px;
+}
+.portfolio-dates span {
+  white-space: nowrap;
+}

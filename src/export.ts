@@ -106,7 +106,7 @@ export function exportWorkspace(
   const slice = { month, months, plant, group, unit: analyticsUnit };
   const summary = p ? metrics(d, p, slice) : undefined;
   const baseline = comparison(d, w, slice);
-  const otif = service(d, w, slice);
+  const otif = service(d, w, slice, "active");
   const sheets: { name: string; rows: object[] }[] = [
     {
       name: "Параметры",

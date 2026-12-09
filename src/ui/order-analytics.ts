@@ -1,3 +1,10 @@
+import {
+  productionDate,
+  stockLine,
+  forecastOrder,
+  portfolioOrders,
+} from "../model/order-timeline";
+import { monthlyCovered } from "../model/ibp-confirmation";
 import { demandPotential } from "../model/demand-economics";
 import type { Context } from "./context";
 import type { Order } from "../model/types";
@@ -8,16 +15,24 @@ import { quantityFactor } from "../model/presentation";
 import { selectedMonths } from "../model/selection";
 import { esc, fmt, date, th, badge, month, groupNames } from "./helpers";
 export function obligationsTable(c: Context, orders: Order[]) {
-  const { d } = c;
+  const { d, w } = c;
   const loc = (id: string) => d.loc.find((l) => l.loc === id)?.locdescr || id;
-  return `<div class="table-wrap obligations-table"><table data-no-selection>${th(["Заказ / клиент", "Продукт", "Кол-во, т", "МД заказа, млн ₽", "Запрошенная дата клиента", "Обеспечение", "Производство → отгрузка → поставка", "OTIF / отклонение", "Статус"])}<tbody>${
+  return `<div class="table-wrap obligations-table"><table data-no-selection>${th(["Заказ / клиент", "Продукт", "Кол-во, т", "МД заказа, млн ₽", "Запрошенная дата клиента", "Обеспечение", "Производство → отгрузка → поставка", "OTIF / отклонение", "Статус", "Подтверждение IBP"])}<tbody>${
     orders
       .map((o) => {
-        const s = orderOTIF(d, o),
-          stock = o.lines.filter((l) => l.source === "STOCK");
-        return `<tr class="${o.reviewReasons?.length ? "requires-review" : ""}"><td><button class="text-btn" data-action="open-order" data-id="${esc(o.id)}">${esc(o.id)}</button><small>${esc(loc(o.customer))}</small></td><td>${esc(d.item.find((i) => i.item === o.item)?.proddescr || o.item)}</td><td>${fmt(o.qty * quantityFactor(d, o.item, "T"), 1)}</td><td>${orderMarginLabel(c, o)}</td><td>${date(o.requested)}</td><td>${[...new Set(o.lines.map((l) => (l.source === "STOCK" ? "Со склада" : "Под производство")))].join(" / ") || "Не проверено"}<details><summary>Партии и место отгрузки</summary>${o.lines.map((l) => `<p>${fmt(l.qty * quantityFactor(d, o.item, "T"), 1)} т · ${esc(loc(l.sourceLoc || l.path.at(-2) || l.plant + "_FG"))}<br>Производство: ${esc(loc(l.plant))} · ${date(l.ready)}</p>`).join("")}<p>Запас доступен: ${stock.map((l) => `${fmt(l.qty * quantityFactor(d, o.item, "T"), 1)} т · ${date(l.ready)}`).join("; ") || "—"}</p><p>Происхождение запаса: ${stock.map((l) => `входящий остаток IBP на ${date(l.promised.slice(0, 7) + "-01")} · ${esc(loc(l.sourceLoc || l.plant + "_FG"))}`).join("; ") || "—"}</p></details></td><td>${o.lines.length ? o.lines.map((l) => `<div>${l.source === "STOCK" ? "Запас" : date(l.ready)} → ${date(l.forecast)} → ${date(l.delivery || "")}</div>`).join("") : "—"}</td><td>${o.status === "CONFIRMED" ? badge(s.good ? "✓ OTIF" : "! Вне OTIF", s.good ? "green" : "red") : "—"}<small>${s.delta === null ? "" : (s.delta > 0 ? "+" : "") + s.delta + " дн."}</small></td><td>${o.reviewReasons?.length ? "Требуется решение пользователя" : o.status === "REQUEST" ? "Заявка" : o.status === "CONFIRMED" ? "Подтверждён" : esc(o.status)}<small>${esc(o.reviewReasons?.join(" · ") || o.lines.find((l) => l.cause)?.cause || "")}</small></td></tr>`;
+        const forecast = forecastOrder(o);
+        const lines = forecast.lines;
+        const valid =
+          !!w.approvedCalculation &&
+          w.approvedCalculation === w.calculatedAt &&
+          !w.needsRecalculation;
+        const covered = valid ? monthlyCovered(o) : 0;
+        const s = orderOTIF(d, forecast),
+          stock = lines.filter(stockLine);
+        return `<tr class="${o.reviewReasons?.length ? "requires-review" : ""}"><td><button class="text-btn" data-action="open-order" data-id="${esc(o.id)}">${esc(o.id)}</button><small>${esc(loc(o.customer))}</small></td><td>${esc(d.item.find((i) => i.item === o.item)?.proddescr || o.item)}</td><td>${fmt(o.qty * quantityFactor(d, o.item, "T"), 1)}</td><td>${orderMarginLabel(c, o)}</td><td>${date(o.requested)}</td><td>${[...new Set(lines.map((l) => (stockLine(l) ? "Со склада" : l.source === "MIXED" ? "Запас + производство" : "Под производство")))].join(" / ") || "Не проверено"}<details><summary>Партии и место отгрузки</summary>${lines.map((l) => `<p>${fmt(l.qty * quantityFactor(d, o.item, "T"), 1)} т · ${esc(loc(l.dispatchLoc || l.path.at(-2) || l.sourceLoc || l.plant + "_FG"))}<br>Производство: ${esc(loc(l.plant))} · ${date(l.ready)}</p>`).join("")}<p>Запас доступен: ${stock.map((l) => `${fmt(l.qty * quantityFactor(d, o.item, "T"), 1)} т · ${date(l.ready)}`).join("; ") || "—"}</p><p>Происхождение запаса: ${stock.map((l) => `входящий остаток IBP на ${date(l.promised.slice(0, 7) + "-01")} · ${esc(loc(l.sourceLoc || l.plant + "_FG"))}`).join("; ") || "—"}</p></details></td><td>${lines.length ? lines.map((l) => `<div class="portfolio-dates"><small>${esc(l.batch)} · ${fmt(l.qty * quantityFactor(d, o.item, "T"), 1)} т</small><span>Производство: <b>${stockLine(l) ? "Из запаса" : date(productionDate(w, forecast, l))}</b></span><span>Отгрузка: <b>${date(l.forecast)}</b></span>${l.delivery ? `<span>Поставка: <b>${date(l.delivery)}</b></span>` : ""}</div>`).join("") : "Не рассчитано"}</td><td>${o.status === "CONFIRMED" || !!o.aatpProposal ? badge(s.good ? "✓ OTIF" : "! Вне OTIF", s.good ? "green" : "red") : "—"}<small>${s.delta === null ? "" : (s.delta > 0 ? "+" : "") + s.delta + " дн."}</small></td><td>${o.status === "REQUEST" ? "Заявка" : o.status === "CONFIRMED" ? "Подтверждён" : o.status === "SHIPPED" ? "Отгружен" : "Отменён"}${o.status === "CONFIRMED" ? `<small>${o.confirmation?.method === "AUTO" ? "Подтверждён автоматически" : o.confirmation?.method === "MANUAL" ? "Вручную пользователем" : "Способ подтверждения не сохранён"}</small>` : ""}${o.reviewReasons?.length ? `<small class="warning">Требуется решение: ${esc(o.reviewReasons.join(" · "))}</small>` : ""}</td><td>${!valid ? "Не утверждено" : covered + 0.05 >= o.qty ? "Обеспечено полностью" : covered > 0 ? "Обеспечено частично" : "Не обеспечено"}<small>${fmt(covered, 1)} / ${fmt(o.qty, 1)} ${d.item.find((i) => i.item === o.item)?.baseuom === "T" ? "т" : "м³"}</small></td></tr>`;
       })
-      .join("") || '<tr><td colspan="9">Нет заказов в выбранном срезе</td></tr>'
+      .join("") ||
+    '<tr><td colspan="10">Нет заказов в выбранном срезе</td></tr>'
   }</tbody></table></div>`;
 }
 
@@ -112,15 +127,35 @@ export function ordersAnalytics(c: Context, orders: Order[]) {
         };
       });
   });
+  const active = orders.filter(
+    (o) => o.status === "REQUEST" || o.status === "CONFIRMED",
+  );
+  const known = active.filter((o) => o.lines.length || o.aatpProposal);
+  const forecastGood = known.filter(
+    (o) => orderOTIF(d, forecastOrder(o)).good,
+  ).length;
   const max =
       Math.max(1, ...entries.map((r) => Math.max(r.qty, r.limit))) * 1.06,
     x = (n: number) => (100 * n) / max;
-  return `<div class="orders-analytics"><div class="callout"><div><strong>OTIF = поставка всего заказа в окне ±7 дней от требуемой даты клиента</strong><p>Прогноз, не факт исполнения. В исходной версии — воспроизводимый контрольный прогноз конечных мощностей. После изменения параметров — предварительные даты месячного плана до перепроверки Ганта; после расчёта Ганта — связанные операции и перевозки. Смена источника и статуса фильтрует таблицу, график и KPI одновременно.</p></div></div><div class="kpis service-kpis">${[
+  return `<div class="orders-analytics"><div class="callout"><div><strong>OTIF = поставка всего заказа в окне ±7 дней от требуемой даты клиента</strong><p>Прогноз, не факт исполнения. В исходной версии — воспроизводимый контрольный прогноз конечных мощностей. После изменения параметров — предварительные даты месячного плана до перепроверки Ганта; после расчёта Ганта — связанные операции и перевозки. Фильтры портфеля ниже переключают только его строки. Статус заказа и месячное обеспечение IBP показаны отдельно.</p></div></div><div class="kpis service-kpis">${[
     ["Заказов", orders.length],
     ["Подтверждено", confirmed.length],
     ["Вовремя и полностью", good],
-    ["OTIF · прогноз", rate === null ? "—" : fmt(rate, 1) + "%"],
-    ["Δ к цели 95%", rate === null ? "—" : fmt(rate - target, 1) + " п.п."],
+    ["OTIF подтверждений", rate === null ? "—" : fmt(rate, 1) + "%"],
+    [
+      "OTIF · портфель",
+      known.length
+        ? fmt((100 * forecastGood) / Math.max(1, active.length), 1) + "%"
+        : "—",
+    ],
+    ["Без проверки AATP", active.length - known.length],
+    [
+      "Δ портфеля к цели 95%",
+      known.length
+        ? fmt((100 * forecastGood) / Math.max(1, active.length) - target, 1) +
+          " п.п."
+        : "—",
+    ],
   ]
     .map(
       ([k, v]) =>
@@ -171,7 +206,19 @@ export function ordersAnalytics(c: Context, orders: Order[]) {
     )
     .join(
       "",
-    )}</div></section><section class="panel"><div class="panel-head"><h2>Обязательства и заявки</h2></div>${obligationsTable(c, orders)}</section></div>`;
+    )}</div></section><section class="panel"><div class="panel-head"><h2>Портфель заказов</h2><div class="portfolio-filters" aria-label="Фильтр портфеля заказов">${[
+    ["all", "Все"],
+    ["request", "Заявки"],
+    ["confirmed", "Подтверждён"],
+    ["outside", "Вне OTIF"],
+  ]
+    .map(
+      ([id, label]) =>
+        `<button data-action="portfolio-filter" data-id="${id}" aria-pressed="${(ui.portfolioFilter || "all") === id}">${label} <b>${portfolioOrders(d, orders, id).length}</b></button>`,
+    )
+    .join(
+      "",
+    )}</div></div>${obligationsTable(c, portfolioOrders(d, orders, ui.portfolioFilter))}</section></div>`;
 }
 export function orderEconomics(c: Context, o: Order) {
   const aa = c.w.plan!.allocations.filter(
@@ -229,7 +276,7 @@ export function orderMargin(c: Context, o: Order) {
       rate: revenue ? (margin / revenue) * 100 : 0,
       basis: own.length
         ? "Месячная экономика клиент × SKU"
-        : "Оценка по SKU месяца",
+        : "Демо-расчёт по SKU месяца",
     };
   }
   const estimate = demandPotential(c.d, c.w, {
@@ -249,7 +296,7 @@ export function orderMargin(c: Context, o: Order) {
         margin: estimate.margin,
         rate: estimate.rate,
         revenue: estimate.rate ? estimate.margin / (estimate.rate / 100) : 0,
-        basis: "Оценка без количественных лимитов",
+        basis: "Демо-расчёт без количественных лимитов",
       }
     : null;
 }

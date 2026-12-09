@@ -12,7 +12,12 @@ export function customerBubbles(c: Context) {
       (ui.group === "ALL" ||
         d.item.find((i) => i.item === a.item)?.itemgroup === ui.group),
   );
-  const otif = service(d, w, { ...ui, unit: ui.analyticsUnit || "M3" });
+  const otif = service(
+    d,
+    w,
+    { ...ui, unit: ui.analyticsUnit || "M3" },
+    "active",
+  );
   const clients = [...new Set(aa.map((a) => a.customer))].map((id) => {
     const a = aa.filter((a) => a.customer === id),
       o = otif.rows.filter((o) => o.order.customer === id);

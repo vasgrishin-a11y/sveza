@@ -47,7 +47,8 @@ export async function approveAndConfirmOrder(page: Page) {
   await nav(page, "orders");
   const id = "ЗК-01-0028";
   await page.locator(`.order-row[data-id="${id}"]`).click();
-  await page.locator('#order-form [name="qty"]').fill("5");
+  // Preserve the full demo volume so the accepted order includes real production, not only opening stock.
+  await page.locator('#order-form [name="qty"]').fill("132.2811");
   await page.locator('[data-action="check-order"]').click();
   await expect(page.locator('[data-action="confirm-order"]')).toBeEnabled({
     timeout: 60000,

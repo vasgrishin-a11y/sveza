@@ -45,7 +45,7 @@ test("one baseline, scoped version manager, IndexedDB restoration and merged ord
   await expect(page.locator(".obligations-table").last()).toBeVisible();
   await expect(
     page.locator(".obligations-table table").last().locator("thead th"),
-  ).toHaveCount(9);
+  ).toHaveCount(10);
   const n = await page
     .locator(".orders-screen .service-kpis .kpi-value")
     .first()
@@ -55,7 +55,8 @@ test("one baseline, scoped version manager, IndexedDB restoration and merged ord
     .locator(".orders-screen .service-kpis .kpi-value")
     .first()
     .textContent();
-  expect(Number(stock)).toBeLessThan(Number(n));
+  // Left source filters no longer change the global portfolio denominator.
+  expect(Number(stock)).toBe(Number(n));
   await page.locator('.sidebar [data-id="planning"]').click();
   await expect(
     page.getByText("Не сформировано", { exact: true }).first(),

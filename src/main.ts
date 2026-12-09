@@ -1,3 +1,4 @@
+import { productionDate } from "./model/order-timeline";
 import {
   resetConfirmations,
   releaseProvisionalForecast,
@@ -173,7 +174,7 @@ const titles: Record<string, [string, string]> = {
   ],
   compare: ["Сравнение решений", "Версии: экономика, сервис и параметры"],
   routes: ["Технологии", "Продукты, материалы и производственные переделы"],
-  sources: ["Данные и методика", "Учебная модель, источники и допущения"],
+  sources: ["Данные и методика", "Демо-модель, источники и допущения"],
 };
 function context(): Context {
   const selection = ui.plants?.length
@@ -369,7 +370,7 @@ function render() {
         ),
       ].map((el) => el.dataset.productBranch),
     );
-  root.innerHTML = `<a class="skip-link" href="#main-content">Перейти к содержимому</a><aside class="sidebar" aria-label="Основная навигация"><a class="brand" href="#overview" data-action="navigate" data-id="overview"><img class="inplan-logo" src="${import.meta.env.BASE_URL}brand/inplan-logo.png" alt="In.Plan" width="158" height="42"/></a><div class="workspace-brand"><div class="sveza-logo">свеза<span>↗</span></div><div>Плитный дивизион<span>Интегрированное планирование</span></div></div><nav>${nav.map(([id, ic, label]) => `<button class="nav-item ${ui.screen === id ? "active" : ""}" data-action="navigate" data-id="${id}" title="${label}">${icon(ic, 19)}<span>${label}</span></button>`).join("")}</nav><div class="sidebar-bottom"><button class="nav-item" data-action="navigate" data-id="sources">${icon("help", 18)}<span>Данные и методика</span></button><button class="nav-item" data-action="reset">${icon("refresh", 18)}<span>Сбросить демо</span></button><div class="offline">Учебные данные · автономно</div></div></aside><div class="main-shell"><header class="topbar"><div class="navigation-tools"><button class="icon-btn" data-action="nav-collapse" aria-label="${ui.navCollapsed ? "Развернуть" : "Свернуть"} меню" aria-expanded="${!ui.navCollapsed}">☰</button><button class="icon-btn" data-action="nav-position" aria-label="${ui.navTop ? "Перенести меню влево" : "Перенести меню наверх"}">▤</button><span>Свеза / Планирование 2027</span></div><button id="storage-warning" class="storage-warning" data-action="storage-details" aria-label="${esc(storageWarning || "Предупреждение о сохранении")}" title="${esc(storageWarning)}" ${storageWarning ? "" : "hidden"}>⚠</button><span class="environment">УЧЕБНАЯ МОДЕЛЬ · на 01.01.2027</span></header><main id="main-content" tabindex="-1"><div class="page-heading"><div><div class="eyebrow">IN.PLAN / ПЛИТНЫЙ ДИВИЗИОН</div><h1>${title}</h1><p>${sub}</p></div><div class="heading-actions">${btn("↓ Экспорт Excel", "export", "outline")}${btn("Создать версию", "config", "primary")}</div></div><div class="filterbar"><label>Версия<select id="edition" aria-label="Версия">${editions.map((e) => `<option value="${esc(e.caseId)}" ${e.caseId === w.meta?.caseId ? "selected" : ""}>${esc(e.caseName)}</option>`).join("")}</select></label>${periodFilter(ui, periodOpen)}<label>Комбинат<select id="plant">${ui.screen === "gantt" ? "" : '<option value="ALL">Все комбинаты</option>'}${data.loc
+  root.innerHTML = `<a class="skip-link" href="#main-content">Перейти к содержимому</a><aside class="sidebar" aria-label="Основная навигация"><a class="brand" href="#overview" data-action="navigate" data-id="overview"><img class="inplan-logo" src="${import.meta.env.BASE_URL}brand/inplan-logo.png" alt="In.Plan" width="158" height="42"/></a><div class="workspace-brand"><div class="sveza-logo">свеза<span>↗</span></div><div>Плитный дивизион<span>Интегрированное планирование</span></div></div><nav>${nav.map(([id, ic, label]) => `<button class="nav-item ${ui.screen === id ? "active" : ""}" data-action="navigate" data-id="${id}" title="${label}">${icon(ic, 19)}<span>${label}</span></button>`).join("")}</nav><div class="sidebar-bottom"><button class="nav-item" data-action="navigate" data-id="sources">${icon("help", 18)}<span>Данные и методика</span></button><button class="nav-item" data-action="reset">${icon("refresh", 18)}<span>Сбросить демо</span></button><div class="offline">Демо-данные · автономно</div></div></aside><div class="main-shell"><header class="topbar"><div class="navigation-tools"><button class="icon-btn" data-action="nav-collapse" aria-label="${ui.navCollapsed ? "Развернуть" : "Свернуть"} меню" aria-expanded="${!ui.navCollapsed}">☰</button><button class="icon-btn" data-action="nav-position" aria-label="${ui.navTop ? "Перенести меню влево" : "Перенести меню наверх"}">▤</button><span>Свеза / Планирование 2027</span></div><button id="storage-warning" class="storage-warning" data-action="storage-details" aria-label="${esc(storageWarning || "Предупреждение о сохранении")}" title="${esc(storageWarning)}" ${storageWarning ? "" : "hidden"}>⚠</button><span class="environment">ДЕМО-МОДЕЛЬ · на 01.01.2027</span></header><main id="main-content" tabindex="-1"><div class="page-heading"><div><div class="eyebrow">IN.PLAN / ПЛИТНЫЙ ДИВИЗИОН</div><h1>${title}</h1><p>${sub}</p></div><div class="heading-actions">${btn("↓ Экспорт Excel", "export", "outline")}${btn("Создать версию", "config", "primary")}</div></div><div class="filterbar"><label>Версия<select id="edition" aria-label="Версия">${editions.map((e) => `<option value="${esc(e.caseId)}" ${e.caseId === w.meta?.caseId ? "selected" : ""}>${esc(e.caseName)}</option>`).join("")}</select></label>${periodFilter(ui, periodOpen)}<label>Комбинат<select id="plant">${ui.screen === "gantt" ? "" : '<option value="ALL">Все комбинаты</option>'}${data.loc
     .filter((l) => l.loc_type === "PLANT")
     .map(
       (l) =>
@@ -973,7 +974,7 @@ async function action(a: string, id: string) {
   if (a === "shortage-all") {
     modalOpen(
       "Покрыть весь спрос текущей версии?",
-      `<p>Количественные лимиты будут расширены в 100 раз. Остаток обеспечивается оценочной внешней поставкой, даже с отрицательным МД. Новая версия не создаётся. Утверждение IBP снимается; календарные обязательства автоматически не подтверждаются.</p><button class="btn primary" data-action="shortage-all-confirm">Пересчитать текущую версию</button>`,
+      `<p>Количественные лимиты будут расширены в 100 раз. Остаток обеспечивается внешней демо-поставкой, даже с отрицательным МД. Новая версия не создаётся. Утверждение IBP снимается; календарные обязательства автоматически не подтверждаются.</p><button class="btn primary" data-action="shortage-all-confirm">Пересчитать текущую версию</button>`,
     );
     return;
   }
@@ -1111,7 +1112,23 @@ async function action(a: string, id: string) {
   }
   if (a === "open-order") {
     ui.orderId = id;
-    navigate("orders");
+    if (ui.screen === "orders") {
+      const top = window.scrollY,
+        left = document.querySelector(".order-list")?.scrollTop || 0;
+      offer = undefined;
+      draft = undefined;
+      persist();
+      render();
+      window.scrollTo({ top, behavior: "instant" });
+      const list = document.querySelector(".order-list");
+      if (list) list.scrollTop = left;
+    } else navigate("orders");
+    return;
+  }
+  if (a === "portfolio-filter") {
+    ui.portfolioFilter = id as UIState["portfolioFilter"];
+    persist();
+    render();
     return;
   }
   if (a === "new-order") {
@@ -1224,12 +1241,27 @@ async function action(a: string, id: string) {
   if (a === "order-gantt") {
     const o = ws().orders.find((o) => o.id === ui.orderId);
     if (o?.lines[0]) {
-      ui.plant =
-        o.lines.find((l) => l.promised.startsWith(ui.month))?.plant ||
-        o.lines[0].plant;
+      const line =
+        o.lines.find((l) => l.promised.startsWith(ui.month)) || o.lines[0];
+      const ops = ws()
+        .operations.filter((op) => op.batch === line.batch)
+        .sort((a, b) => a.start.localeCompare(b.start));
+      const day =
+        ops[0]?.start.slice(0, 10) ||
+        productionDate(ws(), o, line) ||
+        line.ready ||
+        line.promised;
+      ui.plant = line.plant;
+      ui.plants = undefined;
+      ui.month = day.slice(0, 7);
+      ui.months = [ui.month];
+      ui.ganttStart = day;
+      ui.group = "ALL";
+      ui.items = undefined;
+      ui.ganttPools = undefined;
+      ui.ganttCollapsed = [];
     }
     ui.ganttSelected = o ? [o.id] : [];
-    ui.ganttStart = ui.month + "-01";
     navigate("gantt");
     await ensureCampaigns();
     return;
@@ -1463,7 +1495,7 @@ async function action(a: string, id: string) {
   if (a === "cost-detail") {
     modalOpen(
       (COST_LABELS as Record<string, string>)[id] || "Выручка",
-      `<p>Статья рассчитана для выбранных периода, площадки и группы. В сравнении мост показывает экономию затрат со знаком плюс.</p><p>${id === "electricity" ? "Учебная доля электроэнергии — 18% стоимости производственных переделов. Извлечена из затрат, не начисляется повторно." : id === "holding" ? "Хранение: средний начальный и конечный запас готовой продукции × суточный тариф × дни месяца. Распределяется по отгруженной продукции." : "Производственные затраты разделены по составу BOM; логистические — по каждому участку маршрута и виду транспорта."}</p>`,
+      `<p>Статья рассчитана для выбранных периода, площадки и группы. В сравнении мост показывает экономию затрат со знаком плюс.</p><p>${id === "electricity" ? "Демо доля электроэнергии — 18% стоимости производственных переделов. Извлечена из затрат, не начисляется повторно." : id === "holding" ? "Хранение: средний начальный и конечный запас готовой продукции × суточный тариф × дни месяца. Распределяется по отгруженной продукции." : "Производственные затраты разделены по составу BOM; логистические — по каждому участку маршрута и виду транспорта."}</p>`,
     );
     return;
   }
