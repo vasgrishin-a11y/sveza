@@ -71,7 +71,7 @@ test("Service → immutable order promise → single-plant campaign Gantt and mu
   await boot(page);
   const confirmedId = await approveAndConfirmOrder(page);
   await nav(page, "service");
-  await expect(page.locator(".service-kpis")).toContainText("OTIF · прогноз");
+  await expect(page.locator(".service-kpis")).toContainText("OTIF · портфель");
   await expect(
     page.locator(".obligations-table").last().locator("tbody tr").first(),
   ).toBeVisible();

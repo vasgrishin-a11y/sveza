@@ -230,7 +230,14 @@ export function scheduleBatch(input: SchedulingInput): {
     const remember = () => flowIds.push(flows.at(-1)!.id);
     const stock = availability(item, loc);
     const used = [...input.reservations, ...reservations]
-      .filter((r) => r.item === item && r.loc === loc && r.source === "STOCK")
+      .filter(
+        (r) =>
+          r.item === item &&
+          r.loc === loc &&
+          r.source === "STOCK" &&
+          (!d.business_month?.[0]?.month ||
+            r.date.startsWith(d.business_month[0].month)),
+      )
       .reduce((s, r) => s + r.qty, 0);
     const take = forceMake ? 0 : Math.min(q, Math.max(0, stock.qty - used));
     if (take > EPS)

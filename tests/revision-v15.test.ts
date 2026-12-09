@@ -276,7 +276,7 @@ test("V15: input revision recalculates in place and retains accepted calendar ob
   ];
   const next = calculateBusiness(d, saved);
   assert.equal(next.meta!.caseId, saved.meta!.caseId);
-  assert.equal(next.config.technologyRevision, 15);
+  assert.equal(next.config.technologyRevision, 16);
   assert.equal(next.orders.length, saved.orders.length);
   assert.deepEqual(
     next.orders.map((o) => [o.id, o.requested, o.status]),

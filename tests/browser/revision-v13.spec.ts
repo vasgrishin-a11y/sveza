@@ -38,7 +38,8 @@ test("V13: inventory layout, capacity accounting, readiness row selection and st
   await page
     .locator('.order-row[data-action="open-order"][data-id="ЗК-01-0028"]')
     .click();
-  await page.locator('#order-form [name="qty"]').fill("5");
+  // Full volume includes production; a 5-unit stock-only promise correctly has no manufacturing chain.
+  await page.locator('#order-form [name="qty"]').fill("132.2811");
   await page.locator('[data-action="check-order"]').click();
   await expect(page.locator('[data-action="confirm-order"]')).toBeEnabled({
     timeout: 60000,

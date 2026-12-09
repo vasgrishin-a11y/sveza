@@ -37,7 +37,7 @@ export function economicsScreen(c: Context) {
   };
   const selected = metrics(d, p, s),
     base = comparison(d, w, s),
-    otif = service(d, w, s);
+    otif = service(d, w, s, "active");
   const itemMap = new Map(d.item.map((i) => [i.item, i]));
   const allocations = p.allocations.filter(
     (a) =>

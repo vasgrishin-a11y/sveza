@@ -1,3 +1,5 @@
+import { familyPolicy } from "./campaign-planning";
+import { transitDays } from "./order-service";
 import { seedBaselineReview } from "./ibp-review";
 import { monthlyOrderCoverage } from "./ibp-confirmation";
 import {
@@ -152,6 +154,7 @@ export function fingerprint(o: Order) {
     o.item,
     o.qty,
     o.requested,
+    o.releaseDate,
     o.split,
     o.multiplant,
     o.startFrom,
@@ -370,6 +373,7 @@ export function confirmOffer(
   w: Workspace,
   o: Order,
   offer: Offer,
+  method: "AUTO" | "MANUAL" = "MANUAL",
 ): Workspace {
   const existing = w.orders.find((x) => x.id === o.id);
   if (existing?.status === "CONFIRMED" && existing.revision === offer.revision)
@@ -393,6 +397,7 @@ export function confirmOffer(
   const accepted = {
     ...structuredClone(o),
     status: "CONFIRMED" as const,
+    confirmation: { method, at: new Date().toISOString() },
     lines: structuredClone(offer.lines),
     originalPromise:
       o.originalPromise ||
@@ -403,6 +408,14 @@ export function confirmOffer(
   accepted.lines.forEach((l) => (l.baselineShip = l.promised));
   next.orders = next.orders.filter((x) => x.id !== o.id).concat(accepted);
   next.operations.push(...structuredClone(offer.operations));
+  next.supplyFlows = [
+    ...(next.supplyFlows || []),
+    ...structuredClone(offer.supplyFlows || []),
+  ];
+  next.productionOutputs = [
+    ...(next.productionOutputs || []),
+    ...structuredClone(offer.productionOutputs || []),
+  ];
   next.reservations.push(...structuredClone(offer.reservations));
   const validation = checkWorkspace(d, next, w.mode);
   if (validation.length)
@@ -879,7 +892,12 @@ export function checkWorkspace(d: Data, w: Workspace, mode: Mode) {
     if (r.qty < -EPS) errors.push("Отрицательный резерв");
   }
   const grouped = new Map<string, number>();
-  for (const r of w.reservations.filter((r) => r.source === "STOCK")) {
+  for (const r of w.reservations.filter(
+    (r) =>
+      r.source === "STOCK" &&
+      (!d.business_month?.[0]?.month ||
+        r.date.startsWith(d.business_month[0].month)),
+  )) {
     const k = r.loc + "|" + r.item;
     grouped.set(k, (grouped.get(k) || 0) + r.qty);
   }
@@ -1036,6 +1054,8 @@ function offerNetwork(d: Data, w: Workspace, o: Order, template: Offer): Offer {
     line: PromiseLine;
     ops: Operation[];
     reservations: Reservation[];
+    flows: NonNullable<Offer["supplyFlows"]>;
+    outputs: NonNullable<Offer["productionOutputs"]>;
   };
   function candidate(
     temp: Workspace,
@@ -1059,6 +1079,8 @@ function offerNetwork(d: Data, w: Workspace, o: Order, template: Offer): Offer {
               l.item === o.item,
           )!.lane,
       );
+    const lastMile = transitDays(d, path.slice(-2), o.item);
+    const upstream = transitDays(d, path.slice(0, -1), o.item);
     let perDay = Math.min(
       ...laneIds.map((l) =>
         num(d.shipqty_constraints.find((c) => c.lane === l)?.max_per_day),
@@ -1092,7 +1114,11 @@ function offerNetwork(d: Data, w: Workspace, o: Order, template: Offer): Offer {
       const q = getQuota(d, temp, month, plant, o.item, o.segment),
         free = q ? quotaRemaining(temp, q) : 0;
       if (!q || free < EPS) continue;
-      let volume = o.split ? Math.min(left, free, perDay) : left;
+      // Use the same transfer lot as campaign scheduling; it is not a resource run maximum.
+      const lot = w.config.demoRevision
+        ? Math.min(50, familyPolicy(d, o.item).lot)
+        : familyPolicy(d, o.item).lot;
+      let volume = o.split ? Math.min(left, free, perDay, lot) : left;
       if (volume > free + EPS || volume > perDay + EPS) continue;
       const batch = `${plant}_${o.id.replace("D-", "")}_${sequence}`;
       const schedule = (qty: number) =>
@@ -1107,7 +1133,9 @@ function offerNetwork(d: Data, w: Workspace, o: Order, template: Offer): Offer {
           existing: temp.operations,
           reservations: temp.reservations,
           downs: temp.downs,
+          earliest: o.releaseDate,
           config: temp.config,
+          planning: { id: "AATP-" + o.id, family: o.item, source: "" },
         });
       let s: ReturnType<typeof schedule>;
       try {
@@ -1139,7 +1167,12 @@ function offerNetwork(d: Data, w: Workspace, o: Order, template: Offer): Offer {
           continue;
         }
       }
-      let ship = [o.requested, month + "-01", addDays(s.ready, 1)]
+      let ship = [
+        addDays(o.requested, -lastMile),
+        addDays(month + "-01", upstream),
+        addDays(o.releaseDate || month + "-01", upstream),
+        addDays(s.ready, 1 + upstream),
+      ]
         .sort()
         .at(-1)!;
       // Finite daily dispatch ledger on every edge of the selected path.
@@ -1217,9 +1250,19 @@ function offerNetwork(d: Data, w: Workspace, o: Order, template: Offer): Offer {
             forecast: ship,
             source: s.operations.length
               ? s.reservations.some((r) => r.loc === plant + "_FG")
-                ? "Запас + новый выпуск"
-                : "Новый выпуск"
-              : "Запас точного SKU",
+                ? "MIXED"
+                : "PRODUCTION"
+              : "STOCK",
+            productionQty: Math.min(
+              volume,
+              sum(
+                s.outputs.filter((output) => output.item === o.item),
+                (output) => output.allocated,
+              ),
+            ),
+            sourceLoc: plant + "_FG",
+            delivery: addDays(ship, lastMile),
+            dispatchLoc: path.at(-2),
             batch,
             quotaKey: actual.key,
             path,
@@ -1231,6 +1274,8 @@ function offerNetwork(d: Data, w: Workspace, o: Order, template: Offer): Offer {
           },
           ops: s.operations,
           reservations: s.reservations,
+          flows: s.flows,
+          outputs: s.outputs,
         };
       }
     }
@@ -1245,6 +1290,8 @@ function offerNetwork(d: Data, w: Workspace, o: Order, template: Offer): Offer {
       operations: [] as Operation[],
       reservations: [] as Reservation[],
       reasons: [] as string[],
+      supplyFlows: [] as NonNullable<Offer["supplyFlows"]>,
+      productionOutputs: [] as NonNullable<Offer["productionOutputs"]>,
     };
     const temp: Workspace = {
       ...w,
@@ -1269,6 +1316,8 @@ function offerNetwork(d: Data, w: Workspace, o: Order, template: Offer): Offer {
       out.lines.push(chosen.line);
       out.operations.push(...chosen.ops);
       out.reservations.push(...chosen.reservations);
+      out.supplyFlows.push(...chosen.flows);
+      out.productionOutputs.push(...chosen.outputs);
       temp.operations.push(...chosen.ops);
       temp.reservations.push(...chosen.reservations);
       temp.orders = temp.orders

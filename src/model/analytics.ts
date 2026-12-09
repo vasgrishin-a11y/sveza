@@ -1,3 +1,4 @@
+import { forecastOrder } from "./order-timeline";
 import { orderOTIF } from "./order-service";
 import { inPeriod, lastPeriod } from "./selection";
 import { budgetPlan } from "./business-plan";
@@ -134,16 +135,29 @@ export interface ServiceRow {
 /** Forecast OTIF by whole order, never volume-weighted and never presented as fact.
  * Selected plant selects orders touching that site, but all their lines are evaluated.
  * Customer requested delivery date is immutable and defines the ±7-day window. */
-export function service(d: Data, w: Workspace, s: Slice) {
+export function service(
+  d: Data,
+  w: Workspace,
+  s: Slice,
+  cohort: "confirmed" | "active" = "confirmed",
+) {
   const rows: ServiceRow[] = w.orders
-    .filter((o) => o.status === "CONFIRMED")
+    .filter(
+      (o) =>
+        o.status === "CONFIRMED" ||
+        (cohort === "active" && o.status === "REQUEST"),
+    )
+    .map(forecastOrder)
     .filter(
       (o) =>
         s.group === "ALL" ||
         d.item.find((i) => i.item === o.item)?.itemgroup === s.group,
     )
     .filter(
-      (o) => s.plant === "ALL" || o.lines.some((l) => l.plant === s.plant),
+      (o) =>
+        s.plant === "ALL" ||
+        o.lines.some((l) => l.plant === s.plant) ||
+        (cohort === "active" && o.status === "REQUEST" && !o.lines.length),
     )
     .map((order) => {
       const status = orderOTIF(d, order);
@@ -161,7 +175,10 @@ export function service(d: Data, w: Workspace, s: Slice) {
     total: rows.length,
     good,
     atRisk: rows.length - good,
-    rate: percent(good, rows.length),
+    unchecked: rows.filter((r) => !r.order.lines.length).length,
+    rate: rows.some((r) => r.order.lines.length)
+      ? percent(good, rows.length)
+      : null,
   };
 }
 export const LOAD_WATCH = 85;

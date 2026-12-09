@@ -149,7 +149,7 @@ export function inventoryScreen(c: Context) {
       ],
       months,
     ),
-  )}${turnoverComparison(c, eligible)}</div><section class="panel inventory-aging" id="inventory-aging"><div class="panel-head"><h3>Оборачиваемость запасов и неликвиды · на конец ${month(lastPeriod(ui))}</h3></div><p class="panel-note">DIO за выбранный период = среднемесячный запас / среднесуточный расход всего периода, не среднее месячных DIO. FIFO-оценка возраста. Движения программы снижения старых запасов отражены отдельно; остатки не омолаживаются.</p><div class="aging-tree">${agingTree}<button data-action="aging-all" class="btn subtle">Выбрать всё</button><button data-action="aging-none" class="btn subtle">Очистить всё</button></div><div class="table-wrap"><table>${th(["Подгруппа", "Конечный запас · " + u, "Δ запаса к БП", "Норматив / Δ", "Оборотов / год", "Δ оборотов к БП", "DIO · дней", "Возрастная структура · " + u, "Риск"])}<tbody>${groups
+  )}${turnoverComparison(c, eligible)}</div><section class="panel inventory-aging" id="inventory-aging"><div class="panel-head"><h3>Оборачиваемость запасов и неликвиды · на конец ${month(lastPeriod(ui))}</h3></div><p class="panel-note">DIO за выбранный период = среднемесячный запас / среднесуточный расход всего периода, не среднее месячных DIO. FIFO-расчёт возраста. Движения программы снижения старых запасов отражены отдельно; остатки не омолаживаются.</p><div class="aging-tree">${agingTree}<button data-action="aging-all" class="btn subtle">Выбрать всё</button><button data-action="aging-none" class="btn subtle">Очистить всё</button></div><div class="table-wrap"><table>${th(["Подгруппа", "Конечный запас · " + u, "Δ запаса к БП", "Норматив / Δ", "Оборотов / год", "Δ оборотов к БП", "DIO · дней", "Возрастная структура · " + u, "Риск"])}<tbody>${groups
     .map((g) => {
       const rr = end.filter(
           (r) =>
@@ -268,7 +268,7 @@ export function inventoryScreen(c: Context) {
     })
     .join(
       "",
-    )}</tbody></table></div></section><div class="kpis"><div class="kpi"><div class="kpi-label">Конечный запас</div><div class="kpi-value">${fmt(stock)}<small>${u}</small></div><p>На конец ${month(lastPeriod(ui))}</p></div><div class="kpi"><div class="kpi-label">Дни запаса · DIO</div><div class="kpi-value">${dio === null ? "—" : fmt(dio, 1)}<small>дней</small></div><p>Среднемесячный запас / внешний расход за день</p></div><div class="kpi"><div class="kpi-label">Оборачиваемость</div><div class="kpi-value">${avg ? fmt(((flow / avg) * 365) / periodDays(ui), 1) : "—"}<small>раз / год</small></div><p>Годовой эквивалент · внутренние перемещения не удваиваются</p></div><div class="kpi"><div class="kpi-label">Медленные / неликвиды</div><div class="kpi-value">${fmt(slow)} / ${fmt(obsolete)}<small>${u}</small></div><p>На конец ${month(lastPeriod(ui))}, не на сегодня · FIFO 91–180 / &gt;180 дней · оценка неликвидов ${fmt(
+    )}</tbody></table></div></section><div class="kpis"><div class="kpi"><div class="kpi-label">Конечный запас</div><div class="kpi-value">${fmt(stock)}<small>${u}</small></div><p>На конец ${month(lastPeriod(ui))}</p></div><div class="kpi"><div class="kpi-label">Дни запаса · DIO</div><div class="kpi-value">${dio === null ? "—" : fmt(dio, 1)}<small>дней</small></div><p>Среднемесячный запас / внешний расход за день</p></div><div class="kpi"><div class="kpi-label">Оборачиваемость</div><div class="kpi-value">${avg ? fmt(((flow / avg) * 365) / periodDays(ui), 1) : "—"}<small>раз / год</small></div><p>Годовой эквивалент · внутренние перемещения не удваиваются</p></div><div class="kpi"><div class="kpi-label">Медленные / неликвиды</div><div class="kpi-value">${fmt(slow)} / ${fmt(obsolete)}<small>${u}</small></div><p>На конец ${month(lastPeriod(ui))}, не на сегодня · FIFO 91–180 / &gt;180 дней · расчёт неликвидов ${fmt(
     sum(
       age.filter(
         (r) =>
@@ -315,7 +315,7 @@ export function inventoryScreen(c: Context) {
     })
     .join(
       "",
-    )}</tbody></table></div><details open class="subsection material-aging"><summary>Сырьё и НЗП · материальные единицы показаны отдельно</summary><p class="panel-note">Учебный норматив по расходу следующего передела: древесина 10 дней; покупные материалы 15; полуфабрикаты 3; межоперационный НЗП 1. Цвет — отклонение, не списание. При нулевом расходе процент не рассчитывается.</p><div class="table-wrap"><table>${th(["Месяц", "Склад", "Материал", "Ед.", "Конечный / БП", "Δ к БП", "Норматив / Δ", "Оборотов / год", "DIO · дней", "Возраст 0–90 / 91–180 / >180", "Риск"])}<tbody>${p.materials
+    )}</tbody></table></div><details open class="subsection material-aging"><summary>Сырьё и НЗП · материальные единицы показаны отдельно</summary><p class="panel-note">Демо-норматив по расходу следующего передела: древесина 10 дней; покупные материалы 15; полуфабрикаты 3; межоперационный НЗП 1. Цвет — отклонение, не списание. При нулевом расходе процент не рассчитывается.</p><div class="table-wrap"><table>${th(["Месяц", "Склад", "Материал", "Ед.", "Конечный / БП", "Δ к БП", "Норматив / Δ", "Оборотов / год", "DIO · дней", "Возраст 0–90 / 91–180 / >180", "Риск"])}<tbody>${p.materials
     .filter(
       (r) =>
         inPeriod(r.month, ui) &&
@@ -363,7 +363,7 @@ export function inventoryScreen(c: Context) {
       }),
   );
   const ledger = actions.length
-    ? `<details class="subsection stock-program"><summary>Программа снижения старых запасов · движения и экономика</summary><p>Учебная программа: 60% выбывающего объёма реализуется по 70% балансовой стоимости, 40% списывается. Пополнение до целевого остатка с апреля — отдельная внешняя закупка. Эти потоки не являются клиентскими заказами и не увеличивают их покрытие.</p><p>Выручка от уценки ${fmt(sum(actions, (a) => a.proceeds) / 1e6, 2)} млн ₽; балансовые потери и закупки ${fmt(sum(actions, (a) => a.cost) / 1e6, 2)} млн ₽. Показаны отдельно от МД клиентских заказов.</p><div class="table-wrap"><table>${th(["Месяц", "Объект / SKU", "Продано", "Списано", "Внешнее пополнение", "Выручка, млн ₽", "Балансовая стоимость выбытия + закупки, млн ₽"])}<tbody>${actions.map((a) => `<tr><td>${month(a.month)}</td><td>${esc(a.loc)} / ${esc(a.item)}</td><td>${fmt(a.sold, 1)}</td><td>${fmt(a.writtenOff, 1)}</td><td>${fmt(a.receipt, 1)}</td><td>${fmt(a.proceeds / 1e6, 3)}</td><td>${fmt(a.cost / 1e6, 3)}</td></tr>`).join("")}</tbody></table></div></details>`
+    ? `<details class="subsection stock-program"><summary>Программа снижения старых запасов · движения и экономика</summary><p>Демо-программа: 60% выбывающего объёма реализуется по 70% балансовой стоимости, 40% списывается. Пополнение до целевого остатка с апреля — отдельная внешняя закупка. Эти потоки не являются клиентскими заказами и не увеличивают их покрытие.</p><p>Выручка от уценки ${fmt(sum(actions, (a) => a.proceeds) / 1e6, 2)} млн ₽; балансовые потери и закупки ${fmt(sum(actions, (a) => a.cost) / 1e6, 2)} млн ₽. Показаны отдельно от МД клиентских заказов.</p><div class="table-wrap"><table>${th(["Месяц", "Объект / SKU", "Продано", "Списано", "Внешнее пополнение", "Выручка, млн ₽", "Балансовая стоимость выбытия + закупки, млн ₽"])}<tbody>${actions.map((a) => `<tr><td>${month(a.month)}</td><td>${esc(a.loc)} / ${esc(a.item)}</td><td>${fmt(a.sold, 1)}</td><td>${fmt(a.writtenOff, 1)}</td><td>${fmt(a.receipt, 1)}</td><td>${fmt(a.proceeds / 1e6, 3)}</td><td>${fmt(a.cost / 1e6, 3)}</td></tr>`).join("")}</tbody></table></div></details>`
     : "";
   html = html.replace(
     "<h3>Помесячный баланс",
@@ -430,13 +430,13 @@ function turnoverComparison(
       : Array.from({ length: 12 }, (_, i) =>
           metric(budgetPlan(d)!, `2027-${String(i + 1).padStart(2, "0")}`),
         );
-  return `<section class="panel turnover-comparison"><div class="panel-head"><div><h3>Оборачиваемость по месяцам · ${year}</h3><p>Расход выбранных объектов / средний запас × 365 / дни месяца. Учебные данные; нулевой запас — нет значения. БП РЦ и детализация 2026 — учебные оценки по потокам и целевым дням запаса.</p></div><label>Сравнение<select id="turnover-year"><option value="2027" ${year === "2027" ? "selected" : ""}>2027 · план / БП</option><option value="2026" ${year === "2026" ? "selected" : ""}>2026 · учебный факт / БП</option></select></label></div>${monthlyChart(
+  return `<section class="panel turnover-comparison"><div class="panel-head"><div><h3>Оборачиваемость по месяцам · ${year}</h3><p>Расход выбранных объектов / средний запас × 365 / дни месяца. Демо данные; нулевой запас — нет значения. БП РЦ и детализация 2026 — демо-расчёты по потокам и целевым дням запаса.</p></div><label>Сравнение<select id="turnover-year"><option value="2027" ${year === "2027" ? "selected" : ""}>2027 · план / БП</option><option value="2026" ${year === "2026" ? "selected" : ""}>2026 · Демо-факт / БП</option></select></label></div>${monthlyChart(
     "monthly-turnover",
     "Оборачиваемость " + year,
     "оборотов/год",
     [
       {
-        name: year === "2026" ? "Учебный факт 2026" : "План 2027",
+        name: year === "2026" ? "Демо-факт 2026" : "План 2027",
         values: year === "2026" ? historical("historical_actual") : planned,
         color: "#4769ff",
         line: true,

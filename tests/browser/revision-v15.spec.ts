@@ -15,7 +15,7 @@ test("V15 DC budget, heatmap colours, campaign colour modes and KPI order", asyn
   // Both the plan and budget must have a nonempty SVG curve for the selected DC echelon.
   await expect(chart.locator('[data-series="1"] circle')).toHaveCount(12);
   await page.locator("#turnover-year").selectOption("2026");
-  await expect(chart).toContainText("Учебный факт 2026");
+  await expect(chart).toContainText("Демо-факт 2026");
   await expect(chart.locator('[data-series="1"] circle')).toHaveCount(12);
   const heat = page.locator(".coverage-heatmap");
   const cells = await heat.locator(".heat-cell").evaluateAll((els) =>

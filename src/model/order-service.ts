@@ -80,7 +80,9 @@ export function forecastPromises(d: Data, w: Workspace, seed = false) {
   let serial = 0,
     stockOrders = 0;
   const usedStock = new Map<string, number>();
-  for (const o of w.orders.filter((o) => o.status === "CONFIRMED")) {
+  for (const o of w.orders.filter(
+    (o) => o.status === "CONFIRMED" && !o.confirmation,
+  )) {
     serial++;
     for (const l of [...o.lines]) {
       const month = o.requested.slice(0, 7),

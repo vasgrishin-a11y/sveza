@@ -1,3 +1,4 @@
+import { applyDemoRequestProfile } from "./demo-orders";
 import { completeExternalDemand } from "./full-demand";
 import { TECHNOLOGY_REVISION } from "./processes";
 import { demandMargin, defaultMarginTarget } from "./demand-economics";
@@ -22,6 +23,7 @@ import { createWorkspace, publishPlan } from "./orders";
 import { seedPortfolio, buildCampaigns } from "./campaigns";
 export function calculateBusiness(d: Data, w: Workspace): Workspace {
   const next = structuredClone(w);
+  if ((w.config.technologyRevision || 0) < 16) applyDemoRequestProfile(d, next);
   next.config.technologyRevision = TECHNOLOGY_REVISION;
   if (next.config.demoRevision && next.config.inventoryRecovery === undefined)
     next.config.inventoryRecovery = true;
@@ -129,7 +131,7 @@ export function initialBusiness(
     editionName: "Январский цикл 2027",
     caseId: "CASE-BASE",
     caseName: "Базовая",
-    parent: "Исходные учебные данные",
+    parent: "Исходные Демо-данные",
     createdAt: "2026-12-03T09:00:00Z",
     parameters: structuredClone(w.config),
   };
@@ -141,6 +143,7 @@ export function initialBusiness(
       delete o.originalPromise;
       delete o.ibpCoverage;
     }
+  if (!seedLegacyCommitments) applyDemoRequestProfile(d, w, true);
   formAllPrograms(configuredData(d, w.config), w);
   applyReferenceForecast(configuredData(d, w.config), w);
   return w;

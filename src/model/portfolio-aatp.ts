@@ -95,7 +95,7 @@ export function runPortfolioAATP(d: Data, original: Workspace): Workspace {
       );
     if (!reasons.length) {
       try {
-        w = confirmOffer(dated, w, o, offer);
+        w = confirmOffer(dated, w, o, offer, "AUTO");
         o = w.orders.find((x) => x.id === initial.id)!;
         delete o.reviewReasons;
         delete o.aatpProposal;
@@ -134,6 +134,7 @@ export function resetConfirmations(
     delete o.reviewReasons;
     delete o.aatpProposal;
     if (all) delete o.ibpCoverage;
+    if (o.status === "REQUEST") delete o.confirmation;
     if (o.status !== "CONFIRMED") continue;
     const shipped = sum(o.lines, (l) => l.shipped);
     released.add(o.id);
@@ -159,6 +160,7 @@ export function resetConfirmations(
             id,
             qty: remainder,
             status: "REQUEST",
+            confirmation: undefined,
             lines: [],
             ibpCoverage: all
               ? undefined
@@ -171,6 +173,7 @@ export function resetConfirmations(
       }
     } else {
       o.status = "REQUEST";
+      delete o.confirmation;
       o.lines = [];
       o.revision++;
     }

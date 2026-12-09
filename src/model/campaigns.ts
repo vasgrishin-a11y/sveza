@@ -173,7 +173,44 @@ export function buildCampaigns(
   input: Workspace,
   month: string,
 ): Workspace {
-  return buildMonth(monthlySchedulingData(d, input, month), input, month);
+  const next = buildMonth(monthlySchedulingData(d, input, month), input, month);
+  const batches = new Set(
+    input.orders
+      .filter(
+        (o) =>
+          o.confirmation &&
+          (o.status === "CONFIRMED" || o.status === "SHIPPED"),
+      )
+      .flatMap((o) =>
+        o.lines
+          .filter((l) => !l.promised.startsWith(month))
+          .map((l) => l.batch),
+      ),
+  );
+  for (const op of input.operations.filter((op) => batches.has(op.batch)))
+    if (!next.operations.some((x) => x.id === op.id))
+      next.operations.push(structuredClone(op));
+  for (const r of input.reservations.filter((r) => batches.has(r.line)))
+    if (!next.reservations.some((x) => x.id === r.id))
+      next.reservations.push(structuredClone(r));
+  for (const lot of (input.campaigns || []).filter((c) => batches.has(c.id)))
+    if (!next.campaigns!.some((x) => x.id === lot.id))
+      next.campaigns!.push(structuredClone(lot));
+  next.supplyFlows ||= [];
+  for (const row of input.supplyFlows || [])
+    if (
+      batches.has(row.batch) &&
+      !next.supplyFlows.some((x) => x.id === row.id)
+    )
+      next.supplyFlows.push(structuredClone(row));
+  next.productionOutputs ||= [];
+  for (const row of input.productionOutputs || [])
+    if (
+      batches.has(row.batch) &&
+      !next.productionOutputs.some((x) => x.id === row.id)
+    )
+      next.productionOutputs.push(structuredClone(row));
+  return next;
 }
 function buildMonth(d: Data, input: Workspace, month: string): Workspace {
   const w = structuredClone(input),
@@ -184,12 +221,32 @@ function buildMonth(d: Data, input: Workspace, month: string): Workspace {
       : `2027-${String(Number(month.slice(5)) + 1).padStart(2, "0")}-01`,
     -1,
   );
+  // Accepted AATP operations are calendar commitments, not a provisional monthly forecast.
+  const anchoredOrders = w.orders.filter(
+    (o) =>
+      o.confirmation && (o.status === "CONFIRMED" || o.status === "SHIPPED"),
+  );
+  const anchorLines = anchoredOrders.flatMap((o) =>
+    o.lines.filter((l) => l.promised.startsWith(month)).map((l) => ({ o, l })),
+  );
+  const anchoredIds = new Set(anchorLines.map(({ l }) => l.id));
+  // Keep every accepted batch in the finite-capacity ledger, including spillover
+  // from another promise month, before scheduling new work around it.
+  const anchoredBatches = new Set(
+    anchoredOrders.flatMap((o) => o.lines.map((l) => l.batch)),
+  );
+  const acceptedOperations = input.operations.filter((op) =>
+    anchoredBatches.has(op.batch),
+  );
+  const acceptedReservations = input.reservations.filter((r) =>
+    anchoredBatches.has(r.line),
+  );
   // A fresh monthly opening snapshot replaces previous detailed ledgers. Annual
   // balances stay in IBP. Missing daily output is explicit, not rolled forward.
-  w.operations = [];
+  w.operations = structuredClone(acceptedOperations);
   w.planningIssues = [];
   delete w.planningImpact;
-  w.reservations = [];
+  w.reservations = structuredClone(acceptedReservations);
   w.campaigns = [];
   w.reconciliation = [];
   const monthOrders = w.orders.filter(
@@ -199,7 +256,7 @@ function buildMonth(d: Data, input: Workspace, month: string): Workspace {
   );
   for (const o of w.orders.filter((o) => o.status === "CONFIRMED"))
     for (const l of o.lines) {
-      if (!l.promised.startsWith(month)) continue;
+      if (!l.promised.startsWith(month) || anchoredIds.has(l.id)) continue;
       l.forecast = "";
       l.delivery = "";
       l.feasible = true;
@@ -212,7 +269,10 @@ function buildMonth(d: Data, input: Workspace, month: string): Workspace {
   // erase their ATP ledger just because they do not need a production campaign.
   for (const order of monthOrders)
     for (const line of order.lines.filter(
-      (l) => l.source === "STOCK" && l.promised.startsWith(month),
+      (l) =>
+        l.source === "STOCK" &&
+        l.promised.startsWith(month) &&
+        !anchoredIds.has(l.id),
     )) {
       const loc = line.sourceLoc || line.plant + "_FG";
       const stock =
@@ -267,9 +327,57 @@ function buildMonth(d: Data, input: Workspace, month: string): Workspace {
   const program = ensureProgram(d, w, month);
   const validation = checkProgram(w, program);
   if (validation.length) throw new Error(validation.join("; "));
-  const monthOperations: Operation[] = [];
-  w.supplyFlows = [];
-  w.productionOutputs = [];
+  for (const { o, l } of anchorLines) {
+    const qty = l.productionQty ?? (l.source === "STOCK" ? 0 : l.qty);
+    if (qty <= 0.009) continue;
+    const group = program.campaigns.find((g) =>
+      g.assignments.some((a) => a.lineId === l.id),
+    );
+    w.campaigns!.push({
+      id: l.batch,
+      planningId: group?.id,
+      month,
+      plant: l.plant,
+      item: o.item,
+      qty,
+      scheduled: qty,
+      orderId: o.id,
+      kind: "order",
+      ready: l.ready,
+      reason: "",
+      assignments: [
+        {
+          kind: "order",
+          orderId: o.id,
+          lineId: l.id,
+          qty,
+          needId: "ПВ-" + l.id,
+          due: l.promised,
+        },
+      ],
+    });
+    for (const op of w.operations.filter((op) => op.batch === l.batch))
+      op.planningId = group?.id;
+  }
+  const unassigned = new Map<string, number>();
+  for (const { o, l } of anchorLines) {
+    const k = l.plant + "|" + o.item;
+    unassigned.set(
+      k,
+      (unassigned.get(k) || 0) +
+        (l.productionQty ?? (l.source === "STOCK" ? 0 : l.qty)),
+    );
+  }
+  for (const g of program.campaigns)
+    for (const a of g.assignments.filter((a) => anchoredIds.has(a.lineId))) {
+      const k = g.plant + "|" + g.item;
+      unassigned.set(k, Math.max(0, (unassigned.get(k) || 0) - a.qty));
+    }
+  const monthOperations: Operation[] = [...w.operations];
+  w.supplyFlows =
+    input.supplyFlows?.filter((f) => anchoredBatches.has(f.batch)) || [];
+  w.productionOutputs =
+    input.productionOutputs?.filter((f) => anchoredBatches.has(f.batch)) || [];
   let sequence = 0;
   for (const group of [...program.campaigns].sort((a, b) =>
     w.config.demoRevision
@@ -278,13 +386,23 @@ function buildMonth(d: Data, input: Workspace, month: string): Workspace {
         a.sequence - b.sequence
       : a.sequence - b.sequence,
   )) {
-    let remaining = group.qty,
+    const key = group.plant + "|" + group.item;
+    const remainingAssignments = group.assignments
+      .filter((a) => !anchoredIds.has(a.lineId))
+      .map((a) => {
+        if (a.kind !== "forecast") return a;
+        const skip = Math.min(a.qty, unassigned.get(key) || 0);
+        unassigned.set(key, (unassigned.get(key) || 0) - skip);
+        return { ...a, qty: a.qty - skip };
+      })
+      .filter((a) => a.qty > 0.009);
+    let remaining = sum(remainingAssignments, (a) => a.qty),
       offset = 0,
       transferSize = group.lotSize;
     while (remaining > 0.009) {
       const qty = round(Math.min(remaining, transferSize));
       const id = `КМ-${month}-${group.plant}-${++sequence}`;
-      const assignments = takeAssignments(group.assignments, offset, qty);
+      const assignments = takeAssignments(remainingAssignments, offset, qty);
       const order: Order = {
         id: group.id,
         customer: "",
@@ -364,7 +482,11 @@ function buildMonth(d: Data, input: Workspace, month: string): Workspace {
           continue;
         }
         lot.qty = remaining;
-        lot.assignments = takeAssignments(group.assignments, offset, remaining);
+        lot.assignments = takeAssignments(
+          remainingAssignments,
+          offset,
+          remaining,
+        );
         lot.reason = readableReason(d, (e as Error).message);
       }
       w.campaigns.push(lot);
@@ -376,7 +498,10 @@ function buildMonth(d: Data, input: Workspace, month: string): Workspace {
   // Many-to-many line coverage: no single arbitrary owner of a shared lot.
   for (const order of monthOrders)
     for (const line of order.lines.filter(
-      (l) => l.source !== "STOCK" && l.promised.startsWith(month),
+      (l) =>
+        l.source !== "STOCK" &&
+        l.promised.startsWith(month) &&
+        !anchoredIds.has(l.id),
     )) {
       const assigned = w.campaigns.filter((c) =>
         c.assignments?.some((a) => a.lineId === line.id),
@@ -507,7 +632,9 @@ function buildMonth(d: Data, input: Workspace, month: string): Workspace {
       );
   }
   for (const order of monthOrders)
-    for (const line of order.lines.filter((l) => l.promised.startsWith(month)))
+    for (const line of order.lines.filter(
+      (l) => l.promised.startsWith(month) && !anchoredIds.has(l.id),
+    ))
       line.delivery = line.forecast
         ? addDays(line.forecast, transitDays(d, line.path, order.item))
         : "";
@@ -746,8 +873,10 @@ function rebuildDispatch(d: Data, w: Workspace, month: string) {
   // Dispatch limits are checked on every edge/day; order promises are NOT moved.
   w.campaignDispatch = [];
   const traffic = new Map<string, number>();
-  for (const o of monthOrders.sort((a, b) =>
-    a.requested.localeCompare(b.requested),
+  for (const o of monthOrders.sort(
+    (a, b) =>
+      Number(!!b.confirmation) - Number(!!a.confirmation) ||
+      a.requested.localeCompare(b.requested),
   ))
     for (const l of o.lines.filter(
       (l) => l.promised.startsWith(month) && l.forecast,
@@ -810,6 +939,7 @@ function rebuildDispatch(d: Data, w: Workspace, month: string) {
         }
         if (rest > 0.001) day = addDays(day, 1);
       }
+      if (o.confirmation) continue; // Accepted dates are immutable; their traffic has been reserved above.
       l.forecast = rest > 0.001 ? "" : day;
       if (rest > 0.001)
         l.cause =
@@ -820,7 +950,9 @@ function rebuildDispatch(d: Data, w: Workspace, month: string) {
     }
 
   for (const o of monthOrders)
-    for (const l of o.lines.filter((l) => l.promised.startsWith(month)))
+    for (const l of o.lines.filter(
+      (l) => l.promised.startsWith(month) && !o.confirmation,
+    ))
       l.delivery = l.forecast
         ? addDays(l.forecast, transitDays(d, l.path, o.item))
         : "";

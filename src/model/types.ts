@@ -173,6 +173,9 @@ export interface Quota {
   before: number;
 }
 export interface Order {
+  /** Earliest client approval/specification release; not a requested-date rewrite. */
+  releaseDate?: string;
+  confirmation?: { method: "AUTO" | "MANUAL"; at: string };
   ibpCoverage?: {
     plant: string;
     qty: number;
@@ -197,6 +200,8 @@ export interface Order {
   startFrom: "veneer" | "log";
 }
 export interface PromiseLine {
+  productionQty?: number;
+  dispatchLoc?: string;
   id: string;
   plant: string;
   qty: number;
@@ -276,6 +281,8 @@ export interface Down {
   reason: string;
 }
 export interface Offer {
+  supplyFlows?: SupplyFlow[];
+  productionOutputs?: ProductionOutput[];
   orderId: string;
   revision: number;
   fingerprint: string;

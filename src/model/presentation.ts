@@ -303,6 +303,38 @@ export function presentation(
       orders: w.orders.map((o) => ({
         ...o,
         qty: o.qty * quantityFactor(d, o.item, target),
+        aatpProposal: o.aatpProposal
+          ? {
+              ...o.aatpProposal,
+              lines: o.aatpProposal.lines.map((l) => ({
+                ...l,
+                qty: q(o.item, l.qty),
+                shipped: q(o.item, l.shipped),
+                productionQty:
+                  l.productionQty === undefined
+                    ? undefined
+                    : q(o.item, l.productionQty),
+              })),
+              operations: o.aatpProposal.operations.map(operation),
+              reservations: o.aatpProposal.reservations.map((r) => ({
+                ...r,
+                qty: q(r.item, r.qty),
+              })),
+              supplyFlows: o.aatpProposal.supplyFlows?.map((r) => ({
+                ...r,
+                unit: unit(r.item),
+                qty: q(r.item, r.qty),
+              })),
+              productionOutputs: o.aatpProposal.productionOutputs?.map((r) => ({
+                ...r,
+                unit: unit(r.item),
+                qty: q(r.item, r.qty),
+                consumed: q(r.item, r.consumed),
+                allocated: q(r.item, r.allocated),
+                residual: q(r.item, r.residual),
+              })),
+            }
+          : undefined,
         ibpCoverage: o.ibpCoverage?.map((l) => ({
           ...l,
           qty: q(o.item, l.qty),
@@ -311,6 +343,10 @@ export function presentation(
           ...l,
           qty: l.qty * quantityFactor(d, o.item, target),
           shipped: q(o.item, l.shipped),
+          productionQty:
+            l.productionQty === undefined
+              ? undefined
+              : q(o.item, l.productionQty),
         })),
       })),
       reconciliation: w.reconciliation?.map((r) => ({

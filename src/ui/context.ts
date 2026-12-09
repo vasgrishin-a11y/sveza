@@ -35,6 +35,7 @@ export interface UIState {
   navCollapsed?: boolean;
   navTop?: boolean;
   granularity?: string;
+  portfolioFilter?: "all" | "request" | "confirmed" | "outside";
   orderQuick?: string;
   orderSource?: string;
   ganttDays?: number;
