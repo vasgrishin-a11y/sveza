@@ -36,6 +36,13 @@ export function mountChain(c: Context, onNode: (id: string) => void) {
       variance: variance(value, base),
       varianceTone: value >= base ? "positive" : "warning",
       key: n.id,
+      locations: n.type === "PLANT" ? [n.id, n.id + "_FG"] : [n.id],
+      logisticsRole:
+        n.type === "3PL"
+          ? "warehouse"
+          : n.type === "PLANT"
+            ? "plant"
+            : "customer",
       title: n.name,
       role:
         n.type === "PLANT"
@@ -83,7 +90,18 @@ export function mountChain(c: Context, onNode: (id: string) => void) {
     to: e.to,
     v: e.qty,
     unit: u,
-    tm: "Перемещение",
+    physicalLeg: {
+      from: e.from,
+      to: e.to,
+      kind:
+        g.nodes.find((n) => n.id === e.to)?.type === "CUSTOMER"
+          ? "customer-shipment"
+          : "transfer",
+    },
+    tm:
+      g.nodes.find((n) => n.id === e.to)?.type === "CUSTOMER"
+        ? "Отгрузка клиенту"
+        : "Перемещение",
     label: `${fmt(e.qty)} ${u}`,
     details: Object.entries(e.products).map(
       ([item, qty]) =>
@@ -134,6 +152,8 @@ export function mountChain(c: Context, onNode: (id: string) => void) {
   for (const [key, p] of pools) {
     nodes.push({
       key: "supply-" + key,
+      locations: ["supply-" + key],
+      logisticsRole: "supplier",
       title: "Снабжение · " + p.plant,
       role: "Входящие материалы · " + p.unit,
       classicLevel: 3,
@@ -167,6 +187,7 @@ export function mountChain(c: Context, onNode: (id: string) => void) {
       to: p.plant,
       v: p.qty,
       unit: p.unit,
+      physicalLeg: { from: "supply-" + key, to: p.plant, kind: "transfer" },
       tm: "Поставка",
       label: `${fmt(p.qty)} ${p.unit}`,
       details: c.w

@@ -53,7 +53,35 @@
     if(edge)edges.add(edge.key);
     return {nodes,edges};
   }
+  // Rendering contract: a physical movement owns its endpoints. A production
+  // owner or a collapsed sourcing parent must never replace the dispatch site.
+  // Legacy/BOM edges without physicalLeg keep their original semantics.
+  function physicalRoutes(model){
+    if(!model.edges.some(e=>e.physicalLeg))return model;
+    const locations=new Map(),pinned=new Set(),issues=[],edges=[];
+    for(const n of model.nodes)for(const loc of new Set([n.key,...(n.locations||[])])){
+      if(locations.has(loc)&&locations.get(loc)!==n.key)locations.set(loc,null);
+      else if(!locations.has(loc))locations.set(loc,n.key);
+    }
+    const byKey=new Map(model.nodes.map(n=>[n.key,n]));
+    for(const edge of model.edges){
+      const leg=edge.physicalLeg;
+      if(!leg){edges.push(edge);continue}
+      const from=locations.get(leg.from),to=locations.get(leg.to);
+      if(!from||!to){issues.push(`Связь ${edge.key}: не определены однозначно ${leg.from||'?'} → ${leg.to||'?'}`);continue}
+      if(leg.kind==='customer-shipment'){pinned.add(from);pinned.add(to)}
+      for(const key of [from,to])if(byKey.get(key)?.logisticsRole==='warehouse')pinned.add(key);
+      const route=`${leg.from} → ${leg.to}`;
+      edges.push({...edge,from,to,routeLabel:route,
+        details:[...new Set([`Маршрут: ${route}`,...(leg.kind==='customer-shipment'?['Отгрузка клиенту']:[]),...(edge.details||[])])],
+      });
+    }
+    return {...model,nodes:model.nodes.map(n=>pinned.has(n.key)?{...n,keepVisible:true}:n),edges,
+      routeIssues:[...new Set([...(model.routeIssues||[]),...issues])]};
+  }
+  const physicalSignature=e=>e.physicalLeg?[e.unit||'',e.physicalLeg.kind||'',e.physicalLeg.item||'',e.tm||'']:[];
   function project(model,state,options={}){
+    model=physicalRoutes(model);
     // Classic order view groups by observed business role, not by an inferred
     // recipe or a fabricated customer-to-supplier relationship.
     const rank=options.classicStages?new Map(model.nodes.map(n=>[n.key,n.classicLevel??2])):levels(model),buckets=new Map(),mapping=new Map(),nodes=[];
@@ -69,7 +97,7 @@
     const emit=(list,bucket)=>{
       if(list.length<=6||state.all){list.forEach(add);return}
       // Search results and selected nodes remain visible even inside a group.
-      const forced=list.filter(n=>state.force.has(n.key)||n.key===state.selected),rest=list.filter(n=>!state.force.has(n.key)&&n.key!==state.selected);
+      const forced=list.filter(n=>n.keepVisible||state.force.has(n.key)||n.key===state.selected),rest=list.filter(n=>!n.keepVisible&&!state.force.has(n.key)&&n.key!==state.selected);
       forced.forEach(add);let offset=0;
       while(rest.length-offset>6){
         rest.slice(offset,offset+3).forEach(add);offset+=3;
@@ -87,21 +115,22 @@
       const from=mapping.get(e.from),to=mapping.get(e.to);if(!from||!to)return;
       const grouped=from!==e.from||to!==e.to;
       if(grouped&&from===to){const group=projectedNodes.get(from);if(group)group.internalEdges=(group.internalEdges||0)+1;return}
-      const key=grouped?'BUNDLE:'+JSON.stringify([from,to,!!e.inferred]):e.key;
+      const key=grouped?'BUNDLE:'+JSON.stringify([from,to,!!e.inferred,...physicalSignature(e)]):e.key;
       if(!edges.has(key))edges.set(key,{...e,key,from,to,v:0,cost:0,originals:[],grouped});
       const edge=edges.get(key);edge.v+=num(e.v);edge.cost+=num(e.cost);edge.originals.push(e);
     });
     return {nodes,edges:[...edges.values()],mapping};
   }
   function projectBom(model,state,options={}){
+    model=physicalRoutes(model);
     if((model.nodes.length<=25&&!state.bomCollapsed) || state.all)return project({...model,nodes:model.nodes.map(n=>({...n,role:n.role||'Состав'}))},{...state,all:true});
     const path=state.chainOnly&&state.selected?lineage(model,state.selected):null;
     const allowed=path&&path.nodes.size?path.nodes:null;
     const all=new Map(model.nodes.map(n=>[n.key,n])),children=new Map(),parents=new Map();
     model.edges.forEach(e=>{if(!children.has(e.from))children.set(e.from,[]);children.get(e.from).push(e.to);if(!parents.has(e.to))parents.set(e.to,[]);parents.get(e.to).push(e.from)});
     // A search match opens its actual ancestor path, not all peers.
-    const forcedPath=new Set(state.force);
-    state.force.forEach(key=>{const seen=new Set([key]),q=[key];for(let i=0;i<q.length;i++)for(const p of parents.get(q[i])||[])if(!seen.has(p)){seen.add(p);forcedPath.add(p);q.push(p);state.expanded.add('BOM_CHILD:'+p+':0')}});
+    const forcedPath=new Set([...state.force,...model.nodes.filter(n=>n.keepVisible).map(n=>n.key)]);
+    [...forcedPath].forEach(key=>{const seen=new Set([key]),q=[key];for(let i=0;i<q.length;i++)for(const p of parents.get(q[i])||[])if(!seen.has(p)){seen.add(p);forcedPath.add(p);q.push(p);state.expanded.add('BOM_CHILD:'+p+':0')}});
     const roots=model.nodes.filter(n=>!parents.has(n.key)),queue=roots.map(n=>({key:n.key,level:0})),seen=new Set(),nodes=[],mapping=new Map();
     for(let i=0;i<queue.length;i++){
       const {key,level}=queue[i];if(seen.has(key)||!all.has(key)||(allowed&&!allowed.has(key)))continue;seen.add(key);
@@ -122,7 +151,7 @@
     // Orphans/cycles remain visible instead of silently disappearing.
     model.nodes.forEach(n=>{if(!mapping.has(n.key)&&(!allowed||allowed.has(n.key))){nodes.push({...n,level:0,members:[n.key]});mapping.set(n.key,n.key)}});
     const edges=new Map();model.edges.forEach(e=>{if(allowed&&!path.edges.has(e.key))return;const from=mapping.get(e.from),to=mapping.get(e.to);if(!from||!to||from===to)return;
-      const grouped=from!==e.from||to!==e.to,key=grouped?'BUNDLE:'+JSON.stringify([from,to]):e.key;
+      const grouped=from!==e.from||to!==e.to,key=grouped?'BUNDLE:'+JSON.stringify([from,to,...physicalSignature(e)]):e.key;
       if(!edges.has(key))edges.set(key,{...e,key,from,to,v:0,cost:0,originals:[],grouped});
       const a=edges.get(key);a.v+=num(e.v);a.cost+=num(e.cost);a.originals.push(e);
     });
@@ -130,7 +159,7 @@
   }
   function bundleParallel(projection,state){
     const byPair=new Map(),output=[];
-    projection.edges.forEach(e=>{const pair=JSON.stringify([e.from,e.to,!!e.inferred]);if(!byPair.has(pair))byPair.set(pair,[]);byPair.get(pair).push(e)});
+    projection.edges.forEach(e=>{const pair=JSON.stringify([e.from,e.to,!!e.inferred,e.unit||'',...physicalSignature(e)]);if(!byPair.has(pair))byPair.set(pair,[]);byPair.get(pair).push(e)});
     byPair.forEach((edges,pair)=>{
       if(edges.length<=6){output.push(...edges);return}
       let offset=0;
@@ -139,7 +168,7 @@
         const key='PARALLEL:'+JSON.stringify([pair,offset]);
         if(state.expandedEdges.has(key))continue;
         const rest=edges.slice(offset),originals=rest.flatMap(e=>e.originals);
-        output.push({key,from:rest[0].from,to:rest[0].to,grouped:true,parallelGroup:true,inferred:!!rest[0].inferred,originals,
+        output.push({...rest[0],key,from:rest[0].from,to:rest[0].to,grouped:true,parallelGroup:true,inferred:!!rest[0].inferred,originals,
           v:rest.reduce((s,e)=>s+num(e.v),0),cost:rest.reduce((s,e)=>s+num(e.cost),0)});
         return;
       }
@@ -197,6 +226,7 @@
   }
   function mount(host,model,options={}){
     if(!host)return;
+    model=physicalRoutes(model);
     const state=stateFor(options.stateKey||host.id),width=()=>host.clientWidth||1100,height=options.compactBom||options.flow||options.classicStages||options.objectLanes?620:options.bom||options.decomposition?720:540;
     const compact=!!(options.classicStages||options.compactBom||options.flow||options.objectLanes);
     const orderContext=options.orderContext||{},originalNodes=new Map(model.nodes.map(n=>[n.key,n])),originalEdges=new Map(model.edges.map(e=>[e.key,e]));
@@ -231,6 +261,7 @@
         ${options.hideSearch?'':`<label>${options.bom?'Найти ID / материал / объект':'Найти объект / материал'} <input type="search" data-gv-query value="${esc(state.query)}"></label><button type="button" class="btn" data-gv-find>Найти</button>`}</div>
 
         ${!options.hideSearch&&state.query?`<div class="gv-search" aria-live="polite">Найдено: ${matches.length} · страница ${state.page+1}/${count} ${results.map(n=>`<button type="button" class="btn" data-gv-result="${esc(n.key)}">${esc(n.title)}</button>`).join('')}<button type="button" class="btn" data-gv-prev ${state.page?'':'disabled'}>Предыдущие</button><button type="button" class="btn" data-gv-next ${state.page+1<count?'':'disabled'}>Следующие</button></div>`:''}
+        ${model.routeIssues?.length?`<p class="panel-note" role="status" data-gv-route-warning>Маршрут требует проверки. ${model.routeIssues.map(esc).join('; ')}</p>`:''}
         <svg class="gv-svg ${compact?'gv-classic':''} ${options.flow?'gv-flow':''} ${options.businessOrder||options.objectLanes?'gv-order':''} ${options.bom||options.decomposition?'gv-bom':''}" viewBox="0 0 ${width()} ${height}" role="group" aria-label="${esc(options.title||'Интерактивное дерево цепочки')}" tabindex="0">
         <defs>${options.flow?view.edges.map((e,i)=>`<linearGradient id="${esc(host.id)}-flow-${i}" gradientUnits="userSpaceOnUse" x1="${e.source.x}" y1="${e.source.y}" x2="${e.from===e.to?e.target.x+100:e.target.x}" y2="${e.target.y}"><stop offset="0" stop-color="${flowColor(e.source.stage)}"/><stop offset="1" stop-color="${flowColor(e.target.stage)}"/></linearGradient>`).join(''):''}<marker id="${esc(host.id)}-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="context-stroke"/></marker></defs>
         <g data-gv-world>${(view.lanes||[]).map((l,i)=>`<g class="gv-lane"><rect x="0" y="${l.y}" width="${view.width}" height="${l.h}" class="gv-lane-bg"/><text x="12" y="${l.y+30}" class="gv-lane-title"><title>${esc(l.title)}</title>${esc(l.title.length>23?l.title.slice(0,22)+'…':l.title)}</text></g>`).join('')}${view.columns.map(c=>`<text x="${c.x+(compact?(c.center||92):0)}" y="34" ${compact?'text-anchor="middle"':''} class="gv-column">${esc(c.title.slice(0,60))}</text>${compact&&!options.businessOrder&&!options.objectLanes?`<line x1="${c.x+(c.center||92)}" x2="${c.x+(c.center||92)}" y1="48" y2="${view.height-24}" class="gv-column-guide"/>`:''}`).join('')}
@@ -245,7 +276,7 @@
           else{d=`M ${sx} ${sy} C ${(sx+tx)/2} ${sy+(e.lane||0)*80}, ${(sx+tx)/2} ${ty+(e.lane||0)*80}, ${tx} ${ty}`;mx=(sx+tx)/2}
           const lit=!path||e.originals.some(o=>path.edges.has(o.key)),label=e.originals.length>1?(e.inferred?`${e.originals.length} предположительных связей`:`${e.originals.length} маршрутов`):e.leg?[e.leg.tm||'Перемещение',...e.leg.prods.slice(0,2)].join(' · '):e.label||e.tm||e.pr||'Перемещение';
           const selected=state.selected===e.key,showLabel=(!e.inferred||!!e.v)&&(options.flow?(selected||view.edges.length<=18):options.classicStages?(selected||(b.level===0&&view.edges.length<=18)):((!options.bom&&!options.decomposition&&view.edges.length<=18)||selected));
-          return `<g class="gv-edge ${e.inferred?'gv-edge-inferred':''} ${options.classicStages&&!options.businessOrder&&!options.objectLanes&&b.level!==0?'gv-edge-intermediate':''} ${lit?'':'gv-dim'} ${selected?'gv-selected':''}" data-gv-edge="${i}" tabindex="0" role="button" aria-label="${esc(label+' · '+edgeValue(e))}"><path class="gv-link" ${options.flow?`style="stroke:url(#${esc(host.id)}-flow-${i});stroke-width:${flowWidth(e.v,maxFlow)}"`: ""} d="${d}" marker-end="url(#${esc(host.id)}-arrow)"/><path d="${d}" class="gv-hit"/>${showLabel?(options.flow?`<rect x="${mx-28}" y="${my-10}" width="56" height="20" rx="3" class="gv-edge-label"/><text x="${mx}" y="${my+4}" text-anchor="middle" class="gv-edge-value">${esc((e.tm||'Маршрут').slice(0,7))}</text>`:options.classicStages?`<rect x="${mx-45}" y="${my-10}" width="90" height="20" rx="3" class="gv-edge-label"/><text x="${mx}" y="${my+4}" text-anchor="middle" class="gv-edge-value">${esc(edgeValue(e))}</text>`:`<rect x="${mx-103}" y="${my-24}" width="206" height="44" rx="6" class="gv-edge-label"/><text x="${mx}" y="${my-6}" text-anchor="middle" class="gv-edge-text">${esc(label.slice(0,29))}</text><text x="${mx}" y="${my+12}" text-anchor="middle" class="gv-edge-value">${esc(edgeValue(e))}</text>`):''}</g>`;
+          return `<g class="gv-edge ${e.inferred?'gv-edge-inferred':''} ${options.classicStages&&!options.businessOrder&&!options.objectLanes&&b.level!==0?'gv-edge-intermediate':''} ${lit?'':'gv-dim'} ${selected?'gv-selected':''}" data-gv-edge="${i}" data-gv-from="${esc(e.from)}" data-gv-to="${esc(e.to)}" tabindex="0" role="button" aria-label="${esc((e.routeLabel?e.routeLabel+' · ':'')+label+' · '+edgeValue(e))}"><path class="gv-link" ${options.flow?`style="stroke:url(#${esc(host.id)}-flow-${i});stroke-width:${flowWidth(e.v,maxFlow)}"`: ""} d="${d}" marker-end="url(#${esc(host.id)}-arrow)"/><path d="${d}" class="gv-hit"/>${showLabel?(options.flow?`<rect x="${mx-28}" y="${my-10}" width="56" height="20" rx="3" class="gv-edge-label"/><text x="${mx}" y="${my+4}" text-anchor="middle" class="gv-edge-value">${esc((e.tm||'Маршрут').slice(0,7))}</text>`:options.classicStages?`<rect x="${mx-45}" y="${my-10}" width="90" height="20" rx="3" class="gv-edge-label"/><text x="${mx}" y="${my+4}" text-anchor="middle" class="gv-edge-value">${esc(edgeValue(e))}</text>`:`<rect x="${mx-103}" y="${my-24}" width="206" height="44" rx="6" class="gv-edge-label"/><text x="${mx}" y="${my-6}" text-anchor="middle" class="gv-edge-text">${esc(label.slice(0,29))}</text><text x="${mx}" y="${my+12}" text-anchor="middle" class="gv-edge-value">${esc(edgeValue(e))}</text>`):''}</g>`;
         }).join('')}
         ${view.nodes.map((n,i)=>`<g data-gv-node="${i}" tabindex="0" role="button" aria-label="${esc(n.title+' · '+(n.role||'Объект')+(n.oid?' · ID '+n.oid:'')+(n.group?' · раскрыть группу':''))}" class="gv-node ${n.stage?'gv-stage-'+esc(n.stage):''} ${n.group?'gv-group':''} ${n.capacity?'gv-constrained':''} ${state.selected===n.key?'gv-selected':''} ${path&&!n.members.some(k=>path.nodes.has(k))?'gv-dim':''}"><rect x="${n.x}" y="${n.y}" width="${n.w}" height="${n.h}" rx="${compact?4:9}"/>${compact?`<rect class="gv-node-accent" x="${n.x+3}" y="${n.y+3}" width="4" height="${n.h-6}"/>`:''}<foreignObject x="${n.x+10}" y="${n.y+(compact?5:8)}" width="${n.w-(compact&&n.capacity?76:20)}" height="${n.h-(compact?10:16)}"><div xmlns="http://www.w3.org/1999/xhtml" class="gv-card">${compact?'':`<small>${esc(n.role||'Объект')}</small>`}<strong>${esc(options.compactBom||options.objectLanes?(n.shortTitle||n.title):n.title)}</strong><span>${esc(n.group?'Раскрыть '+n.members.length+' объектов'+(n.internalEdges?' · внутри '+n.internalEdges+' связей':''):nodeValue(n))}</span>${n.variance?`<small class="gv-variance ${esc(n.varianceTone||'')}">${esc(n.variance)}</small>`:''}</div></foreignObject>${n.warning?`<g class="gv-mismatch"><title>Расхождение ${esc(fmt(n.warning.percent))}%: ${esc(fmt(n.warning.observed))} т и ${esc(fmt(n.warning.expected))} т${n.warning.material?' · '+esc(n.warning.material)+' · '+esc(n.warning.basis||'вход / выход'):' · выпуск и отгрузка'}; не материальный баланс</title><text x="${n.x+n.w-15}" y="${n.y+n.h-5}">⚠</text></g>`:''}${compact&&n.capacity?`<g class="gv-cap-badge" role="button" tabindex="0" data-gv-badge="${i}" aria-label="Открыть ограничение мощности"><rect x="${n.x+n.w-61}" y="${n.y+5}" width="56" height="16" rx="3"/><text x="${n.x+n.w-33}" y="${n.y+17}" text-anchor="middle">${n.capacity.isBlocked?'0':esc(fmt(n.capacity.util*100))+'%'}</text></g>`:''}</g>`).join('')}</g></svg>
         <div class="gv-detail" aria-live="polite" hidden></div><div class="gv-tooltip" role="tooltip" hidden></div>`;
@@ -290,5 +321,5 @@
     }
     draw();return {state,model,get view(){return view},redraw:draw};
   }
-  root.InplanGraph={levels,lineage,project,projectBom,bundleParallel,layout,flowWidth,mount,stateFor};
+  root.InplanGraph={levels,lineage,physicalRoutes,project,projectBom,bundleParallel,layout,flowWidth,mount,stateFor};
 })(typeof globalThis!=='undefined'?globalThis:window);
