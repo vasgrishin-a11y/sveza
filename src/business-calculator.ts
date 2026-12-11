@@ -1,3 +1,4 @@
+import type { ShortageSlice } from "./model/shortage-scope";
 import type { CampaignCommand } from "./model/campaign-types";
 import type { Data, Workspace } from "./model/types";
 export function businessCalculator() {
@@ -33,6 +34,7 @@ export function businessCalculator() {
     month: string,
     workspace?: Workspace,
     command?: CampaignCommand,
+    shortageSlice?: ShortageSlice,
   ) =>
     new Promise<Workspace>((resolve, reject) => {
       try {
@@ -67,7 +69,15 @@ export function businessCalculator() {
             kind === "portfolio-aatp" ? 600000 : 180000,
           ),
         });
-        worker.postMessage({ id: task, data, kind, month, workspace, command });
+        worker.postMessage({
+          id: task,
+          data,
+          kind,
+          month,
+          workspace,
+          command,
+          shortageSlice,
+        });
       } catch (e) {
         reject(e as Error);
         fail(e as Error);

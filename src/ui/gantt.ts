@@ -1,4 +1,7 @@
-import { operationSelection } from "../model/gantt-selection";
+import {
+  orderOperationSelection,
+  orderOperationScopes,
+} from "../model/order-gantt";
 import { monthlySchedulingData, configuredData } from "../model/business-data";
 import { concreteLineNorm, concreteLineCount } from "../model/line-calendar";
 import { orderOTIF } from "../model/order-service";
@@ -50,24 +53,17 @@ export function ganttScreen(c: Context) {
     ui.month,
   );
   const campaigns = new Map((w.campaigns || []).map((a) => [a.id, a]));
-  const directMatch = (o: (typeof w.operations)[number]) =>
-    !!w.productionOrders?.some(
-      (p) =>
-        selected.includes(p.id) &&
-        p.requirements.some((r) => r.operationId === o.id),
-    ) ||
-    selected.includes(o.order) ||
-    selected.includes(o.planningId || "") ||
-    !!campaigns
-      .get(o.batch)
-      ?.assignments?.some((a) => selected.includes(a.orderId));
-  const highlighted = operationSelection(w.operations, directMatch);
+  const highlighted = orderOperationSelection(w, selected);
+  const scopes = orderOperationScopes(w, selected);
   const matches = (o: (typeof w.operations)[number]) => highlighted.has(o.id);
   const inScope = w.operations.filter(
     (o) =>
       o.plant === ui.plant &&
-      o.start.startsWith(ui.month) &&
-      o.end.startsWith(ui.month) &&
+      o.start <
+        new Date(Date.parse(last + "T00:00Z") + 86400000)
+          .toISOString()
+          .slice(0, 16) &&
+      o.end > first + "T00:00" &&
       ((selected.length > 0 && matches(o)) ||
         ui.group === "ALL" ||
         d.item.find((i) => i.item === campaigns.get(o.batch)?.item)
@@ -129,8 +125,10 @@ export function ganttScreen(c: Context) {
       o.lines
         .filter(
           (l) =>
-            l.promised.startsWith(ui.month) &&
-            (ui.plant === "ALL" || l.plant === ui.plant),
+            (selected.includes(o.id) || l.promised.startsWith(ui.month)) &&
+            (selected.includes(o.id) ||
+              ui.plant === "ALL" ||
+              l.plant === ui.plant),
         )
         .map((l) => ({ o, l })),
     );
@@ -213,7 +211,7 @@ export function ganttScreen(c: Context) {
     )
     .join(
       "",
-    )}</div></details></div><div class="date-window">${btn("←", "gantt-prev", "outline")}<label>Начало<input type="date" id="gantt-start" min="${first}" max="${last}" value="${start}"/></label><label>Час начала<select id="gantt-hour">${Array.from({ length: 24 }, (_, i) => `<option value="${i}" ${hour === i ? "selected" : ""}>${String(i).padStart(2, "0")}:00</option>`).join("")}</select></label><label>Конец периода<input type="date" id="gantt-end" min="${start}" max="${last}" value="${new Date(Date.parse(end + "Z") - 1).toISOString().slice(0, 10)}"/></label><label>Масштаб<select id="gantt-days">${ui.ganttDays && ![1 / 24, 1 / 3, 1, 3, 7, 14, 24, 31].includes(ui.ganttDays) ? `<option value="${ui.ganttDays}" selected>Диапазон · ${fmt(days * 24, 1)} ч</option>` : ""}${[1 / 24, 1 / 3, 1, 3, 7, 14, 24, 31].map((n) => `<option value="${n}" ${(ui.ganttDays || 31) === n ? "selected" : ""}>${n < 1 ? (n === 1 / 24 ? "1 час" : "1 смена · 8 ч") : n + " дней"}</option>`).join("")}</select></label>${btn("→", "gantt-next", "outline")}</div><p class="panel-note">Перетаскивайте пустую область графика для навигации; перетаскивание блока сдвигает кампанию.</p>${selected.length && !inScope.some(matches) ? `<p class="callout">У выбранного заказа нет размещённых операций в этом месяце: обеспечение запасом либо неразмещённый выпуск. Причина — в таблице готовности.</p>` : ""}<div class="gantt-scroll" data-gantt-pan><div class="gantt-grid" style="min-width:${300 + ticks * 52}px"><div class="gantt-header"><div class="gantt-label">Комбинат / передел / линия</div><div class="gantt-timeline">${Array.from({ length: ticks }, (_, i) => `<button class="gantt-day" style="flex:0 0 ${(Math.min(tickHours, days * 24 - i * tickHours) / (days * 24)) * 100}%" data-action="workload-day" data-id="${tickTime(i).slice(0, 10)}"><strong>${tickHours === 24 ? tickTime(i).slice(8, 10) : tickTime(i).slice(11, 16)}</strong><small>${tickHours === 24 ? ["вс", "пн", "вт", "ср", "чт", "пт", "сб"][new Date(tickTime(i)).getUTCDay()] : tickTime(i).slice(5, 10) + (tickHours === 8 ? " · смена" : "")}</small></button>`).join("")}</div></div><div class="gantt-body">${resources
+    )}</div></details></div><div class="date-window">${btn("←", "gantt-prev", "outline")}<label>Начало<input type="date" id="gantt-start" min="${first}" max="${last}" value="${start}"/></label><label>Час начала<select id="gantt-hour">${Array.from({ length: 24 }, (_, i) => `<option value="${i}" ${hour === i ? "selected" : ""}>${String(i).padStart(2, "0")}:00</option>`).join("")}</select></label><label>Конец периода<input type="date" id="gantt-end" min="${start}" max="${last}" value="${new Date(Date.parse(end + "Z") - 1).toISOString().slice(0, 10)}"/></label><label>Масштаб<select id="gantt-days">${ui.ganttDays && ![1 / 24, 1 / 3, 1, 3, 7, 14, 24, 31].includes(ui.ganttDays) ? `<option value="${ui.ganttDays}" selected>Диапазон · ${fmt(days * 24, 1)} ч</option>` : ""}${[1 / 24, 1 / 3, 1, 3, 7, 14, 24, 31].map((n) => `<option value="${n}" ${(ui.ganttDays || 31) === n ? "selected" : ""}>${n < 1 ? (n === 1 / 24 ? "1 час" : "1 смена · 8 ч") : n + " дней"}</option>`).join("")}</select></label>${btn("→", "gantt-next", "outline")}</div><p class="panel-note">Перетаскивайте пустую область графика для навигации; перетаскивание блока сдвигает кампанию.</p>${scopes.length ? `<div class="chain-scope-nav" aria-label="Части цепочки выбранного заказа"><span>Вся цепочка · ${highlighted.size} операций:</span>${scopes.map((s) => btn(`${plantName(c, s.plant)} · ${s.month} · ${s.count} оп.`, "gantt-chain-scope", "outline", `data-id="${esc(s.plant + "|" + s.month)}" aria-pressed="${s.plant === ui.plant && s.month === ui.month}"`)).join("")}</div>` : ""}${selected.length && !inScope.some(matches) ? `<p class="callout">${scopes.length ? "Операции цепочки находятся на другой площадке или в другом месяце. Выберите часть цепочки выше." : "У выбранного заказа нет размещённых производственных операций: обеспечение запасом либо неразмещённый выпуск. Источник обеспечения и причина — в таблице готовности."}</p>` : ""}<div class="gantt-scroll" data-gantt-pan><div class="gantt-grid" style="min-width:${300 + ticks * 52}px"><div class="gantt-header"><div class="gantt-label">Комбинат / передел / линия</div><div class="gantt-timeline">${Array.from({ length: ticks }, (_, i) => `<button class="gantt-day" style="flex:0 0 ${(Math.min(tickHours, days * 24 - i * tickHours) / (days * 24)) * 100}%" data-action="workload-day" data-id="${tickTime(i).slice(0, 10)}"><strong>${tickHours === 24 ? tickTime(i).slice(8, 10) : tickTime(i).slice(11, 16)}</strong><small>${tickHours === 24 ? ["вс", "пн", "вт", "ср", "чт", "пт", "сб"][new Date(tickTime(i)).getUTCDay()] : tickTime(i).slice(5, 10) + (tickHours === 8 ? " · смена" : "")}</small></button>`).join("")}</div></div><div class="gantt-body">${resources
     .map((res) => {
       const pool = res.split("#")[0],
         r = d.res.find((r) => r.res === pool);

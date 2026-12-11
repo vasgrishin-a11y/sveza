@@ -6808,3 +6808,81 @@ tr:hover td.frozen-column {
 .portfolio-dates span {
   white-space: nowrap;
 }
+
+/* Version state is visible in the pinned name column, not only off-screen metrics. */
+.version-approval {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  margin: 5px 0;
+}
+.version-approval small {
+  font-size: 11px;
+  font-weight: 400;
+}
+.aatp-launch {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  position: relative;
+  flex-wrap: wrap;
+}
+.aatp-options > summary {
+  cursor: pointer;
+  padding: 8px 10px;
+  border: 1px solid #cbd5e1;
+  border-radius: 7px;
+  font-size: 12px;
+}
+.aatp-options[open] > div {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  z-index: 60;
+  width: min(310px, calc(100vw - 48px));
+  padding: 16px;
+  background: #fff;
+  border: 1px solid #cbd5e1;
+  border-radius: 10px;
+  box-shadow: 0 8px 24px #0f172a20;
+  display: grid;
+  gap: 12px;
+}
+.aatp-options label {
+  display: grid;
+  gap: 5px;
+  font-size: 12px;
+}
+.aatp-options input[type="number"] {
+  width: 100%;
+  min-width: 0;
+}
+.aatp-options label.check-line {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.aatp-options p {
+  font-size: 11px;
+  line-height: 1.5;
+  margin: 0;
+}
+.aatp-acceptance-note {
+  display: block;
+  margin: 5px 0;
+  font-size: 11px;
+}
+.chain-scope-nav {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin: 10px 0;
+  font-size: 12px;
+}
+.chain-scope-nav [aria-pressed="true"] {
+  border-color: #2563eb;
+  background: #eff6ff;
+  color: #1e40af;
+}

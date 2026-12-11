@@ -19,7 +19,7 @@ self.onmessage = (e) => {
         : e.data.kind === "portfolio-aatp"
           ? runPortfolioAATP(data, e.data.workspace)
           : e.data.kind === "shortage-auto"
-            ? optimizeShortage(data, e.data.workspace)
+            ? optimizeShortage(data, e.data.workspace, e.data.shortageSlice)
             : e.data.kind === "campaign-command"
               ? previewCampaignChange(
                   data,

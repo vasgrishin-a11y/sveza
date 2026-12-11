@@ -91,8 +91,25 @@ test("Service → immutable order promise → single-plant campaign Gantt and mu
     /Производственная (кампания|операция)/,
   );
   await page.keyboard.press("Escape");
+  const acceptedSlots = await page
+    .locator(".gantt-op.selected")
+    .evaluateAll((els) =>
+      els.map((el) => ({
+        id: el.getAttribute("data-id"),
+        start: el.getAttribute("data-start"),
+        end: el.getAttribute("data-end"),
+      })),
+    );
   await page.locator('[data-action="gantt-clear"]').click();
+  await expect(page.locator(".busy-curtain")).toHaveCount(0, {
+    timeout: 90000,
+  });
   await expect(page.locator(".gantt-op.mint").first()).toBeVisible();
+  for (const slot of acceptedSlots) {
+    const op = page.locator(`.gantt-op[data-id="${slot.id}"]`);
+    await expect(op).toHaveAttribute("data-start", slot.start!);
+    await expect(op).toHaveAttribute("data-end", slot.end!);
+  }
 });
 test("Unified creation, global version filter, scenario isolation, comparison and deletion", async ({
   page,

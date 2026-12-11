@@ -135,6 +135,8 @@ function signature(w: Workspace) {
     w.planningIssues,
     w.productionOrders,
     w.shortageSelection,
+    w.shortageScope,
+    w.portfolioAATP,
     w.shortageTarget,
     w.shortageActions,
     w.shortageDecision,

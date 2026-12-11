@@ -38,7 +38,8 @@ test("selected demand is separate from assumptions; target and MD are visible", 
   await expect(page.locator(".shortage-demand-table")).toContainText(
     "Потенциальный МД",
   );
-  await page.locator('[data-action="shortage-auto"]').click();
+  await expect(page.locator("#shortage-scope")).toHaveValue("selection");
+  await expect(page.locator('[data-action="shortage-auto"]')).toBeDisabled();
   await expect(page.locator("main")).not.toContainText("Результаты решений");
   await page.locator("[data-shortage-row]").first().check();
   await page.locator("#shortage-target").fill("100");

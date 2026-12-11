@@ -1,3 +1,4 @@
+import { isApproved } from "../model/presentation";
 import type { Context } from "./context";
 import { sum, type Order, type Offer } from "../model/types";
 import { getQuota, quotaRemaining, quotaUsage } from "../model/orders";
@@ -37,10 +38,7 @@ export function orderWorkflow(
   active: boolean,
   offer?: Offer,
 ) {
-  const valid =
-    !!c.w.approvedCalculation &&
-    c.w.approvedCalculation === c.w.calculatedAt &&
-    !c.w.needsRecalculation;
+  const valid = isApproved(c.w);
   const unit =
     c.d.item.find((i) => i.item === o.item)?.baseuom === "T" ? "т" : "м³";
   const lines = active ? o.lines : offer?.lines || [];

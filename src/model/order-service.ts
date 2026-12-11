@@ -44,7 +44,7 @@ export function deliveryDate(d: Data, o: Order, l: Order["lines"][number]) {
     (l.forecast ? addDays(l.forecast, transitDays(d, l.path, o.item)) : "")
   );
 }
-export function orderOTIF(d: Data, o: Order) {
+export function orderOTIF(d: Data, o: Order, windowDays = 7) {
   const incomplete = sum(o.lines, (l) => l.qty) < o.qty - 0.001,
     missing =
       !Number.isFinite(Date.parse(o.requested)) ||
@@ -56,7 +56,7 @@ export function orderOTIF(d: Data, o: Order) {
       ),
     outside = o.lines.some((l) => {
       const date = deliveryDate(d, o, l);
-      return date && Math.abs(diffDays(date, o.requested)) > 7;
+      return date && Math.abs(diffDays(date, o.requested)) > windowDays;
     });
   const delivery = missing
     ? ""

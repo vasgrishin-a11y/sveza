@@ -72,7 +72,11 @@ export function approvalReview(c: Context) {
   for (const a of allocations)
     for (const k of Object.keys(costs) as (keyof typeof costs)[])
       costs[k] += a.costs?.[k] || 0;
-  const orderCoverage = placedOrderCoverage(view.d, view.w, slice),
+  const orderCoverage = placedOrderCoverage(
+      view.d,
+      { ...view.w, orders: c.networkOrders || view.w.orders },
+      slice,
+    ),
     ordered = orderCoverage.requested,
     promised = orderCoverage.covered;
   return {
@@ -86,7 +90,7 @@ export function approvalReview(c: Context) {
       )
       .join(
         "",
-      )}</details></td><td>${fmt((100 * sum(loads, (r) => r.used)) / (sum(loads, (r) => r.available) || 1), 1)}%<small>${fmt(sum(loads, (r) => r.used))} / ${fmt(sum(loads, (r) => r.available))} ч</small></td><td>${ordered ? fmt((100 * promised) / ordered, 1) + "%" : "Нет заказов"}<small>${fmt(promised, 1)} / ${fmt(ordered, 1)} ${unit} · обеспечено расчётом / подтверждено · по месяцу, SKU, клиенту, сегменту и площадке; не OTIF</small></td></tr></tbody></table></div><p class="panel-note">Месячные квоты не означают исполнимости дневного расписания. Неразмещённый выпуск: ${fmt(
+      )}</details></td><td>${fmt((100 * sum(loads, (r) => r.used)) / (sum(loads, (r) => r.available) || 1), 1)}%<small>${fmt(sum(loads, (r) => r.used))} / ${fmt(sum(loads, (r) => r.available))} ч</small></td><td>${ordered ? fmt((100 * promised) / ordered, 1) + "%" : "Нет заказов"}<small>${fmt(promised, 1)} / ${fmt(ordered, 1)} ${unit} · обеспечено расчётом / размещено · по месяцу, SKU, клиенту, сегменту и площадке; не OTIF</small></td></tr></tbody></table></div><p class="panel-note">Месячные квоты не означают исполнимости дневного расписания. Неразмещённый выпуск: ${fmt(
       sum(
         (view.w.reconciliation || []).filter(
           (r) =>
