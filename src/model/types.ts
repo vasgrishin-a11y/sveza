@@ -175,7 +175,12 @@ export interface Quota {
 export interface Order {
   /** Earliest client approval/specification release; not a requested-date rewrite. */
   releaseDate?: string;
-  confirmation?: { method: "AUTO" | "MANUAL"; at: string };
+  confirmation?: {
+    method: "AUTO" | "MANUAL";
+    at: string;
+    acceptanceWindowDays?: number;
+    minimumMargin?: number;
+  };
   ibpCoverage?: {
     plant: string;
     qty: number;
@@ -303,8 +308,14 @@ export interface Version {
   overrides: string[];
 }
 export interface Workspace {
+  portfolioAATP?: {
+    minimumMargin: number;
+    expandWindow: boolean;
+    toleranceDays: number;
+  };
   confirmationsRevoked?: boolean;
   shortageSelection?: string[];
+  shortageScope?: "selection" | "unconfirmed";
   shortageTarget?: number;
   shortageActions?: string[];
   shortageDecision?: {

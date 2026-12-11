@@ -400,3 +400,59 @@ test("new economic parameters alter real MD and a scoped discount leaves the fol
     assert.deepEqual(checkPlan(changed.plan!), []);
   }
 });
+
+test("all-unconfirmed optimizer ignores checkboxes, caps extra acceptance by requests and preserves current-version commitments", async () => {
+  const { unconfirmedShortageCaps } =
+    await import("../src/model/shortage-scope");
+  const row = w.plan!.demand.find(
+    (r) => r.month === "2027-01" && r.requested - r.covered > 30,
+  )!;
+  const input = structuredClone(w);
+  input.shortageScope = "unconfirmed";
+  input.shortageTarget = 0;
+  input.shortageSelection = [];
+  input.orders.push({
+    ...input.orders[0],
+    id: "SCOPE-REQUEST",
+    status: "REQUEST",
+    lines: [],
+    requested: row.month + "-20",
+    customer: row.customer,
+    item: row.item,
+    segment: row.segment,
+    qty: row.covered + 25,
+  });
+  const slice = { month: "2027-01", items: [row.item] },
+    caps = unconfirmedShortageCaps(d, input, slice),
+    before = structuredClone(input);
+  assert(caps.size > 0);
+  const next = optimizeShortage(d, input, slice);
+  assert.deepEqual(input, before);
+  assert.deepEqual(checkPlan(next.plan!), []);
+  assert.deepEqual(
+    next.orders.filter((o) => o.status === "CONFIRMED"),
+    before.orders.filter((o) => o.status === "CONFIRMED"),
+  );
+  assert.equal(
+    next.orders.find((o) => o.id === "SCOPE-REQUEST")!.status,
+    "REQUEST",
+  );
+  assert.deepEqual(next.versions, before.versions);
+  assert.deepEqual(next.shortageSelection, []);
+  assert.equal(next.shortageScope, "unconfirmed");
+  assert(next.plan!.margin >= before.plan!.margin - 0.01);
+  assert.equal(next.config.demandAcceptanceCaps, undefined);
+  for (const r of next.plan!.demand) {
+    const b = before.plan!.demand.find(
+      (b) => b.id === r.id && b.month === r.month,
+    )!;
+    assert(r.covered >= b.covered - 0.05);
+    assert(r.covered <= (caps.get(r.month + "|" + r.id) ?? b.covered) + 0.05);
+  }
+  assert(next.shortageDecision!.every((r) => caps.has(r.month + "|" + r.id)));
+  assert.match(next.journal.at(-1)!.detail, /все неподтверждённые заказы/);
+  assert.throws(
+    () => optimizeShortage(d, { ...input, orders: [] }, slice),
+    /нет непокрытых неподтверждённых заказов/,
+  );
+});

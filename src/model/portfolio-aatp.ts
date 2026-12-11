@@ -1,3 +1,4 @@
+import { isApproved } from "./presentation";
 import { confirmOffer, offerOrder } from "./orders";
 import { monthlySchedulingData, configuredData } from "./business-data";
 import { defaultMarginTarget } from "./demand-economics";
@@ -31,16 +32,13 @@ export function releaseProvisionalForecast(original: Workspace): Workspace {
 }
 /** Atomic worker transaction. Review proposals never reserve stock, quota or hours. */
 export function runPortfolioAATP(d: Data, original: Workspace): Workspace {
-  if (
-    original.needsRecalculation ||
-    !original.plan ||
-    !original.approvedCalculation ||
-    original.approvedCalculation !== original.calculatedAt
-  )
+  if (!isApproved(original))
     throw new Error("Сначала утвердите действующий месячный план IBP");
+  const options = portfolioAATPOptions(d, original);
   let w = releaseProvisionalForecast(original);
   const input = configuredData(d, w.config),
-    target = defaultMarginTarget(d);
+    target = options.minimumMargin,
+    windowDays = options.expandWindow ? options.toleranceDays : 7;
   const ranked = w.orders
     .filter((o) => o.status === "REQUEST")
     .sort(
@@ -65,8 +63,12 @@ export function runPortfolioAATP(d: Data, original: Workspace): Workspace {
     const offer = offerOrder(dated, w, o, w.mode);
     if (!offer.complete) reasons.push(...offer.reasons);
     const forecast = { ...o, lines: offer.lines };
-    if (offer.complete && !orderOTIF(input, forecast).good)
-      reasons.push("Поставка вне окна OTIF ±7 дней");
+    if (offer.complete && !orderOTIF(input, forecast, windowDays).good)
+      reasons.push(
+        windowDays === 7
+          ? "Поставка вне окна OTIF ±7 дней"
+          : `Поставка вне допуска автоподтверждения ±${windowDays} дней`,
+      );
     // Value the proposed plants and quantities, not a profitable unrelated network average.
     let revenue = 0,
       margin = 0,
@@ -76,6 +78,7 @@ export function runPortfolioAATP(d: Data, original: Workspace): Workspace {
         (a) =>
           a.item === o.item &&
           a.customer === o.customer &&
+          a.segment === o.segment &&
           a.plant === line.plant &&
           a.month === o.requested.slice(0, 7),
       );
@@ -97,6 +100,8 @@ export function runPortfolioAATP(d: Data, original: Workspace): Workspace {
       try {
         w = confirmOffer(dated, w, o, offer, "AUTO");
         o = w.orders.find((x) => x.id === initial.id)!;
+        o.confirmation!.acceptanceWindowDays = windowDays;
+        o.confirmation!.minimumMargin = target;
         delete o.reviewReasons;
         delete o.aatpProposal;
         accepted++;
@@ -113,7 +118,7 @@ export function runPortfolioAATP(d: Data, original: Workspace): Workspace {
   w.journal.push({
     date: new Date().toISOString(),
     action: "AATP всего портфеля",
-    detail: `Подтверждено ${accepted}; требуется решение ${review}. Цель МД ${target.toFixed(1)}%. Неисполненные предложения не резервируют обеспечение.`,
+    detail: `Подтверждено ${accepted}; требуется решение ${review}. Цель МД ${target.toFixed(1)}%. Допуск автоподтверждения ±${windowDays} дней; стандартный OTIF ±7 дней не изменён. Неисполненные предложения не резервируют обеспечение.`,
   });
   w.revision++;
   return w;
@@ -219,4 +224,27 @@ export function resetConfirmations(
     detail: `Освобождены неисполненные обязательства ${released.size} заказов. История публикаций и исполненные отгрузки сохранены.`,
   });
   return w;
+}
+
+/** Run criteria are version-local, not IBP parameters and not a new OTIF definition. */
+export function portfolioAATPOptions(d: Data, w: Workspace) {
+  const options = w.portfolioAATP || {
+    minimumMargin: defaultMarginTarget(d),
+    expandWindow: false,
+    toleranceDays: 10,
+  };
+  if (
+    !Number.isFinite(options.minimumMargin) ||
+    options.minimumMargin < 0 ||
+    options.minimumMargin > 100
+  )
+    throw new Error("Минимальная маржинальность AATP должна быть от 0 до 100%");
+  if (
+    options.expandWindow &&
+    (!Number.isInteger(options.toleranceDays) ||
+      options.toleranceDays < 7 ||
+      options.toleranceDays > 31)
+  )
+    throw new Error("Допуск AATP должен быть целым числом от 7 до 31 дня");
+  return { ...options };
 }

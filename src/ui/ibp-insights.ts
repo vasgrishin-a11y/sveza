@@ -1,3 +1,4 @@
+import { approvalStatus } from "./approval-status";
 import { difference } from "./business-helpers";
 import { processOrder } from "../model/processes";
 import { quantityFactor } from "../model/presentation";
@@ -161,15 +162,21 @@ export function versionSummary(c: Context) {
       id;
     return `База ${fmt(base * 100)}%${rules.length ? `<details><summary>Локальные правила: ${rules.length}</summary>${rules.map((r) => `<p>${fmt(r.values[key] * 100, 1)}% · ${esc([...r.plants, ...r.items, ...r.groups, ...r.resources, ...r.clients, ...r.segments, ...r.locations, ...r.lanes].map(scopeName).join(", ") || "Вся сеть")} · ${esc(r.from)} — ${esc(r.to)}</p>`).join("")}</details>` : ""}`;
   };
-  return `<div class="panel-head"><div><h2>Версии плана · параметры и бизнес-результаты</h2><p>Выбранная версия задаётся только общим фильтром сверху. Ниже — сравнение альтернатив в том же периоде и срезе. Покрытие спроса = обеспеченный объём / весь прогноз сети, не доля подтверждённых заказов. Сетевой дефицит учитывает обеспечение всеми заводами, даже при выборе одного комбината. Индексы параметров: общая база и отдельные локальные правила, а не единый средний процент для всего ассортимента.</p></div>${btn("Утвердить текущую версию", "approve", "primary")}${isApproved(c.w) ? btn("Откатить утверждение", "approval-rollback", "outline") : ""}</div><div class="table-wrap version-results"><table>${th(["Версия", "Статус", "Спрос, % исходного", "Доступные часы, %", "Цена, % исходной", "Базовая себестоимость, %", "Выручка, млн ₽", "МД, млн ₽", "Обеспечено / спрос сети", "Покрытие заказов", "Остаточный дефицит сети", "Запас", "Загрузка", "Не размещено"])}<tbody>${(
+  return `<div class="panel-head"><div><h2>Версии плана · параметры и бизнес-результаты</h2><p>Выбранная версия задаётся только общим фильтром сверху. Ниже — сравнение альтернатив в том же периоде и срезе. Покрытие спроса = обеспеченный объём / весь прогноз сети, не доля подтверждённых заказов. Покрытие заказов — расчётное обеспечение активных размещённых заявок и подтверждённых заказов независимо от утверждения версии; не подтверждение заказа и не OTIF. Все версии сравниваются на едином активном портфеле текущей версии в выбранном периоде и ассортименте; фильтр площадок ограничивает обеспечение, не знаменатель. Сетевой дефицит учитывает обеспечение всеми заводами, даже при выборе одного комбината. Индексы параметров: общая база и отдельные локальные правила, а не единый средний процент для всего ассортимента.</p></div>${btn("Утвердить текущую версию", "approve", "primary")}${isApproved(c.w) ? btn("Откатить утверждение", "approval-rollback", "outline") : ""}</div><div class="table-wrap version-results"><table>${th(["Версия", "Статус", "Спрос, % исходного", "Доступные часы, %", "Цена, % исходной", "Базовая себестоимость, %", "Выручка, млн ₽", "МД, млн ₽", "Обеспечено / спрос сети", "Покрытие заказов", "Остаточный дефицит сети", "Запас", "Загрузка", "Не размещено"])}<tbody>${(
     c.workspaces || [c.w]
   )
     .map((w) => {
+      if (!w.plan)
+        return `<tr><td><strong>${esc(w.meta?.caseName || w.config.name)}</strong></td><td>Не рассчитана</td><td colspan="12">Требуется расчёт версии</td></tr>`;
       const s = { ...c.ui, unit: c.ui.analyticsUnit || ("M3" as "M3" | "T") },
         m = metrics(c.d, w.plan!, s),
         ll = resourceLoads(c.d, w.plan!, s),
-        orders = placedOrderCoverage(c.d, w, s);
-      return `<tr><td><strong>${esc(w.meta?.caseName || w.config.name)}</strong><small>${esc(w.meta?.parent || "Исходная версия")}</small></td><td>${isApproved(w) ? "Утверждена" : "Рассчитана"}</td><td>${factor(w, "demand", w.config.demandFactor)}</td><td>${factor(w, "hours", w.config.capacityFactor)}</td><td>${factor(w, "price", w.config.priceFactor || 1)}</td><td>${fmt(w.config.costFactor * 100)}%</td><td>${fmt(m.revenue / 1e6, 1)}</td><td>${fmt(m.margin / 1e6, 1)}</td><td>${fmt(m.coverage || 0, 1)}%<small>${fmt(m.covered)} / ${fmt(m.requested)} · спрос сети, не заказы</small></td><td>${orders.rate === null ? "Нет заказов" : fmt(orders.rate, 1) + "%"}<small>${fmt(orders.covered, 1)} / ${fmt(orders.requested, 1)} · размещённые заказы</small></td><td>${fmt(m.networkUncovered, 1)}</td><td>${fmt(m.stock)}</td><td>${fmt((100 * sum(ll, (r) => r.used)) / (sum(ll, (r) => r.available) || 1), 1)}%</td><td>${fmt(
+        orders = placedOrderCoverage(
+          c.d,
+          { ...w, orders: c.networkOrders || w.orders },
+          s,
+        );
+      return `<tr><td><strong>${esc(w.meta?.caseName || w.config.name)}</strong>${approvalStatus(w)}<small>${esc(w.meta?.parent || "Исходная версия")}</small></td><td>${approvalStatus(w, false)}</td><td>${factor(w, "demand", w.config.demandFactor)}</td><td>${factor(w, "hours", w.config.capacityFactor)}</td><td>${factor(w, "price", w.config.priceFactor || 1)}</td><td>${fmt(w.config.costFactor * 100)}%</td><td>${fmt(m.revenue / 1e6, 1)}</td><td>${fmt(m.margin / 1e6, 1)}</td><td>${fmt(m.coverage || 0, 1)}%<small>${fmt(m.covered)} / ${fmt(m.requested)} · спрос сети, не заказы</small></td><td>${orders.rate === null ? "Нет заказов" : fmt(orders.rate, 1) + "%"}<small>${fmt(orders.covered, 1)} / ${fmt(orders.requested, 1)} ${s.unit === "T" ? "т" : "м³"} · расчётное покрытие / размещённые заказы</small>${w.needsRecalculation ? "<small>Предыдущий расчёт · требуется пересчёт</small>" : ""}</td><td>${fmt(m.networkUncovered, 1)}</td><td>${fmt(m.stock)}</td><td>${fmt((100 * sum(ll, (r) => r.used)) / (sum(ll, (r) => r.available) || 1), 1)}%</td><td>${fmt(
         sum(
           (w.reconciliation || []).filter(
             (r) =>

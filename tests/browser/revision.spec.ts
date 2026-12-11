@@ -64,7 +64,7 @@ test("Inventory month matrix, version comparison, multi-plant campaign summary a
   expect(errors).toEqual([]);
 });
 
-test("Approval tracks parameter edits; all-version results use the global selector; fresh versions have no copied orders", async ({
+test("Approval tracks parameter edits; all-version results use the global selector; fresh versions inherit baseline orders", async ({
   page,
 }) => {
   await boot(page);
@@ -106,8 +106,9 @@ test("Approval tracks parameter edits; all-version results use the global select
   await expect(page.locator("#edition option")).toHaveCount(2);
   await expect(page.locator(".version-results tbody tr")).toHaveCount(2);
   await expect(page.locator("#compare-a,#compare-b")).toHaveCount(0);
-  await nav(page, "overview");
-  await expect(page.getByTestId("kpi-otif")).toContainText("Нет обязательств");
+  await nav(page, "orders");
+  await expect(page.locator(".order-list .order-row").first()).toBeVisible();
+  await expect(page.locator("main")).not.toContainText("Портфель пуст");
 });
 
 test("Registry table selection, typed filters and CSV work independently of quantity presentation", async ({

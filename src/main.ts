@@ -1,3 +1,13 @@
+import { defaultMarginTarget } from "./model/demand-economics";
+import {
+  orderOperationSelection,
+  orderOperationScopes,
+} from "./model/order-gantt";
+import { portfolioAATPOptions } from "./model/portfolio-aatp";
+import {
+  baselineWorkspace,
+  inheritBaselinePortfolio,
+} from "./model/version-portfolio";
 import { productionDate } from "./model/order-timeline";
 import {
   resetConfirmations,
@@ -209,7 +219,9 @@ function context(): Context {
     ui.screen,
   )
     ? presentation(viewData, selectedWorkspace(ws()), ui.analyticsUnit || "M3")
-    : { d: viewData, w: selectedWorkspace(ws()) };
+    : ui.screen === "gantt"
+      ? { d: data, w: ws() }
+      : { d: viewData, w: selectedWorkspace(ws()) };
   return {
     networkOrders: ws().orders.map((o) => ({
       ...o,
@@ -430,8 +442,69 @@ function render() {
       );
     });
 }
+function readPortfolioAATPSettings() {
+  const saved = ws().portfolioAATP || {
+    minimumMargin: defaultMarginTarget(data),
+    expandWindow: false,
+    toleranceDays: 10,
+  };
+  const margin = document.getElementById(
+    "aatp-margin",
+  ) as HTMLInputElement | null;
+  const expand = document.getElementById(
+    "aatp-expand",
+  ) as HTMLInputElement | null;
+  const days = document.getElementById("aatp-days") as HTMLInputElement | null;
+  ws().portfolioAATP = {
+    minimumMargin: margin
+      ? margin.value === ""
+        ? NaN
+        : Number(margin.value)
+      : saved.minimumMargin,
+    expandWindow: expand ? expand.checked : saved.expandWindow,
+    toleranceDays: days
+      ? days.value === ""
+        ? NaN
+        : Number(days.value)
+      : saved.toleranceDays,
+  };
+}
+
+function focusOrderGantt(
+  selected: string[],
+  preferred = { plant: ui.plant, month: ui.month },
+) {
+  const scopes = orderOperationScopes(ws(), selected);
+  const scope =
+    scopes.find(
+      (s) => s.plant === preferred.plant && s.month === preferred.month,
+    ) || scopes[0];
+  const order = ws().orders.find((o) => selected.includes(o.id));
+  const line =
+    order?.lines.find((l) => l.source !== "STOCK") || order?.lines[0];
+  ui.ganttSelected = [...selected];
+  ui.plant =
+    scope?.plant || line?.plant || (ui.plant === "ALL" ? "KS" : ui.plant);
+  ui.month = scope?.month || line?.promised.slice(0, 7) || ui.month;
+  ui.months = [ui.month];
+  ui.plants = undefined;
+  ui.ganttStart = ui.month + "-01";
+  ui.ganttHour = 0;
+  ui.ganttDays = 31;
+  ui.group = "ALL";
+  ui.items = undefined;
+  ui.ganttPools = [];
+  ui.ganttCollapsed = [];
+  ui.ganttLinks = true;
+}
+
 async function ensureCampaigns() {
   if (ui.screen !== "gantt") return;
+  if (
+    ui.ganttSelected?.length &&
+    orderOperationSelection(ws(), ui.ganttSelected).size
+  )
+    return;
   if (!(ws().reconciliation || []).some((r) => r.month === ui.month)) {
     busy = true;
     render();
@@ -932,7 +1005,11 @@ async function action(a: string, id: string) {
     return;
   }
   if (a === "shortage-auto" || a === "shortage-apply") {
-    if (a === "shortage-auto" && !ws().shortageSelection?.length) {
+    if (
+      a === "shortage-auto" &&
+      ws().shortageScope !== "unconfirmed" &&
+      !ws().shortageSelection?.length
+    ) {
       toast("Отметьте одну или несколько строк непокрытого спроса", "error");
       return;
     }
@@ -959,6 +1036,15 @@ async function action(a: string, id: string) {
         a === "shortage-auto" ? "shortage-auto" : "business",
         ui.month,
         candidate,
+        undefined,
+        {
+          month: ui.month,
+          months: ui.months,
+          group: ui.group,
+          items: ui.items,
+          plant: ui.plant,
+          plants: ui.plants,
+        },
       );
       if (a === "shortage-apply") recordShortageDecision(ws());
       persist();
@@ -995,6 +1081,8 @@ async function action(a: string, id: string) {
     return;
   }
   if (a === "portfolio-aatp") {
+    readPortfolioAATPSettings();
+    portfolioAATPOptions(data, ws());
     busy = true;
     render();
     try {
@@ -1239,31 +1327,25 @@ async function action(a: string, id: string) {
     return;
   }
   if (a === "order-gantt") {
-    const o = ws().orders.find((o) => o.id === ui.orderId);
-    if (o?.lines[0]) {
-      const line =
-        o.lines.find((l) => l.promised.startsWith(ui.month)) || o.lines[0];
-      const ops = ws()
-        .operations.filter((op) => op.batch === line.batch)
-        .sort((a, b) => a.start.localeCompare(b.start));
-      const day =
-        ops[0]?.start.slice(0, 10) ||
-        productionDate(ws(), o, line) ||
-        line.ready ||
-        line.promised;
-      ui.plant = line.plant;
-      ui.plants = undefined;
-      ui.month = day.slice(0, 7);
-      ui.months = [ui.month];
-      ui.ganttStart = day;
-      ui.group = "ALL";
-      ui.items = undefined;
-      ui.ganttPools = undefined;
-      ui.ganttCollapsed = [];
-    }
-    ui.ganttSelected = o ? [o.id] : [];
+    focusOrderGantt([ui.orderId]);
     navigate("gantt");
     await ensureCampaigns();
+    focusOrderGantt([ui.orderId]);
+    persist();
+    render();
+    return;
+  }
+  if (a === "gantt-chain-scope") {
+    const [plant, month] = id.split("|");
+    if (
+      !orderOperationScopes(ws(), ui.ganttSelected || []).some(
+        (s) => s.plant === plant && s.month === month,
+      )
+    )
+      return;
+    focusOrderGantt(ui.ganttSelected || [], { plant, month });
+    persist();
+    render();
     return;
   }
   if (a === "order-quick") {
@@ -1310,25 +1392,21 @@ async function action(a: string, id: string) {
     return;
   }
   if (a === "gantt-table-order") {
-    ui.ganttSelected =
+    const selected =
       ui.ganttSelected?.length === 1 && ui.ganttSelected[0] === id ? [] : [id];
-    ui.ganttLinks = true;
-    ui.ganttPools = [];
-    ui.ganttCollapsed = [];
-    if (ui.ganttSelected.length) {
-      ui.ganttStart = ui.month + "-01";
-      ui.ganttHour = 0;
-      ui.ganttDays = 31;
-    }
+    if (selected.length) focusOrderGantt(selected);
+    else ui.ganttSelected = [];
     persist();
     render();
     return;
   }
   if (a === "gantt-order") {
     const selected = ui.ganttSelected || [];
-    ui.ganttSelected = selected.includes(id)
+    const next = selected.includes(id)
       ? selected.filter((x) => x !== id)
       : [...selected, id];
+    if (next.length) focusOrderGantt(next);
+    else ui.ganttSelected = [];
     persist();
     render();
     return;
@@ -1677,12 +1755,28 @@ document.addEventListener("keydown", (e) => {
 });
 document.addEventListener("change", async (e) => {
   const el = e.target as HTMLInputElement;
+  if (["aatp-margin", "aatp-expand", "aatp-days"].includes(el.id)) {
+    readPortfolioAATPSettings();
+    const days = document.getElementById(
+      "aatp-days",
+    ) as HTMLInputElement | null;
+    if (days) days.disabled = !ws().portfolioAATP?.expandWindow;
+    persist();
+    return;
+  }
   if (el.dataset.shortageRow) {
     const selection = new Set(ws().shortageSelection || []);
     el.checked
       ? selection.add(el.dataset.shortageRow)
       : selection.delete(el.dataset.shortageRow);
     ws().shortageSelection = [...selection];
+    persist();
+    render();
+    return;
+  }
+  if (el.id === "shortage-scope") {
+    ws().shortageScope =
+      el.value === "unconfirmed" ? "unconfirmed" : "selection";
     persist();
     render();
     return;
@@ -1984,7 +2078,10 @@ document.addEventListener("submit", async (e) => {
             : structuredClone(old),
         id = editing ? key() : "CASE-" + crypto.randomUUID(),
         edition = f.get("createType") === "edition";
-      if (!editing && f.get("basis") === "fresh") w.orders = [];
+      const baseline = !editing
+        ? baselineWorkspace(Object.values(workspaces))
+        : undefined;
+      if (baseline) inheritBaselinePortfolio(w, baseline);
       const config: Config = {
         ...w.config,
         name: String(f.get("name")).trim(),
@@ -2027,13 +2124,18 @@ document.addEventListener("submit", async (e) => {
       w.journal.push({
         date: new Date().toISOString(),
         action: editing ? "Изменение параметров" : "Создание версии",
-        detail: config.name,
+        detail:
+          config.name +
+          (baseline
+            ? ` · независимая копия портфеля Базовой версии: ${baseline.orders.length} заказов`
+            : ""),
       });
       busy = true;
       modal = "";
       render();
       try {
         const calculated = await engine(data, "business", ui.month, w);
+        if (baseline) inheritBaselinePortfolio(calculated, baseline);
         workspaces[id] = calculated;
         ui.caseId = id;
         ui.editionId = w.meta.editionId;

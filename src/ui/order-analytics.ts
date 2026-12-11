@@ -7,11 +7,11 @@ import {
 import { monthlyCovered } from "../model/ibp-confirmation";
 import { demandPotential } from "../model/demand-economics";
 import type { Context } from "./context";
-import type { Order } from "../model/types";
+import type { Order, Data } from "../model/types";
 import { sum } from "../model/types";
 import { orderOTIF } from "../model/order-service";
 import { quotas, quotaUsage } from "../model/orders";
-import { quantityFactor } from "../model/presentation";
+import { quantityFactor, isApproved } from "../model/presentation";
 import { selectedMonths } from "../model/selection";
 import { esc, fmt, date, th, badge, month, groupNames } from "./helpers";
 export function obligationsTable(c: Context, orders: Order[]) {
@@ -22,14 +22,11 @@ export function obligationsTable(c: Context, orders: Order[]) {
       .map((o) => {
         const forecast = forecastOrder(o);
         const lines = forecast.lines;
-        const valid =
-          !!w.approvedCalculation &&
-          w.approvedCalculation === w.calculatedAt &&
-          !w.needsRecalculation;
+        const valid = isApproved(w);
         const covered = valid ? monthlyCovered(o) : 0;
         const s = orderOTIF(d, forecast),
           stock = lines.filter(stockLine);
-        return `<tr class="${o.reviewReasons?.length ? "requires-review" : ""}"><td><button class="text-btn" data-action="open-order" data-id="${esc(o.id)}">${esc(o.id)}</button><small>${esc(loc(o.customer))}</small></td><td>${esc(d.item.find((i) => i.item === o.item)?.proddescr || o.item)}</td><td>${fmt(o.qty * quantityFactor(d, o.item, "T"), 1)}</td><td>${orderMarginLabel(c, o)}</td><td>${date(o.requested)}</td><td>${[...new Set(lines.map((l) => (stockLine(l) ? "Со склада" : l.source === "MIXED" ? "Запас + производство" : "Под производство")))].join(" / ") || "Не проверено"}<details><summary>Партии и место отгрузки</summary>${lines.map((l) => `<p>${fmt(l.qty * quantityFactor(d, o.item, "T"), 1)} т · ${esc(loc(l.dispatchLoc || l.path.at(-2) || l.sourceLoc || l.plant + "_FG"))}<br>Производство: ${esc(loc(l.plant))} · ${date(l.ready)}</p>`).join("")}<p>Запас доступен: ${stock.map((l) => `${fmt(l.qty * quantityFactor(d, o.item, "T"), 1)} т · ${date(l.ready)}`).join("; ") || "—"}</p><p>Происхождение запаса: ${stock.map((l) => `входящий остаток IBP на ${date(l.promised.slice(0, 7) + "-01")} · ${esc(loc(l.sourceLoc || l.plant + "_FG"))}`).join("; ") || "—"}</p></details></td><td>${lines.length ? lines.map((l) => `<div class="portfolio-dates"><small>${esc(l.batch)} · ${fmt(l.qty * quantityFactor(d, o.item, "T"), 1)} т</small><span>Производство: <b>${stockLine(l) ? "Из запаса" : date(productionDate(w, forecast, l))}</b></span><span>Отгрузка: <b>${date(l.forecast)}</b></span>${l.delivery ? `<span>Поставка: <b>${date(l.delivery)}</b></span>` : ""}</div>`).join("") : "Не рассчитано"}</td><td>${o.status === "CONFIRMED" || !!o.aatpProposal ? badge(s.good ? "✓ OTIF" : "! Вне OTIF", s.good ? "green" : "red") : "—"}<small>${s.delta === null ? "" : (s.delta > 0 ? "+" : "") + s.delta + " дн."}</small></td><td>${o.status === "REQUEST" ? "Заявка" : o.status === "CONFIRMED" ? "Подтверждён" : o.status === "SHIPPED" ? "Отгружен" : "Отменён"}${o.status === "CONFIRMED" ? `<small>${o.confirmation?.method === "AUTO" ? "Подтверждён автоматически" : o.confirmation?.method === "MANUAL" ? "Вручную пользователем" : "Способ подтверждения не сохранён"}</small>` : ""}${o.reviewReasons?.length ? `<small class="warning">Требуется решение: ${esc(o.reviewReasons.join(" · "))}</small>` : ""}</td><td>${!valid ? "Не утверждено" : covered + 0.05 >= o.qty ? "Обеспечено полностью" : covered > 0 ? "Обеспечено частично" : "Не обеспечено"}<small>${fmt(covered, 1)} / ${fmt(o.qty, 1)} ${d.item.find((i) => i.item === o.item)?.baseuom === "T" ? "т" : "м³"}</small></td></tr>`;
+        return `<tr class="${o.reviewReasons?.length ? "requires-review" : ""}"><td><button class="text-btn" data-action="open-order" data-id="${esc(o.id)}">${esc(o.id)}</button><small>${esc(loc(o.customer))}</small></td><td>${esc(d.item.find((i) => i.item === o.item)?.proddescr || o.item)}</td><td>${fmt(o.qty * quantityFactor(d, o.item, "T"), 1)}</td><td>${orderMarginLabel(c, o)}</td><td>${date(o.requested)}</td><td>${[...new Set(lines.map((l) => (stockLine(l) ? "Со склада" : l.source === "MIXED" ? "Запас + производство" : "Под производство")))].join(" / ") || "Не проверено"}<details><summary>Партии и место отгрузки</summary>${lines.map((l) => `<p>${fmt(l.qty * quantityFactor(d, o.item, "T"), 1)} т · ${esc(loc(l.dispatchLoc || l.path.at(-2) || l.sourceLoc || l.plant + "_FG"))}<br>Производство: ${esc(loc(l.plant))} · ${date(l.ready)}</p>`).join("")}<p>Запас доступен: ${stock.map((l) => `${fmt(l.qty * quantityFactor(d, o.item, "T"), 1)} т · ${date(l.ready)}`).join("; ") || "—"}</p><p>Происхождение запаса: ${stock.map((l) => `входящий остаток IBP на ${date(l.promised.slice(0, 7) + "-01")} · ${esc(loc(l.sourceLoc || l.plant + "_FG"))}`).join("; ") || "—"}</p></details></td><td>${lines.length ? lines.map((l) => `<div class="portfolio-dates"><small>${esc(l.batch)} · ${fmt(l.qty * quantityFactor(d, o.item, "T"), 1)} т</small><span>Производство: <b>${stockLine(l) ? "Из запаса" : date(productionDate(w, forecast, l))}</b></span><span>Отгрузка: <b>${date(l.forecast)}</b></span>${l.delivery ? `<span>Поставка: <b>${date(l.delivery)}</b></span>` : ""}</div>`).join("") : "Не рассчитано"}</td><td>${o.status === "CONFIRMED" || !!o.aatpProposal ? badge(s.good ? "✓ OTIF" : "! Вне OTIF", s.good ? "green" : "red") : "—"}<small>${s.delta === null ? "" : (s.delta > 0 ? "+" : "") + s.delta + " дн."}</small></td><td>${o.status === "REQUEST" ? "Заявка" : o.status === "CONFIRMED" ? "Подтверждён" : o.status === "SHIPPED" ? "Отгружен" : "Отменён"}${o.status === "CONFIRMED" ? `<small>${o.confirmation?.method === "AUTO" ? "Подтверждён автоматически" : o.confirmation?.method === "MANUAL" ? "Вручную пользователем" : "Способ подтверждения не сохранён"}</small>` : ""}${acceptanceCriteria(d, o)}${o.reviewReasons?.length ? `<small class="warning">Требуется решение: ${esc(o.reviewReasons.join(" · "))}</small>` : ""}</td><td>${!valid ? "Не утверждено" : covered + 0.05 >= o.qty ? "Обеспечено полностью" : covered > 0 ? "Обеспечено частично" : "Не обеспечено"}<small>${fmt(covered, 1)} / ${fmt(o.qty, 1)} ${d.item.find((i) => i.item === o.item)?.baseuom === "T" ? "т" : "м³"}</small></td></tr>`;
       })
       .join("") ||
     '<tr><td colspan="10">Нет заказов в выбранном срезе</td></tr>'
@@ -305,4 +302,10 @@ export function orderMarginLabel(c: Context, o: Order) {
   return q
     ? `<span title="${esc(q.basis)}">${fmt(q.margin / 1e6, 2)} млн ₽ · ${fmt(q.rate, 1)}%</span><small>${o.status === "REQUEST" ? "Потенциальный МД · заявка" : "Плановый МД"}</small>`
     : "Нет экономического маршрута";
+}
+
+export function acceptanceCriteria(d: Data, o: Order) {
+  const days = o.confirmation?.acceptanceWindowDays;
+  if (!days || days <= 7) return "";
+  return `<small class="aatp-acceptance-note ${orderOTIF(d, o).good ? "" : "warning"}">Принят по расширенному допуску ±${esc(days)} дней · ${orderOTIF(d, o).good ? "в стандартном OTIF ±7 дней" : "вне стандартного OTIF ±7 дней"}</small>`;
 }

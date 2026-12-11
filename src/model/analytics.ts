@@ -1,3 +1,4 @@
+import { calculatedOrderCoverage } from "./order-coverage";
 import { forecastOrder } from "./order-timeline";
 import { orderOTIF } from "./order-service";
 import { inPeriod, lastPeriod } from "./selection";
@@ -279,36 +280,20 @@ export function placedOrderCoverage(d: Data, w: Workspace, s: Slice) {
     s.plant === "ALL"
       ? !w.plan?.selectedPlants?.length || w.plan.selectedPlants.includes(plant)
       : plant === s.plant;
+  // Keep the network order denominator. Plant filters limit supply, not customer demand.
   const orders = w.orders.filter(
-    (o) =>
-      o.status === "CONFIRMED" && inPeriod(o.requested, s) && included(o.item),
+    (o) => inPeriod(o.requested, s) && included(o.item),
   );
-  const requested = sum(orders, (o) => o.qty),
-    commitments = new Map<string, number>(),
-    supply = new Map<string, number>();
-  const key = (
-    month: string,
-    plant: string,
-    item: string,
-    customer: string,
-    segment: string,
-  ) => [month.slice(0, 7), plant, item, customer, segment].join("|");
-  for (const o of orders)
-    for (const l of o.lines.filter(
-      (l) => inPeriod(l.promised, s) && site(l.plant),
-    )) {
-      const k = key(l.promised, l.plant, o.item, o.customer, o.segment);
-      commitments.set(k, (commitments.get(k) || 0) + l.qty);
-    }
-  for (const a of w.plan!.allocations.filter(
-    (a) => inPeriod(a.month, s) && included(a.item) && site(a.plant),
-  )) {
-    const k = key(a.month, a.plant, a.item, a.customer, a.segment);
-    supply.set(k, (supply.get(k) || 0) + a.qty);
-  }
-  const covered = Math.min(
-    requested,
-    sum([...commitments], ([k, q]) => Math.min(q, supply.get(k) || 0)),
-  );
+  const plan = w.plan
+    ? {
+        ...w.plan,
+        allocations: w.plan.allocations.filter(
+          (a) => inPeriod(a.month, s) && included(a.item) && site(a.plant),
+        ),
+      }
+    : undefined;
+  const coverage = calculatedOrderCoverage(plan, orders),
+    requested = sum(coverage, (r) => r.requested),
+    covered = sum(coverage, (r) => r.covered);
   return { requested, covered, rate: percent(covered, requested) };
 }

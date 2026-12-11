@@ -1,3 +1,4 @@
+import { unconfirmedShortageCaps, type ShortageSlice } from "./shortage-scope";
 import { applyDemoRequestProfile } from "./demo-orders";
 import { completeExternalDemand } from "./full-demand";
 import { TECHNOLOGY_REVISION } from "./processes";
@@ -150,10 +151,22 @@ export function initialBusiness(
 }
 
 /** Greedy feasible marginal-income search plus baseline safeguard. Not an exact MILP optimum. */
-export function optimizeShortage(d: Data, w: Workspace): Workspace {
-  const selection = new Set(w.shortageSelection || []);
+export function optimizeShortage(
+  d: Data,
+  w: Workspace,
+  slice?: ShortageSlice,
+): Workspace {
+  const caps =
+    w.shortageScope === "unconfirmed"
+      ? unconfirmedShortageCaps(d, w, slice)
+      : undefined;
+  const selection = new Set(caps ? caps.keys() : w.shortageSelection || []);
   if (!selection.size)
-    throw new Error("Отметьте строки непокрытого спроса для автоподбора");
+    throw new Error(
+      caps
+        ? "В выбранном периоде и срезе нет непокрытых неподтверждённых заказов"
+        : "Отметьте строки непокрытого спроса для автоподбора",
+    );
   const target = w.shortageTarget ?? defaultMarginTarget(d);
   if (!Number.isFinite(target) || target < 0 || target > 100)
     throw new Error("Целевая маржинальность должна быть от 0 до 100%");
@@ -190,8 +203,8 @@ export function optimizeShortage(d: Data, w: Workspace): Workspace {
     candidate.config.marginScores = scores;
     candidate.config.demandAcceptanceCaps = Object.fromEntries(
       w
-        .plan!.demand.filter((r) => !selection.has(key(r)))
-        .map((r) => [key(r), r.covered]),
+        .plan!.demand.filter((r) => !selection.has(key(r)) || caps?.has(key(r)))
+        .map((r) => [key(r), caps?.get(key(r)) ?? r.covered]),
     );
     const input = applyShortageActions(d, candidate),
       configured = configuredData(d, input.config);
@@ -225,6 +238,7 @@ export function optimizeShortage(d: Data, w: Workspace): Workspace {
             b.allocations.reduce((n, a) => n + a.cost + a.margin, 0);
         return (
           extra < -0.05 ||
+          (caps?.has(key(r)) && r.covered > caps.get(key(r))! + 0.05) ||
           (extra > 0.05 &&
             (revenue <= 0 ||
               (100 * (demandMargin(r) - demandMargin(b))) / revenue <
@@ -241,6 +255,21 @@ export function optimizeShortage(d: Data, w: Workspace): Workspace {
     }
   }
   const next = best === w ? structuredClone(w) : calculateBusiness(d, best);
+  // Monthly assumption search must not rewrite existing promises or execution history,
+  // including forecast fields refreshed by calculateBusiness's demo/calendar helpers.
+  const protectedOrders = new Map(
+    w.orders
+      .filter(
+        (o) =>
+          o.status === "CONFIRMED" ||
+          o.status === "SHIPPED" ||
+          o.lines.some((l) => l.shipped > 0),
+      )
+      .map((o) => [o.id, o]),
+  );
+  next.orders = next.orders.map((o) =>
+    protectedOrders.has(o.id) ? structuredClone(protectedOrders.get(o.id)!) : o,
+  );
   delete next.config.demandAcceptanceCaps;
   if (next.plan) delete next.plan.config.demandAcceptanceCaps;
   recordShortageDecision(next);
@@ -248,7 +277,7 @@ export function optimizeShortage(d: Data, w: Workspace): Workspace {
     selection.has(r.month + "|" + r.id),
   );
   next.journal.at(-1)!.detail +=
-    ` Автоподбор ${selection.size} строк; минимальная маржинальность дополнительного объёма ${target}%. ` +
+    ` Автоподбор (${caps ? "все неподтверждённые заказы в выбранном периоде и срезе" : "по выбору пользователя"}) ${selection.size} строк; минимальная маржинальность дополнительного объёма ${target}%. ` +
     (best === w
       ? "Улучшения нет: сохранено исходное распределение."
       : "Выбран лучший допустимый набор из 4; глобальный оптимум не гарантируется.");
