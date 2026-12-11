@@ -1660,7 +1660,11 @@ async function action(a: string, id: string) {
   if (a === "gantt-clear") {
     ui.ganttSelected = [];
     ui.ganttPools = [];
+    // Focused order navigation may skip provisional forecast generation. Returning
+    // to the full chart must hydrate that context while retaining accepted slots.
+    persist();
     render();
+    await ensureCampaigns();
     return;
   }
   if (a === "batch") {
