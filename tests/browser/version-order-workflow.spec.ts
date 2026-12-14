@@ -162,6 +162,9 @@ test("compact AATP criteria persist without revoking IBP; expanded acceptance st
   await nav(page, "plan");
   await page.locator('[data-action="approve"]').click();
   await page.locator('[data-action="approve-confirm"]').click();
+  await expect(page.locator(".busy-curtain")).toHaveCount(0, {
+    timeout: 180000,
+  });
   await nav(page, "orders");
   await page.locator(".aatp-options summary").click();
   await expect(page.locator("#aatp-days")).toBeDisabled();

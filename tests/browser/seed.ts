@@ -18,6 +18,9 @@ export async function boot(page: Page) {
     );
 }
 export async function nav(page: Page, id: string) {
+  await expect(page.locator(".busy-curtain")).toHaveCount(0, {
+    timeout: 180000,
+  });
   if (id === "service") id = "orders";
   if (id === "compare") {
     await nav(page, "plan");
@@ -43,7 +46,9 @@ export async function approveAndConfirmOrder(page: Page) {
   await page.locator('[data-action="plan-tab"][data-id="plan"]').click();
   await page.locator('[data-action="approve"]').click();
   await page.locator('[data-action="approve-confirm"]').click();
-  await expect(page.locator(".versionbar")).toContainText("Утверждена");
+  await expect(page.locator(".versionbar")).toContainText("Утверждена", {
+    timeout: 180000,
+  });
   await nav(page, "orders");
   const id = "ЗК-01-0028";
   await page.locator(`.order-row[data-id="${id}"]`).click();

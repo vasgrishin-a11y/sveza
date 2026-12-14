@@ -9,10 +9,22 @@ export function orderOperationSelection(w: Workspace, selected: string[]) {
   const orders = w.orders.filter((o) => ids.has(o.id));
   const batches = new Set(orders.flatMap((o) => o.lines.map((l) => l.batch)));
   const planning = new Set(selected);
+  const materializedBatches = new Set(w.operations.map((op) => op.batch));
   for (const p of Object.values(w.campaignPrograms || {}))
-    for (const c of p.campaigns)
-      if (ids.has(c.id) || c.assignments.some((a) => ids.has(a.orderId)))
-        planning.add(c.id);
+    for (const c of p.campaigns) {
+      // A customer owns its assigned executable lots, not every sibling lot in
+      // the parent monthly campaign. Fall back to planningId only for ledgers
+      // that do not yet carry concrete batch links.
+      const assigned = c.assignments.filter((a) => ids.has(a.orderId));
+      const concrete = (w.campaigns || []).some(
+        (lot) =>
+          lot.planningId === c.id &&
+          materializedBatches.has(lot.id) &&
+          (batches.has(lot.id) ||
+            lot.assignments?.some((a) => ids.has(a.orderId))),
+      );
+      if (ids.has(c.id) || (assigned.length && !concrete)) planning.add(c.id);
+    }
   for (const c of w.campaigns || [])
     if (
       ids.has(c.id) ||

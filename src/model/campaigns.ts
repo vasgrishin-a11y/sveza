@@ -187,6 +187,22 @@ export function buildCampaigns(
           .map((l) => l.batch),
       ),
   );
+  if (input.approvedCampaignCalendar) {
+    for (const c of input.campaigns || [])
+      if (c.month !== month) batches.add(c.id);
+    for (const op of input.operations) if (op.fixed) batches.add(op.batch);
+  }
+  if (input.approvedCampaignCalendar)
+    next.campaignDispatch = [
+      ...(next.campaignDispatch || []),
+      ...(input.campaignDispatch || []).filter((r) => r.month !== month),
+    ];
+  next.reconciliation = [
+    ...(next.reconciliation || []),
+    ...(input.approvedCampaignCalendar
+      ? (input.reconciliation || []).filter((r) => r.month !== month)
+      : []),
+  ];
   for (const op of input.operations.filter((op) => batches.has(op.batch)))
     if (!next.operations.some((x) => x.id === op.id))
       next.operations.push(structuredClone(op));
@@ -235,6 +251,12 @@ function buildMonth(d: Data, input: Workspace, month: string): Workspace {
   const anchoredBatches = new Set(
     anchoredOrders.flatMap((o) => o.lines.map((l) => l.batch)),
   );
+  if (input.approvedCampaignCalendar) {
+    for (const c of input.campaigns || [])
+      if (c.month !== month) anchoredBatches.add(c.id);
+    for (const op of input.operations)
+      if (op.fixed) anchoredBatches.add(op.batch);
+  }
   const acceptedOperations = input.operations.filter((op) =>
     anchoredBatches.has(op.batch),
   );
@@ -327,7 +349,16 @@ function buildMonth(d: Data, input: Workspace, month: string): Workspace {
   const program = ensureProgram(d, w, month);
   const validation = checkProgram(w, program);
   if (validation.length) throw new Error(validation.join("; "));
+  if (input.approvedCampaignCalendar)
+    w.campaigns!.push(
+      ...structuredClone(
+        (input.campaigns || []).filter(
+          (c) => c.month === month && anchoredBatches.has(c.id),
+        ),
+      ),
+    );
   for (const { o, l } of anchorLines) {
+    if (w.campaigns!.some((c) => c.id === l.batch)) continue;
     const qty = l.productionQty ?? (l.source === "STOCK" ? 0 : l.qty);
     if (qty <= 0.009) continue;
     const group = program.campaigns.find((g) =>
@@ -360,7 +391,7 @@ function buildMonth(d: Data, input: Workspace, month: string): Workspace {
       op.planningId = group?.id;
   }
   const unassigned = new Map<string, number>();
-  for (const { o, l } of anchorLines) {
+  for (const { o, l } of input.approvedCampaignCalendar ? [] : anchorLines) {
     const k = l.plant + "|" + o.item;
     unassigned.set(
       k,
@@ -368,10 +399,29 @@ function buildMonth(d: Data, input: Workspace, month: string): Workspace {
         (l.productionQty ?? (l.source === "STOCK" ? 0 : l.qty)),
     );
   }
+  if (input.approvedCampaignCalendar)
+    for (const lot of w.campaigns!.filter((c) => c.month === month)) {
+      const k = lot.plant + "|" + lot.item;
+      unassigned.set(k, (unassigned.get(k) || 0) + lot.scheduled);
+    }
   for (const g of program.campaigns)
     for (const a of g.assignments.filter((a) => anchoredIds.has(a.lineId))) {
       const k = g.plant + "|" + g.item;
       unassigned.set(k, Math.max(0, (unassigned.get(k) || 0) - a.qty));
+    }
+  if (input.approvedCampaignCalendar)
+    for (const g of program.campaigns) {
+      const held = new Map<string, number>();
+      for (const lot of w.campaigns!.filter((c) => c.planningId === g.id))
+        for (const a of lot.assignments || [])
+          if (a.kind === "forecast")
+            held.set(a.needId, (held.get(a.needId) || 0) + a.qty);
+      for (const a of g.assignments.filter((a) => a.kind === "forecast")) {
+        const matched = Math.min(a.qty, held.get(a.needId) || 0),
+          k = g.plant + "|" + g.item;
+        held.set(a.needId, (held.get(a.needId) || 0) - matched);
+        unassigned.set(k, Math.max(0, (unassigned.get(k) || 0) - matched));
+      }
     }
   const monthOperations: Operation[] = [...w.operations];
   w.supplyFlows =
@@ -387,7 +437,18 @@ function buildMonth(d: Data, input: Workspace, month: string): Workspace {
       : a.sequence - b.sequence,
   )) {
     const key = group.plant + "|" + group.item;
+    const held = new Map<string, number>();
+    if (input.approvedCampaignCalendar)
+      for (const c of w.campaigns!.filter((c) => c.planningId === group.id))
+        for (const a of c.assignments || [])
+          held.set(a.needId, (held.get(a.needId) || 0) + a.qty);
     const remainingAssignments = group.assignments
+      .map((a) => {
+        if (!input.approvedCampaignCalendar) return a;
+        const skip = Math.min(a.qty, held.get(a.needId) || 0);
+        held.set(a.needId, (held.get(a.needId) || 0) - skip);
+        return { ...a, qty: a.qty - skip };
+      })
       .filter((a) => !anchoredIds.has(a.lineId))
       .map((a) => {
         if (a.kind !== "forecast") return a;
@@ -401,7 +462,10 @@ function buildMonth(d: Data, input: Workspace, month: string): Workspace {
       transferSize = group.lotSize;
     while (remaining > 0.009) {
       const qty = round(Math.min(remaining, transferSize));
-      const id = `КМ-${month}-${group.plant}-${++sequence}`;
+      let id: string;
+      do {
+        id = `КМ-${month}-${group.plant}-${++sequence}`;
+      } while (anchoredBatches.has(id));
       const assignments = takeAssignments(remainingAssignments, offset, qty);
       const order: Order = {
         id: group.id,

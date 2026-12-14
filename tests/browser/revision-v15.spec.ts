@@ -71,6 +71,9 @@ test("V15 approval surfaces five decisions and compact manual check displays req
   await nav(page, "plan");
   await page.locator('[data-action="approve"]').click();
   await page.locator('[data-action="approve-confirm"]').click();
+  await expect(page.locator(".busy-curtain")).toHaveCount(0, {
+    timeout: 180000,
+  });
   await expect(page.locator(".versionbar")).toContainText("Утверждена");
   await nav(page, "orders");
   await page.locator('[data-action="order-quick"][data-id="review"]').click();

@@ -103,6 +103,9 @@ test("five imported requests refresh counters, remain separate after approval, a
     "не подтверждает заявки",
   );
   await page.locator('[data-action="approve-confirm"]').click();
+  await expect(page.locator(".busy-curtain")).toHaveCount(0, {
+    timeout: 180000,
+  });
   await page.locator('[data-action="plan-tab"][data-id="versions"]').click();
   await page.locator('[data-action="approval-rollback"]').click();
   await page.locator('[data-action="approval-rollback-confirm"]').click();

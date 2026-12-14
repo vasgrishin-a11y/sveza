@@ -1,6 +1,6 @@
 import { defineConfig } from "@playwright/test";
 import chromium from "@sparticuz/chromium";
-import { existsSync, mkdirSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync } from "node:fs";
 import { brotliDecompressSync } from "node:zlib";
 import { execFileSync } from "node:child_process";
 import { tmpdir } from "node:os";
@@ -31,6 +31,17 @@ export default defineConfig({
   testDir: "./tests/browser",
   timeout: 120000,
   workers: 1,
+  // Bound Chromium's lifetime to one spec: the planning UI repeatedly renders
+  // large calendars, and reusing one browser across the entire suite can hang
+  // newContext before any assertion runs. Project boundaries close the browser
+  // and worker; all specs still run serially with unchanged test timeouts.
+  projects: readdirSync(new URL("./tests/browser/", import.meta.url))
+    .filter((file) => file.endsWith(".spec.ts"))
+    .sort()
+    .map((file) => ({
+      name: file.replace(/\.spec\.ts$/, ""),
+      testMatch: `**/${file}`,
+    })),
   use: {
     actionTimeout: 15000,
     baseURL: process.env.TEST_URL || localURL,

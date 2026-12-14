@@ -1,3 +1,4 @@
+import { campaignCreateForm } from "./ui/campaign-create";
 import { defaultMarginTarget } from "./model/demand-economics";
 import {
   orderOperationSelection,
@@ -88,7 +89,6 @@ import {
   cancelOrder,
   quotas,
   quotaUsage,
-  publishPlan,
   changePromise,
   shipLine,
 } from "./model/orders";
@@ -680,6 +680,13 @@ async function action(a: string, id: string) {
     render();
     return;
   }
+  if (a === "campaign-create") {
+    if (!ws().approvedCampaignCalendar || !isApproved(ws()))
+      throw new Error("Сначала утвердите действующий IBP и календарь кампаний");
+    if (selectedMonths(ui).length !== 1) throw new Error("Выберите один месяц");
+    modalOpen("Создать кампанию", campaignCreateForm(context()), true);
+    return;
+  }
   if (a === "planning-form") {
     await previewPlanning({ type: "regenerate", month: ui.month });
     return;
@@ -1117,7 +1124,8 @@ async function action(a: string, id: string) {
     const review = approvalReview({ ...context(), d: data, w: ws() });
     modalOpen(
       "Проверка перед утверждением",
-      review.html +
+      `<p>Календарь кампаний будет сформирован для выбранного периода: ${selectedMonths(ui).map(esc).join(", ")}. Все кампании месяца сохраняются, в том числе неразмещённый объём с причинами. Подтверждения заказов не добавляют выпуск поверх программы.</p>` +
+        review.html +
         `<div class="action-row">${btn(review.over.length ? "Принять коммерческие превышения и утвердить" : "Утвердить план", "approve-confirm", "primary")}${btn("Отмена", "close-modal")}</div>`,
       true,
     );
@@ -1130,12 +1138,38 @@ async function action(a: string, id: string) {
     ];
     if (issues.length)
       throw new Error("Есть конфликты расписания: " + issues[0]);
-    workspaces[key()] = publishPlan(data, ws(), ws().plan!, true);
+    const caseId = key(),
+      original = ws(),
+      revision = original.revision,
+      period = selectedMonths(ui).join(",");
+    busy = true;
+    render();
+    try {
+      const published = await engine(
+        data,
+        "approve-campaign-plan",
+        period,
+        original,
+      );
+      if (
+        caseId !== key() ||
+        workspaces[caseId] !== original ||
+        original.revision !== revision ||
+        selectedMonths(ui).join(",") !== period
+      )
+        throw new Error("Версия или период изменились; повторите утверждение");
+      workspaces[caseId] = published;
+    } finally {
+      busy = false;
+      render();
+    }
     ws().approvedCalculation = ws().calculatedAt;
     modal = "";
     persist();
     render();
-    toast("План утверждён, параметры и квоты зафиксированы.");
+    toast(
+      "План утверждён, кампании перенесены в календарь. Неразмещённый объём показан отдельно.",
+    );
     return;
   }
   if (a === "delete-case" || a === "delete-edition") {
@@ -1297,7 +1331,9 @@ async function action(a: string, id: string) {
     render();
     try {
       const cancelled = cancelOrder(ws(), ui.orderId);
-      workspaces[key()] = await engine(data, "business", ui.month, cancelled);
+      workspaces[key()] = cancelled.approvedCampaignCalendar
+        ? cancelled
+        : await engine(data, "business", ui.month, cancelled);
       persist();
     } finally {
       busy = false;
@@ -2043,6 +2079,18 @@ document.addEventListener("submit", async (e) => {
         ),
         true,
       );
+      return;
+    }
+    if (form.id === "campaign-create-form") {
+      const [plant, item] = String(f.get("scope")).split("|");
+      await previewPlanning({
+        type: "create",
+        plant,
+        item,
+        qty: Number(f.get("qty")),
+        earliest: String(f.get("earliest")),
+        source: String(f.get("source") || ""),
+      });
       return;
     }
     if (form.id === "planning-split-form") {

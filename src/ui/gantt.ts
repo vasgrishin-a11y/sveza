@@ -193,7 +193,7 @@ export function ganttScreen(c: Context) {
           .map((e) => `<li>${esc(e)}</li>`)
           .join("")}</ul></details>`
       : ""
-  }</div></div><section class="panel gantt-panel"><div class="panel-head"><div><h2>Ресурсный график кампаний · конечные даты</h2><p>${visible.length} операций · ${resources.length} конкретных линий · ${date(start)} ${String(hour).padStart(2, "0")}:00 — ${date(end.slice(0, 10))} ${end.slice(11, 16)} · шаг ${tickHours === 8 ? "смена · 8 ч" : tickHours + " ч"}</p></div><span class="gantt-legend"><i class="square"></i> Заказы <i class="square mint"></i> Под прогноз · серые — вне выбранной цепочки</span></div><div class="gantt-toolbar"><div class="action-row">${btn(ui.ganttLinks ? "✓ Связи" : "Связи", "gantt-links", "outline")}${btn(ui.ganttCascade ? "✓ Каскад" : "Без каскада", "gantt-cascade", "outline")}${btn("Сбросить сдвиги", "gantt-reset", "outline")}${btn("Сброс фильтров", "gantt-clear", "subtle")}</div><details class="gantt-filters"><summary>Фильтры · ${filters.length} ресурсов / ${selected.length} заказов</summary><h3>Ресурсные пулы</h3><div class="chip-list">${pools.map((pool) => `<button data-action="gantt-pool" data-id="${pool}" aria-pressed="${filters.includes(pool)}">${esc(plantName(c, d.res.find((r) => r.res === pool)?.loc || ""))} · ${esc(d.res.find((r) => r.res === pool)?.resdescr)}</button>`).join("")}</div><h3>Подсветить заказы (можно несколько)</h3><div class="chip-list order-chips">${[
+  }</div></div><section class="panel gantt-panel"><div class="panel-head"><div><h2>Ресурсный график кампаний · конечные даты</h2><p>${visible.length} операций · ${resources.length} конкретных линий · ${date(start)} ${String(hour).padStart(2, "0")}:00 — ${date(end.slice(0, 10))} ${end.slice(11, 16)} · шаг ${tickHours === 8 ? "смена · 8 ч" : tickHours + " ч"}</p></div><span class="gantt-legend"><i class="square"></i> Заказы <i class="square mint"></i> Под прогноз · серые — вне выбранной цепочки</span></div><div class="gantt-toolbar"><div class="action-row">${btn(ui.ganttLinks ? "✓ Связи" : "Связи", "gantt-links", "outline")}${btn(ui.ganttCascade ? "✓ Каскад" : "Без каскада", "gantt-cascade", "outline")}${w.approvedCampaignCalendar ? btn("+ Создать кампанию", "campaign-create", "outline") : ""}${btn("Сбросить сдвиги", "gantt-reset", "outline")}${btn("Сброс фильтров", "gantt-clear", "subtle")}</div><details class="gantt-filters"><summary>Фильтры · ${filters.length} ресурсов / ${selected.length} заказов</summary><h3>Ресурсные пулы</h3><div class="chip-list">${pools.map((pool) => `<button data-action="gantt-pool" data-id="${pool}" aria-pressed="${filters.includes(pool)}">${esc(plantName(c, d.res.find((r) => r.res === pool)?.loc || ""))} · ${esc(d.res.find((r) => r.res === pool)?.resdescr)}</button>`).join("")}</div><h3>Подсветить заказы (можно несколько)</h3><div class="chip-list order-chips">${[
     ...new Set(
       inScope.flatMap(
         (o) =>
@@ -230,6 +230,17 @@ export function ganttScreen(c: Context) {
         .filter((o) => o.res === res)
         .map((o) => {
           const camp = campaigns.get(o.batch),
+            assignedOrders = [
+              ...new Set(
+                (camp?.assignments || [])
+                  .filter((a) => a.kind === "order" && a.orderId)
+                  .map((a) => a.orderId),
+              ),
+            ],
+            orderLabel = [
+              o.order,
+              ...assignedOrders.filter((id) => id !== o.order),
+            ].join(" · "),
             left = Math.max(0, pct(o.start)),
             right = Math.min(100, pct(o.end));
           const durationHours =
@@ -243,7 +254,7 @@ export function ganttScreen(c: Context) {
             (Math.max(0, Math.min(right, pct(setupEnd)) - left) /
               (right - left || 1)) *
             100;
-          return `<button class="gantt-op ${camp?.kind === "forecast" ? "mint" : ""} ${selected.length && !matches(o) ? "dimmed" : ""} ${matches(o) ? "selected" : ""}" style="left:${left}%;width:${Math.max(0.2, right - left)}%" data-action="operation" data-id="${o.id}" data-drag-batch="${o.batch}" data-op-plant="${o.plant}" data-start="${o.start}" data-end="${o.end}" data-window-hours="${days * 24}" title="${esc(productName(c, o.item) + " · " + o.name + " · " + (o.campaignLabel || "Без кампаний") + " · " + o.order + " · переход " + fmt(o.setup || 0, 2) + " ч · " + o.start + " — " + o.end)}" aria-label="${esc(o.name + " · " + (o.campaignLabel || "Без кампаний") + " · " + o.order + " · переход " + fmt(o.setup || 0, 2) + " ч · " + o.start)}">${o.setup > 0 ? `<i class="gantt-setup" style="width:${setupWidth}%" title="Пуск / переналадка / обслуживание: ${fmt(o.setup, 2)} ч из ${fmt(durationHours, 2)} ч"></i>` : ""}<span>№${(w.campaignPrograms?.[ui.month]?.campaigns.find((c) => c.id === o.planningId)?.sequence ?? 0) + 1} · ${esc(productName(c, o.item))} · ${fmt(o.qty, 1)}</span></button>`;
+          return `<button class="gantt-op ${camp?.kind === "forecast" ? "mint" : ""} ${selected.length && !matches(o) ? "dimmed" : ""} ${matches(o) ? "selected" : ""}" style="left:${left}%;width:${Math.max(0.2, right - left)}%" data-action="operation" data-id="${o.id}" data-drag-batch="${o.batch}" data-op-plant="${o.plant}" data-start="${o.start}" data-end="${o.end}" data-window-hours="${days * 24}" title="${esc(productName(c, o.item) + " · " + o.name + " · " + (o.campaignLabel || "Без кампаний") + " · " + orderLabel + " · переход " + fmt(o.setup || 0, 2) + " ч · " + o.start + " — " + o.end)}" aria-label="${esc(o.name + " · " + (o.campaignLabel || "Без кампаний") + " · " + orderLabel + " · переход " + fmt(o.setup || 0, 2) + " ч · " + o.start)}">${o.setup > 0 ? `<i class="gantt-setup" style="width:${setupWidth}%" title="Пуск / переналадка / обслуживание: ${fmt(o.setup, 2)} ч из ${fmt(durationHours, 2)} ч"></i>` : ""}<span>№${(w.campaignPrograms?.[ui.month]?.campaigns.find((c) => c.id === o.planningId)?.sequence ?? 0) + 1} · ${esc(productName(c, o.item))} · ${fmt(o.qty, 1)}</span></button>`;
         })
         .join("")}</div></div>`;
     })
