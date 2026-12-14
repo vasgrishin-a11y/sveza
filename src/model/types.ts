@@ -340,6 +340,8 @@ export interface Workspace {
   planningIssues?: string[];
   needsRecalculation?: boolean;
   approvedCalculation?: string;
+  /** Shared monthly program calendar: customer promises allocate its existing output. */
+  approvedCampaignCalendar?: boolean;
   campaignPrograms?: Record<string, CampaignProgram>;
   productionOutputs?: ProductionOutput[];
   supplyFlows?: SupplyFlow[];

@@ -137,6 +137,9 @@ test("unapproved versions show calculated coverage against one active portfolio;
     "не подтверждает заявки",
   );
   await page.locator('[data-action="approve-confirm"]').click();
+  await expect(page.locator(".busy-curtain")).toHaveCount(0, {
+    timeout: 180000,
+  });
   await expect(cells).toHaveCount(2);
   expect(await cells.allTextContents()).toEqual(before);
   await page.locator("#analytics-unit").selectOption("T");

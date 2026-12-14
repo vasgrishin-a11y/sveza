@@ -130,6 +130,9 @@ test("Unified creation, global version filter, scenario isolation, comparison an
   await expect(page.getByRole("dialog")).toContainText("Исходные обещания");
   await expect(page.getByRole("dialog")).toContainText("м³");
   await page.locator('[data-action="approve-confirm"]').click();
+  await expect(page.locator(".busy-curtain")).toHaveCount(0, {
+    timeout: 180000,
+  });
   await expect(page.locator(".versionbar")).toContainText("Утверждена");
   await nav(page, "compare");
   await expect(page.locator("#compare-a,#compare-b")).toHaveCount(0);

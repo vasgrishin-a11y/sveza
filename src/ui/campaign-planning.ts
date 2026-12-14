@@ -38,7 +38,7 @@ export function planningScreen(c: Context) {
     q = (item: string, n: number) => n * quantityFactor(d, item, unit);
   return (
     campaignDashboard(c) +
-    `<section class="panel campaign-registry"><div class="panel-head"><div><h2>Программа выпуска · ${d.loc.find((l) => l.loc === plant)?.locdescr || plant}</h2><p>Только выбранный завод; период — ${periodLabel(ui)}. Завод подробностей выбирается выше. Кампании уже сформированы расчётом версии. Карточка содержит назначения, маршрут и количественные связи; размещение выполняется при явном открытии Ганта.</p></div></div><div class="table-wrap"><table><thead><tr><th>Кампания / продукт</th><th>Месяц</th><th>Площадка</th><th>Сформировано, ${unit === "T" ? "т" : "м³"}</th><th>Заказы / прогноз</th><th>Старт / лот / маршрут</th></tr></thead><tbody>${
+    `<section class="panel campaign-registry"><div class="panel-head"><div><h2>Программа выпуска · ${d.loc.find((l) => l.loc === plant)?.locdescr || plant}</h2><p>Только выбранный завод; период — ${periodLabel(ui)}. Завод подробностей выбирается выше. Кампании сформированы расчётом версии. При утверждении IBP программа переносится в календарь; неразмещённый объём остаётся видимым с причиной. Заказы занимают свободный прогнозный объём размещённых кампаний.</p></div></div><div class="table-wrap"><table><thead><tr><th>Кампания / продукт</th><th>Месяц</th><th>Площадка</th><th>Сформировано, ${unit === "T" ? "т" : "м³"}</th><th>Заказы / прогноз</th><th>Старт / лот / маршрут</th></tr></thead><tbody>${
       campaigns
         .map(
           (g) =>

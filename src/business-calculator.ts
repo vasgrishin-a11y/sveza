@@ -24,6 +24,7 @@ export function businessCalculator() {
   return (
     data: Data,
     kind:
+      | "approve-campaign-plan"
       | "initial"
       | "business"
       | "campaigns"
@@ -66,7 +67,9 @@ export function businessCalculator() {
           reject,
           timer: setTimeout(
             () => fail(new Error("Превышено время фонового расчёта")),
-            kind === "portfolio-aatp" ? 600000 : 180000,
+            kind === "portfolio-aatp" || kind === "approve-campaign-plan"
+              ? 600000
+              : 180000,
           ),
         });
         worker.postMessage({

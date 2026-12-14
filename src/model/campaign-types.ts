@@ -111,6 +111,14 @@ export interface CampaignProposal {
   reason: string;
 }
 export type CampaignCommand =
+  | {
+      type: "create";
+      plant: string;
+      item: string;
+      qty: number;
+      earliest: string;
+      source: string;
+    }
   | { type: "regenerate"; month: string }
   | { type: "split"; id: string; qty: number }
   | { type: "merge"; ids: string[] }

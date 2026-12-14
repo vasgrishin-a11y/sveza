@@ -71,6 +71,9 @@ test("Approval tracks parameter edits; all-version results use the global select
   await nav(page, "plan");
   await page.locator('[data-action="approve"]').click();
   await page.locator('[data-action="approve-confirm"]').click();
+  await expect(page.locator(".busy-curtain")).toHaveCount(0, {
+    timeout: 180000,
+  });
   await expect(page.locator(".versionbar")).toContainText("Утверждена");
   await page.locator('.heading-actions [data-action="config"]').click();
   await page

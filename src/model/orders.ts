@@ -1,3 +1,8 @@
+import {
+  offerCampaignOutput,
+  assignCampaignOutput,
+  releaseCampaignAssignments,
+} from "./campaign-acceptance";
 import { familyPolicy } from "./campaign-planning";
 import { transitDays } from "./order-service";
 import { seedBaselineReview } from "./ibp-review";
@@ -192,6 +197,7 @@ export function offerOrder(d: Data, w: Workspace, o: Order, mode: Mode): Offer {
     );
     return out;
   }
+  if (w.approvedCampaignCalendar) return offerCampaignOutput(d, w, o, out);
   if (mode === "network") return offerNetwork(d, w, o, out);
   const allowed = d.production_version
     .filter(
@@ -417,19 +423,24 @@ export function confirmOffer(
     ...structuredClone(offer.productionOutputs || []),
   ];
   next.reservations.push(...structuredClone(offer.reservations));
+  if (w.approvedCampaignCalendar)
+    assignCampaignOutput(next, accepted, accepted.lines);
   const validation = checkWorkspace(d, next, w.mode);
   if (validation.length)
     throw new Error("Подтверждение отклонено: " + validation.join("; "));
-  for (const l of accepted.lines) {
+  for (const l of w.approvedCampaignCalendar ? [] : accepted.lines) {
     const p = next.campaignPrograms?.[l.promised.slice(0, 7)];
     if (p) p.status = "stale";
   }
-  if (next.campaignPrograms) next.reconciliation = [];
+  if (next.campaignPrograms && !w.approvedCampaignCalendar)
+    next.reconciliation = [];
   next.revision++;
   next.journal.push({
     date: new Date().toISOString(),
     action: "Подтверждение",
-    detail: `${o.id}: ${o.qty}, квота + обеспечение + ${offer.operations.length} операций`,
+    detail: w.approvedCampaignCalendar
+      ? `${o.id}: ${o.qty}, квота + назначение на ${new Set(offer.lines.map((l) => l.batch)).size} существующих лотов кампаний, без повторного выпуска и резервов`
+      : `${o.id}: ${o.qty}, квота + обеспечение + ${offer.operations.length} операций`,
   });
   return next;
 }
@@ -437,7 +448,9 @@ export function cancelOrder(w: Workspace, id: string): Workspace {
   const next = structuredClone(w),
     o = next.orders.find((o) => o.id === id);
   if (!o || o.status === "CANCELLED") return w;
-  const affected = Object.values(next.campaignPrograms || {}).filter((p) =>
+  const affected = Object.values(
+    w.approvedCampaignCalendar ? {} : next.campaignPrograms || {},
+  ).filter((p) =>
     p.campaigns.some((c) => c.assignments.some((a) => a.orderId === id)),
   );
   if (
@@ -477,6 +490,7 @@ export function cancelOrder(w: Workspace, id: string): Workspace {
     o.status = "CANCELLED";
     o.lines = [];
   }
+  if (next.approvedCampaignCalendar) releaseCampaignAssignments(next);
   const fixed = next.operations.filter((x) => x.order === id && x.fixed);
   next.operations = next.operations.filter((x) => x.order !== id || x.fixed);
   next.reservations = next.reservations.filter(
@@ -601,7 +615,7 @@ export function replan(
   });
   return next;
 }
-function earliestDispatch(
+export function earliestDispatch(
   d: Data,
   w: Workspace,
   order: Order,

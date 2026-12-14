@@ -1,3 +1,4 @@
+import { isApproved } from "./presentation";
 import { hasCampaigns } from "./processes";
 import { settingValue } from "./settings";
 import {
@@ -355,6 +356,79 @@ export function editProgram(
 ): Workspace {
   const w = structuredClone(input);
   const p = ensureProgram(d, w, month);
+  if (command.type === "create") {
+    if (!w.approvedCampaignCalendar || !isApproved(w))
+      throw new Error("Сначала утвердите IBP и календарь кампаний");
+    if (
+      !Number.isFinite(command.qty) ||
+      command.qty < 0.1 ||
+      command.qty > familyPolicy(d, command.item).max
+    )
+      throw new Error("Некорректный объём / превышен максимум кампании");
+    if (
+      !/^2027-(0[1-9]|1[0-2])-\d{2}$/.test(command.earliest) ||
+      !command.earliest.startsWith(month) ||
+      new Date(command.earliest + "T00:00:00Z").toISOString().slice(0, 10) !==
+        command.earliest
+    )
+      throw new Error("Дата должна принадлежать выбранному месяцу");
+    if (
+      !d.production_version.some(
+        (v) =>
+          v.loc === command.plant &&
+          v.item === command.item &&
+          (!command.source || v.prodsource === command.source),
+      )
+    )
+      throw new Error("Маршрут не соответствует изделию и площадке");
+    const donors = p.campaigns.filter(
+      (c) =>
+        c.plant === command.plant &&
+        c.item === command.item &&
+        !c.locked &&
+        c.assignments.every((a) => a.kind === "forecast"),
+    );
+    if (sum(donors, (c) => c.qty) + 0.0001 < command.qty)
+      throw new Error(
+        "Недостаточно свободного прогноза IBP. Сверхплановый выпуск требует отдельного изменения и утверждения IBP.",
+      );
+    let left = command.qty;
+    const assignments: CampaignAssignment[] = [];
+    for (const c of donors) {
+      const qty = Math.min(left, c.qty);
+      assignments.push(...takeAssignments(c.assignments, 0, qty));
+      c.assignments = takeAssignments(c.assignments, qty, Infinity);
+      c.qty = round(c.qty - qty);
+      left = round(left - qty);
+      if (left < 0.0001) break;
+    }
+    const base = donors[0];
+    let id = `ПК-${month}-${command.plant}-MAN-${p.revision + 1}`;
+    while (p.campaigns.some((c) => c.id === id)) id += "-N";
+    p.campaigns = p.campaigns.filter((c) => c.qty > 0.0001);
+    p.campaigns.push({
+      ...base,
+      id,
+      qty: command.qty,
+      assignments,
+      earliest: command.earliest,
+      source: command.source,
+      family: familyKey(d, command.plant, command.item, command.source),
+      sequence: p.campaigns.length,
+      locked: false,
+    });
+    p.revision++;
+    p.status = "formed";
+    const errors = checkProgram(w, p);
+    if (errors.length) throw new Error(errors.join("; "));
+    return w;
+  }
+  if (
+    w.approvedCampaignCalendar &&
+    command.type === "regenerate" &&
+    p.campaigns.some((c) => c.assignments.some((a) => a.kind === "order"))
+  )
+    throw new Error("Нельзя пересоздать программу с подтверждёнными заказами");
   if (command.type === "regenerate") {
     if (p.campaigns.some((c) => c.locked))
       throw new Error("Сначала снимите фиксацию кампаний");
@@ -371,6 +445,8 @@ export function editProgram(
       cc.some(
         (x) =>
           x.locked ||
+          (w.approvedCampaignCalendar &&
+            x.assignments.some((a) => a.kind === "order")) ||
           x.family !== cc[0].family ||
           x.source !== cc[0].source ||
           x.earliest !== cc[0].earliest ||
@@ -397,6 +473,15 @@ export function editProgram(
     // Scheduling itself is performed in the worker, on this clone.
   } else {
     if (!c) throw new Error("Кампания не найдена");
+    if (
+      w.approvedCampaignCalendar &&
+      command.type !== "lock" &&
+      command.type !== "proposal" &&
+      c.assignments.some((a) => a.kind === "order")
+    )
+      throw new Error(
+        "Кампания обеспечивает подтверждённые заказы; сначала освободите обязательства",
+      );
     if (c.locked && command.type !== "lock")
       throw new Error("Кампания зафиксирована");
     if (command.type === "split") {

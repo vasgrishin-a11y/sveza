@@ -1,3 +1,4 @@
+import { releaseCampaignAssignments } from "./campaign-acceptance";
 import { isApproved } from "./presentation";
 import { confirmOffer, offerOrder } from "./orders";
 import { monthlySchedulingData, configuredData } from "./business-data";
@@ -8,6 +9,7 @@ import { monthlyCovered } from "./ibp-confirmation";
 /** Release only provisional forecast ledgers, never accepted orders or fixed history. */
 export function releaseProvisionalForecast(original: Workspace): Workspace {
   const w = structuredClone(original);
+  if (w.approvedCampaignCalendar) return w;
   const committed = new Set(
     w.orders
       .filter((o) => o.status === "CONFIRMED" || o.status === "SHIPPED")
@@ -204,14 +206,16 @@ export function resetConfirmations(
   w.campaigns = w.campaigns?.filter(
     (c) => !released.has(c.orderId) || retained.has(c.id),
   );
-  for (const p of Object.values(w.campaignPrograms || {})) p.status = "stale";
+  if (w.approvedCampaignCalendar) releaseCampaignAssignments(w);
+  else
+    for (const p of Object.values(w.campaignPrograms || {})) p.status = "stale";
   w.productionOutputs = w.productionOutputs?.filter(
     (o) => !removedBatches.has(o.batch) || retained.has(o.batch),
   );
   w.supplyFlows = w.supplyFlows?.filter(
     (o) => !removedBatches.has(o.batch) || retained.has(o.batch),
   );
-  w.reconciliation = [];
+  if (!w.approvedCampaignCalendar) w.reconciliation = [];
   w.campaignDispatch = [];
   if (all) {
     delete w.approvedCalculation;
