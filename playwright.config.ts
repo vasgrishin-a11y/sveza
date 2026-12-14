@@ -31,6 +31,13 @@ export default defineConfig({
   testDir: "./tests/browser",
   timeout: 120000,
   workers: 1,
+  // Startup checks must not inherit a long-lived Chromium process from the
+  // planning suite. Project boundaries create fresh workers/browser fixtures;
+  // the same error assertions still run against the same production assets.
+  projects: [
+    { name: "dashboard", testIgnore: "**/startup.spec.ts" },
+    { name: "startup", testMatch: "**/startup.spec.ts" },
+  ],
   use: {
     actionTimeout: 15000,
     baseURL: process.env.TEST_URL || localURL,
