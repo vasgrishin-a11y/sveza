@@ -40,6 +40,12 @@ test("approved calendar supplies orders and manual creation uses an atomic forec
   );
   await page.locator('[data-action="order-gantt"]').click();
   await expect(page.locator(".gantt-op.selected").first()).toBeVisible();
+  await expect(
+    page.locator(`.gantt-op.selected[title*="${id}"]`).first(),
+  ).toBeVisible();
+  await expect(
+    page.locator(`.gantt-op.selected[aria-label*="${id}"]`).first(),
+  ).toBeVisible();
   await page.locator('[data-action="campaign-create"]').click();
   const donor = before.campaignPrograms!["2027-01"].campaigns.find(
     (c) =>

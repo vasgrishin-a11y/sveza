@@ -230,6 +230,17 @@ export function ganttScreen(c: Context) {
         .filter((o) => o.res === res)
         .map((o) => {
           const camp = campaigns.get(o.batch),
+            assignedOrders = [
+              ...new Set(
+                (camp?.assignments || [])
+                  .filter((a) => a.kind === "order" && a.orderId)
+                  .map((a) => a.orderId),
+              ),
+            ],
+            orderLabel = [
+              o.order,
+              ...assignedOrders.filter((id) => id !== o.order),
+            ].join(" · "),
             left = Math.max(0, pct(o.start)),
             right = Math.min(100, pct(o.end));
           const durationHours =
@@ -243,7 +254,7 @@ export function ganttScreen(c: Context) {
             (Math.max(0, Math.min(right, pct(setupEnd)) - left) /
               (right - left || 1)) *
             100;
-          return `<button class="gantt-op ${camp?.kind === "forecast" ? "mint" : ""} ${selected.length && !matches(o) ? "dimmed" : ""} ${matches(o) ? "selected" : ""}" style="left:${left}%;width:${Math.max(0.2, right - left)}%" data-action="operation" data-id="${o.id}" data-drag-batch="${o.batch}" data-op-plant="${o.plant}" data-start="${o.start}" data-end="${o.end}" data-window-hours="${days * 24}" title="${esc(productName(c, o.item) + " · " + o.name + " · " + (o.campaignLabel || "Без кампаний") + " · " + o.order + " · переход " + fmt(o.setup || 0, 2) + " ч · " + o.start + " — " + o.end)}" aria-label="${esc(o.name + " · " + (o.campaignLabel || "Без кампаний") + " · " + o.order + " · переход " + fmt(o.setup || 0, 2) + " ч · " + o.start)}">${o.setup > 0 ? `<i class="gantt-setup" style="width:${setupWidth}%" title="Пуск / переналадка / обслуживание: ${fmt(o.setup, 2)} ч из ${fmt(durationHours, 2)} ч"></i>` : ""}<span>№${(w.campaignPrograms?.[ui.month]?.campaigns.find((c) => c.id === o.planningId)?.sequence ?? 0) + 1} · ${esc(productName(c, o.item))} · ${fmt(o.qty, 1)}</span></button>`;
+          return `<button class="gantt-op ${camp?.kind === "forecast" ? "mint" : ""} ${selected.length && !matches(o) ? "dimmed" : ""} ${matches(o) ? "selected" : ""}" style="left:${left}%;width:${Math.max(0.2, right - left)}%" data-action="operation" data-id="${o.id}" data-drag-batch="${o.batch}" data-op-plant="${o.plant}" data-start="${o.start}" data-end="${o.end}" data-window-hours="${days * 24}" title="${esc(productName(c, o.item) + " · " + o.name + " · " + (o.campaignLabel || "Без кампаний") + " · " + orderLabel + " · переход " + fmt(o.setup || 0, 2) + " ч · " + o.start + " — " + o.end)}" aria-label="${esc(o.name + " · " + (o.campaignLabel || "Без кампаний") + " · " + orderLabel + " · переход " + fmt(o.setup || 0, 2) + " ч · " + o.start)}">${o.setup > 0 ? `<i class="gantt-setup" style="width:${setupWidth}%" title="Пуск / переналадка / обслуживание: ${fmt(o.setup, 2)} ч из ${fmt(durationHours, 2)} ч"></i>` : ""}<span>№${(w.campaignPrograms?.[ui.month]?.campaigns.find((c) => c.id === o.planningId)?.sequence ?? 0) + 1} · ${esc(productName(c, o.item))} · ${fmt(o.qty, 1)}</span></button>`;
         })
         .join("")}</div></div>`;
     })
